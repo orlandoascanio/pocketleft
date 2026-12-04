@@ -1,7 +1,7 @@
 import Foundation
 
-// Reading a bank or card statement exported as CSV, so a missed week can be caught up in one go.
-// Pure and testable: it only reads text and compares against the ledger. Adding the rows (and undoing
+// Reading a bank or card statement so a missed week can be caught up in one go.
+// Pure and testable: it only reads cells and compares against the ledger. Adding the rows (and undoing
 // the whole import) is the app's job.
 
 /// Splits CSV text into rows of fields. Handles quotes, escaped quotes, CRLF, a byte order mark,
@@ -124,7 +124,13 @@ public enum StatementImport {
     /// `flipSigns` is for card statements that list purchases as positive amounts.
     public static func preview(_ text: String, ledger: Ledger, today: Day, dayFirst: Bool? = nil,
                                localeDayFirst: Bool = false, flipSigns: Bool = false) throws -> StatementPreview {
-        let table = CSVReader.rows(text)
+        try preview(CSVReader.rows(text), ledger: ledger, today: today, dayFirst: dayFirst,
+                    localeDayFirst: localeDayFirst, flipSigns: flipSigns)
+    }
+
+    /// Previews tabular cells extracted from a statement file.
+    public static func preview(_ table: [[String]], ledger: Ledger, today: Day, dayFirst: Bool? = nil,
+                               localeDayFirst: Bool = false, flipSigns: Bool = false) throws -> StatementPreview {
         guard !table.isEmpty else { throw LedgerError("This file is empty.") }
         guard let columns = detectColumns(table) else {
             throw LedgerError("Pocket couldn't find a date column and an amount column in this file.")
@@ -195,24 +201,30 @@ public enum StatementImport {
         return nil
     }
 
+    public static func columns(inHeader row: [String]) -> StatementColumns? {
+        let h = row.map(normalized)
+        guard let date = find(h, ["transaction date", "trans date", "date", "posted date", "posting date", "booking date",
+                                  "value date", "fecha", "datum", "posted"]) else { return nil }
+        let balance = ["balance", "saldo"]
+        let amount = find(h, ["amount", "transaction amount", "importe", "monto", "betrag", "value"], excluding: balance + ["date"],
+                          taken: [date])
+        let debit = find(h, ["debit", "debit amount", "withdrawal", "withdrawals", "money out", "paid out", "outflow", "cargo"],
+                         excluding: balance + ["date"], taken: [date])
+        let credit = find(h, ["credit", "credit amount", "deposit", "deposits", "money in", "paid in", "inflow", "abono"],
+                          excluding: balance + ["date", "card"], taken: [date])
+        guard amount != nil || debit != nil || credit != nil else { return nil }
+        let used = Set([date, amount, debit, credit].compactMap { $0 })
+        let description = find(h, ["description", "payee", "merchant", "name", "details", "narrative", "memo",
+                                   "transaction description", "concepto", "descripcion", "beschreibung", "reference", "transaction"],
+                               excluding: ["date", "type"], taken: used)
+        return StatementColumns(headerRow: nil, date: date, description: description, amount: amount, debit: debit, credit: credit)
+    }
+
     static func detectColumns(_ table: [[String]]) -> StatementColumns? {
         for (r, row) in table.prefix(15).enumerated() {
-            let h = row.map(normalized)
-            guard let date = find(h, ["transaction date", "trans date", "date", "posted date", "posting date", "booking date",
-                                      "value date", "fecha", "datum", "posted"]) else { continue }
-            let balance = ["balance", "saldo"]
-            let amount = find(h, ["amount", "transaction amount", "importe", "monto", "betrag", "value"], excluding: balance + ["date"],
-                              taken: [date])
-            let debit = find(h, ["debit", "debit amount", "withdrawal", "withdrawals", "money out", "paid out", "outflow", "cargo"],
-                             excluding: balance + ["date"], taken: [date])
-            let credit = find(h, ["credit", "credit amount", "deposit", "deposits", "money in", "paid in", "inflow", "abono"],
-                              excluding: balance + ["date", "card"], taken: [date])
-            guard amount != nil || debit != nil || credit != nil else { continue }
-            let used = Set([date, amount, debit, credit].compactMap { $0 })
-            let description = find(h, ["description", "payee", "merchant", "name", "details", "narrative", "memo",
-                                       "transaction description", "concepto", "descripcion", "beschreibung", "reference", "transaction"],
-                                   excluding: ["date", "type"], taken: used)
-            return StatementColumns(headerRow: r, date: date, description: description, amount: amount, debit: debit, credit: credit)
+            guard var columns = columns(inHeader: row) else { continue }
+            columns.headerRow = r
+            return columns
         }
         // No header: the first row with a date and an amount shows the layout.
         for row in table.prefix(5) {

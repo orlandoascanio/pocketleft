@@ -4,26 +4,34 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A statement file someone chose, read and ready to preview.
-struct StatementFile: Identifiable {
+struct StatementFile: Identifiable, Sendable {
     let id = UUID()
     let name: String
-    let text: String
+    let rows: [[String]]
 
-    /// Reads a CSV the way banks save them: UTF-8 usually, older Windows encodings sometimes.
     static func read(_ url: URL) throws -> StatementFile {
-        let data = try Data(contentsOf: url)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count <= 10_000_000 else { throw CocoaError(.fileReadTooLarge) }
-        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252)
-                ?? String(data: data, encoding: .isoLatin1) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-        return StatementFile(name: url.lastPathComponent, text: text)
+        let rows: [[String]]
+        if url.pathExtension.lowercased() == "pdf" {
+            rows = try PDFStatement.rows(from: data)
+        } else {
+            // Banks typically export UTF-8, or an older Windows encoding.
+            guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252)
+                    ?? String(data: data, encoding: .isoLatin1) else {
+                throw CocoaError(.fileReadInapplicableStringEncoding)
+            }
+            rows = CSVReader.rows(text)
+        }
+        return StatementFile(name: url.lastPathComponent, rows: rows)
     }
 
-    /// Asks for a statement CSV. nil when canceled.
+    /// Asks for a bank or card statement. nil when canceled.
     @MainActor static func choose() -> URL? {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText, .pdf]
         panel.allowsMultipleSelection = false
-        panel.message = "Choose a CSV statement exported from your bank or card."
+        panel.message = "Choose a CSV or PDF statement exported from your bank or card."
         panel.prompt = "Preview"
         return panel.runModal() == .OK ? panel.url : nil
     }
@@ -85,7 +93,7 @@ struct StatementImportSheet: View {
 
     private func reload() {
         do {
-            let next = try StatementImport.preview(file.text, ledger: store.ledger, today: store.today, dayFirst: dayFirst,
+            let next = try StatementImport.preview(file.rows, ledger: store.ledger, today: store.today, dayFirst: dayFirst,
                                                    localeDayFirst: Self.localeDayFirst, flipSigns: flipSigns)
             preview = next
             excluded = Set(next.rows.filter { !$0.includedByDefault }.map(\.line))

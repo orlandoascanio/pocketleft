@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import Foundation
 import PocketCore
 import SwiftUI
@@ -39,7 +40,11 @@ final class WhatIfAndImportFlowTests: XCTestCase {
         \(d(5)),Bus pass,-25.00
         \(d(4)),Refund from shop,12.00
         """
-        return try StatementImport.preview(csv, ledger: store.ledger, today: store.today).rows
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("bank.csv")
+        try Data(csv.utf8).write(to: url)
+        let file = try StatementFile.read(url)
+        return try StatementImport.preview(file.rows, ledger: store.ledger, today: store.today).rows
     }
 
     func testTryingAPurchaseSavesNothingUntilItIsPlanned() throws {
@@ -86,6 +91,86 @@ final class WhatIfAndImportFlowTests: XCTestCase {
 
         let rows2 = try statement(reopened)
         XCTAssertTrue(rows2.allSatisfy { $0.duplicate == nil }, "Undone rows aren't duplicates anymore")
+    }
+
+    func testPDFStatementUsesTheSamePreviewAndUndoFlow() async throws {
+        let store = makeStore()
+        XCTAssertTrue(store.start(currency: "USD", cents: 50_000, openAtLogin: false))
+        let firstDay = store.today.adding(days: -6)
+        let secondDay = store.today.adding(days: -5)
+        let thirdDay = store.today.adding(days: -4)
+        XCTAssertNotNil(store.addEntry(cents: -320, label: "Bakery", day: firstDay, category: "food"))
+
+        // Cells are drawn out of order. Debit and credit alternately have empty cells,
+        // and the second page lays the same information out differently.
+        let url = try makePDF([
+            [("Date", 30, 740), ("Description", 145, 740), ("Debit Amount", 290, 740),
+             ("Credit Amount", 385, 740), ("Balance", 515, 740),
+             ("$496.80", 512, 720), ("Bakery, Main St.", 145, 720), ("$3.20", 332, 720), (firstDay.iso, 30, 720),
+             ("$12.34", 425, 700), (secondDay.iso, 30, 700), ("Café refund", 145, 700), ("$509.14", 512, 700),
+             (secondDay.iso, 30, 680), ("Bank reference only", 145, 680), ("$509.14", 512, 680)],
+            [("Amount", 460, 740), ("Date", 38, 740), ("Details", 165, 740),
+             ("-$25.00", 459, 720), (thirdDay.iso, 38, 720), ("Transit pass", 165, 720),
+             ("$484.14", 459, 700), (thirdDay.iso, 38, 700), ("Closing balance", 165, 700)]
+        ])
+        let statement = try await Task.detached { try StatementFile.read(url) }.value
+        let preview = try StatementImport.preview(statement.rows, ledger: store.ledger, today: store.today)
+
+        XCTAssertEqual(preview.rows.map(\.day), [firstDay, secondDay, thirdDay])
+        XCTAssertEqual(preview.rows.map(\.label), ["Bakery, Main St.", "Café refund", "Transit pass"])
+        XCTAssertEqual(preview.rows.map(\.cents), [-320, 1_234, -2_500])
+        XCTAssertEqual(preview.rows.map(\.includedByDefault), [false, true, true])
+        XCTAssertEqual(preview.skipped.map(\.reason), ["No amount"])
+        XCTAssertNotNil(store.importStatement(preview.rows.filter(\.includedByDefault), fileName: statement.name))
+        XCTAssertEqual(store.balance, 48_414)
+        let batch = try XCTUnwrap(store.lastStatementImport)
+        XCTAssertEqual(batch.fileName, "statement.PDF")
+        XCTAssertNil(store.undoStatementImport(batch))
+        XCTAssertEqual(store.balance, 49_680)
+    }
+
+    func testPDFStatementReportsUnreadableAndUnsupportedFiles() throws {
+        let blank = try makePDF([[]])
+        XCTAssertThrowsError(try StatementFile.read(blank)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("no selectable text"))
+        }
+
+        let unsupported = try makePDF([[("Account summary", 30, 740), ("No transaction table", 30, 720)]])
+        XCTAssertThrowsError(try StatementFile.read(unsupported)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("transaction table"))
+        }
+
+        let locked = try makePDF([[("Account statement", 30, 740)]], password: "statement-secret")
+        XCTAssertThrowsError(try StatementFile.read(locked)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("password protected"))
+        }
+
+        try Data("Damaged PDF".utf8).write(to: locked)
+        XCTAssertThrowsError(try StatementFile.read(locked)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("couldn’t open"))
+        }
+    }
+
+    private func makePDF(_ pages: [[(String, CGFloat, CGFloat)]], password: String? = nil) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("statement.PDF")
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let options = password.map { [kCGPDFContextUserPassword: $0, kCGPDFContextOwnerPassword: $0] as CFDictionary }
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &mediaBox, options))
+        let font = CTFontCreateWithName("Helvetica" as CFString, 10, nil)
+        for page in pages {
+            context.beginPDFPage(nil)
+            for (text, x, y) in page {
+                let line = CTLineCreateWithAttributedString(NSAttributedString(
+                    string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
+                ))
+                context.textPosition = CGPoint(x: x, y: y)
+                CTLineDraw(line, context)
+            }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return url
     }
 
     func testImportedEntriesReachTheAccountAndUndoRemovesThemThere() async throws {
@@ -151,7 +236,7 @@ final class WhatIfRenderTests: XCTestCase {
                 .environmentObject(store).padding(20).frame(width: 640), size: NSSize(width: 640, height: 330), path: path + "/try-\(name).png")
             try capture(TryPurchaseCard(text: "$300 on \(thursday.adding(days: -1).localDate.formatted(.dateTime.weekday(.wide))) for boots")
                 .environmentObject(store).padding(20).frame(width: 640), size: NSSize(width: 640, height: 330), path: path + "/try-short-\(name).png")
-            try capture(StatementImportSheet(file: StatementFile(name: "checking.csv", text: csv), onDone: { _ in }).environmentObject(store),
+            try capture(StatementImportSheet(file: StatementFile(name: "checking.csv", rows: CSVReader.rows(csv)), onDone: { _ in }).environmentObject(store),
                         size: NSSize(width: 660, height: 600), path: path + "/import-\(name).png")
             try capture(PlanView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 820, height: 900), path: path + "/plan-\(name).png")
         }

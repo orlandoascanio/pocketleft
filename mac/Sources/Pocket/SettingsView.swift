@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var pendingRestore: Backup?
     @State private var message: String?
     @State private var statement: StatementFile?
+    @State private var readingStatement = false
     @State private var pendingUndo: StatementBatch?
 
     private static let currencies: [String] = {
@@ -97,10 +98,11 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent {
-                    Button("Import Statement…", action: chooseStatement).disabled(store.loadError != nil)
+                    Button(readingStatement ? "Reading Statement…" : "Import Statement…", action: chooseStatement)
+                        .disabled(store.loadError != nil || readingStatement)
                 } label: {
                     Text("Bank statement")
-                    Text("Catch up from a CSV your bank or card exports. Preview the rows first; likely duplicates start unchecked.")
+                    Text("Import a CSV or a PDF with selectable text. Likely duplicates start unchecked in the preview.")
                 }
                 if let batch = store.lastStatementImport {
                     let count = store.remainingEntries(batch).count
@@ -233,10 +235,14 @@ struct SettingsView: View {
 
     private func chooseStatement() {
         guard let url = StatementFile.choose() else { return }
-        do {
-            statement = try StatementFile.read(url)
-        } catch {
-            message = "Couldn't read \(url.lastPathComponent): \(error.localizedDescription)"
+        readingStatement = true
+        Task { @MainActor in
+            defer { readingStatement = false }
+            do {
+                statement = try await Task.detached(priority: .userInitiated) { try StatementFile.read(url) }.value
+            } catch {
+                message = "Couldn't read \(url.lastPathComponent): \(error.localizedDescription)"
+            }
         }
     }
 
