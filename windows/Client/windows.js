@@ -16,6 +16,7 @@
     "pocket_subscription_set", "pocket_preset_save", "pocket_preset_delete",
   ]);
   let focusHistory = false;
+  let entryOrigin = null;
   let writeWork = Promise.resolve();
   let journalAccount;
   let undoableQueuedAdd;
@@ -26,6 +27,65 @@
       return this.isQuickEntry() && document.documentElement.hasAttribute("data-pocket-hide-balance");
     },
     currency: currencies.includes(savedCurrency) ? savedCurrency : "USD",
+    mountEntryTab() {
+      const entryTab = document.createElement("button");
+      entryTab.id = "tab-entry";
+      entryTab.className = "tab";
+      entryTab.type = "button";
+      entryTab.setAttribute("role", "tab");
+      entryTab.setAttribute("aria-controls", "panel-entry");
+      entryTab.setAttribute("aria-selected", "false");
+      entryTab.tabIndex = -1;
+      entryTab.textContent = "New entry";
+      document.querySelector(".tabs").prepend(entryTab);
+
+      const entry = document.createElement("section");
+      entry.id = "panel-entry";
+      entry.className = "panel pocket-entry";
+      entry.setAttribute("role", "tabpanel");
+      entry.setAttribute("aria-labelledby", entryTab.id);
+      entry.hidden = true;
+
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn ghost pocket-cancel-entry";
+      cancel.textContent = "Cancel";
+      cancel.hidden = true;
+      cancel.addEventListener("click", () => finishEntry());
+      const composer = document.getElementById("txForm");
+      entry.append(document.getElementById("quick"), composer, cancel);
+      document.getElementById("home").append(entry);
+
+      this.openEntryTab = (returnAfterEntry) => {
+        if (this.isQuickEntry()) return;
+        if (tab !== "entry") {
+          entryOrigin = returnAfterEntry ? tab : null;
+          setTab("entry");
+        }
+        cancel.hidden = !entryOrigin || !!editing;
+        const panels = entry.parentElement;
+        if (getComputedStyle(panels).overflowY !== "auto") return false;
+        const screen = panels.getBoundingClientRect();
+        const amount = document.getElementById("amount").getBoundingClientRect();
+        if (amount.top < screen.top || amount.bottom > screen.bottom) {
+          panels.scrollTo({
+            top: panels.scrollTop + composer.getBoundingClientRect().top - screen.top - 8,
+            behavior: calm() ? "auto" : "smooth",
+          });
+        }
+        return true;
+      };
+      this.returnFromEntry = () => {
+        const destination = entryOrigin;
+        entryOrigin = null;
+        cancel.hidden = true;
+        if (destination && tab === "entry" && !this.isQuickEntry()) {
+          setTab(destination);
+          document.getElementById(`tab-${destination}`).focus({ preventScroll: true });
+        }
+      };
+    },
+    canReturnFromEntry() { return entryOrigin !== null && tab === "entry" && !this.isQuickEntry(); },
     lastMonth: localStorage.getItem("pocket.windows.categoryMonth"),
     showCategoryMonth(month, first, last, all) {
       const input = document.getElementById("pocketCategoryMonth");
@@ -33,7 +93,8 @@
       input.min = first;
       input.max = last;
       input.value = month;
-      input.disabled = all;
+      input.hidden = all;
+      document.getElementById("monthName").hidden = !all;
       localStorage.setItem("pocket.windows.categoryMonth", month);
     },
     filterHistory: (entries) => {
@@ -322,8 +383,10 @@
         <option value="previous">Last month</option><option value="three">Last 3 months</option><option value="year">This year</option></select></label>
       <label>From<input type="date" data-filter="from"></label>
       <label>To<input type="date" data-filter="to"></label>
-      <button type="button" class="btn ghost" data-action="clear">Clear filters</button>
-      <button type="button" class="btn ghost" data-action="export">Export visible CSV</button>`;
+      <div class="pocket-history-actions">
+        <button type="button" class="btn ghost" data-action="clear">Clear filters</button>
+        <button type="button" class="btn ghost" data-action="export">Export visible CSV</button>
+      </div>`;
     const category = box.querySelector('[data-filter="category"]');
     for (const code of ["uncategorized", ...Object.keys(CATS)]) category.add(new Option(catName(code), code));
     box.addEventListener("input", (event) => {
@@ -935,9 +998,57 @@
     stylesheet.rel = "stylesheet";
     stylesheet.href = "windows.css";
 
+    // Keep the balance and tabs above the scrollable screen.
+    const composer = document.getElementById("txForm");
+    const panels = document.createElement("div");
+    panels.className = "pocket-panels";
+    panels.append(...home.querySelectorAll(":scope > .panel"), home.querySelector(":scope > .foot-hint"));
+    home.append(panels);
+    window.PocketDesktop.resetPanelScroll = () => {
+      if (root.dataset.pocketView !== "full") return;
+      panels.scrollTop = 0;
+      window.scrollTo(0, 0);
+    };
+
+    const formMessage = document.getElementById("formMsg");
+    const fields = composer.querySelector(".fields2");
+    fields.after(formMessage);
+    const invalidMessages = {
+      amount: "Enter an amount, like 9.99.",
+      label: "Enter a name for this entry.",
+      date: "Choose a valid date.",
+      times: "Enter a whole number of payments, or leave it blank.",
+    };
+    function clearValidation() {
+      const field = composer.querySelector("[aria-invalid]");
+      if (!field) return;
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+      formMessage.textContent = "";
+      fields.after(formMessage);
+    }
+    composer.addEventListener("invalid", (event) => {
+      event.preventDefault();
+      const field = event.target;
+      if (field !== composer.querySelector(":invalid")) return;
+      clearValidation();
+      if (field.closest("#details")) {
+        setDetails(true);
+        composer.querySelector(".detail-fields").after(formMessage);
+      }
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", "formMsg");
+      formError(invalidMessages[field.id] || field.validationMessage, field);
+    }, true);
+    composer.addEventListener("input", (event) => {
+      if (event.target.hasAttribute("aria-invalid")) clearValidation();
+    });
+    composer.addEventListener("reset", clearValidation);
+    composer.addEventListener("submit", clearValidation, true);
+
     const expand = document.createElement("button");
     expand.type = "button";
-    expand.className = "link pocket-expand";
+    expand.className = "pocket-expand";
     expand.textContent = "Open Pocket";
     expand.hidden = true;
     expand.addEventListener("click", () => host.postMessage("open-pocket"));
@@ -960,18 +1071,28 @@
       if (data !== "quick" && data !== "full") return;
       const changed = data !== root.dataset.pocketView;
       const focusExpand = document.activeElement === expand;
+      const focusContent = document.activeElement?.closest(".tabs, .panel:not(#panel-entry)");
       root.dataset.pocketView = data;
       if (shownBalance !== null) document.title = window.PocketDesktop.isQuickBalanceHidden() ? "Pocket" : `${fmt(shownBalance)} · Pocket`;
       expand.hidden = data !== "quick";
-      if (changed) window.scrollTo({ top: 0, behavior: "instant" });
-      if (focusExpand && data === "full") document.querySelector("#settingsBtn").focus();
+      if (changed) {
+        setTab(tab);
+        window.scrollTo({ top: 0, behavior: "instant" });
+        panels.scrollTop = 0;
+      }
+      if (focusExpand && data === "full") document.querySelector('.tab[aria-selected="true"]').focus({ preventScroll: true });
       if (focusHistory && data === "full") {
         focusHistory = false;
         document.querySelector('.pocket-history-controls input[type="search"]').focus();
       }
-      if (data === "quick" && document.activeElement?.closest(".tabs, .panel")) document.querySelector("#amount").focus();
+      if (data === "quick" && focusContent) document.querySelector("#amount").focus({ preventScroll: true });
       host.postMessage("view-ready");
     });
+
+    const darkMode = matchMedia("(prefers-color-scheme: dark)");
+    const publishTheme = () => host.postMessage(darkMode.matches ? "dark-theme" : "light-theme");
+    darkMode.addEventListener("change", publishTheme);
+    publishTheme();
 
     window.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
@@ -985,8 +1106,8 @@
     document.querySelector("#panel-subscriptions > .fine-print").textContent =
       "Use Renewal reminders on a subscription to change when Pocket notifies you. To cancel a subscription, contact the provider.";
     const spending = document.createElement("div");
-    spending.className = "pocket-desktop-settings";
-    spending.innerHTML = '<label><span><input type="checkbox"> Include everyday spending in the forecast</span></label><p id="pocket-spending-note" class="fine-print"></p>';
+    spending.className = "pocket-forecast-setting";
+    spending.innerHTML = '<label class="check"><input type="checkbox"> Include everyday spending in the forecast</label><p id="pocket-spending-note" class="fine-print"></p>';
     const spendingToggle = spending.querySelector("input");
     spendingToggle.checked = window.PocketDesktop.includeEveryday;
     spendingToggle.addEventListener("change", () => {
@@ -1003,6 +1124,7 @@
     const monthPicker = document.createElement("input");
     monthPicker.type = "month";
     monthPicker.id = "pocketCategoryMonth";
+    monthPicker.hidden = true;
     monthPicker.setAttribute("aria-label", "Categories month");
     monthPicker.addEventListener("change", () => {
       if (monthPicker.validity.valid && monthPicker.value) {
@@ -1010,7 +1132,7 @@
         renderInsights();
       }
     });
-    document.querySelector("#panel-insights .scope").after(monthPicker);
+    document.getElementById("monthName").after(monthPicker);
     renderInsights();
     stylesheet.addEventListener("load", () => host.postMessage("ready"), { once: true });
     stylesheet.addEventListener("error", () => host.postMessage("client-error"), { once: true });

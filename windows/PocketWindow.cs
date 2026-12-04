@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -28,6 +29,7 @@ internal sealed class PocketWindow : Form
     private bool initializing;
     private bool pageReady;
     private bool hideQuickBalance;
+    private bool darkTheme;
     private Rectangle? fullBounds;
 
     public event Action<ClockBalance?>? BalanceChanged;
@@ -56,6 +58,33 @@ internal sealed class PocketWindow : Form
         Controls.Add(loading);
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyTheme();
+    }
+
+    protected override void OnSystemColorsChanged(EventArgs e)
+    {
+        base.OnSystemColorsChanged(e);
+        ApplyTheme();
+    }
+
+    private void ApplyTheme()
+    {
+        if (!IsHandleCreated) return;
+        // Opt in to the system's dark caption while retaining native window controls.
+        bool highContrast = SystemInformation.HighContrast;
+        const int UseImmersiveDarkMode = 20;
+        int useDarkCaption = highContrast ? 0 : 1;
+        _ = DwmSetWindowAttribute(Handle, UseImmersiveDarkMode, in useDarkCaption, sizeof(int));
+        loading.BackColor = !highContrast && darkTheme ? Color.FromArgb(21, 25, 23) : SystemColors.Window;
+        loading.ForeColor = !highContrast && darkTheme ? Color.FromArgb(241, 240, 236) : SystemColors.WindowText;
+    }
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
+
     public void Open(PocketView view)
     {
         bool wasVisible = Visible;
@@ -65,6 +94,7 @@ internal sealed class PocketWindow : Form
         int previousDpi = DeviceDpi;
         if (reposition) Place(view, anchor);
         mode = view;
+        Text = view == PocketView.Quick ? "Pocket — Quick entry" : "Pocket";
         if (!wasVisible) Show();
         if (reposition && previousDpi != DeviceDpi) Place(view, anchor);
         Activate();
@@ -216,6 +246,11 @@ internal sealed class PocketWindow : Form
                 loading.Hide();
                 browser.Show();
                 if (Visible) browser.Focus();
+                break;
+            case "\"dark-theme\"":
+            case "\"light-theme\"":
+                darkTheme = message == "\"dark-theme\"";
+                ApplyTheme();
                 break;
             case "\"open-pocket\"":
                 Open(PocketView.Full);

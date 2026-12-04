@@ -410,6 +410,10 @@ let sign = -1, cadence = "once", cat = null, catTouched = false, confirmTouched 
 let editing = null; // { kind: "tx" | "rule", id }
 let subscriptionChoice = null, subscriptionTracking = false, subscriptionDays = 30;
 const TAB_NAMES = ["activity", "plan", "subscriptions", "insights"];
+if (desktop?.mountEntryTab) {
+  desktop.mountEntryTab();
+  TAB_NAMES.unshift("entry");
+}
 let pollTimer = null;
 let shownBalance = null;
 let knownTx = null, knownRules = null;
@@ -1229,7 +1233,7 @@ function renderCategoryBars(bars, totals, total, direction, all) {
   if (!bars) return;
   bars.replaceChildren();
   const income = direction > 0;
-  const metric = income ? "money in" : "spending";
+  const metric = income ? "income" : "spending";
   const rows = [...totals.entries()].sort((a, b) => b[1].sum - a[1].sum);
   if (!rows.length) {
     bars.append(mk("p", "empty", all ? `No ${metric} yet.` : `No ${metric} in ${monthOnly.format(monthDate(insight.month))}.`));
@@ -1267,13 +1271,15 @@ function renderCategoryBars(bars, totals, total, direction, all) {
 
 // ---------- tabs ----------
 function setTab(name) {
+  if (tab !== name) desktop?.resetPanelScroll?.();
   tab = name;
   ls.set(TAB_STORE, name);
   const names = TAB_NAMES;
+  const visiblePanel = desktop?.isQuickEntry?.() ? "entry" : name;
   names.forEach((n) => {
     $(`tab-${n}`).setAttribute("aria-selected", String(n === name));
     $(`tab-${n}`).tabIndex = n === name ? 0 : -1;
-    $(`panel-${n}`).hidden = n !== name;
+    $(`panel-${n}`).hidden = n !== visiblePanel;
   });
   document.querySelector(".tab-ink").style.transform = `translateX(${names.indexOf(name) * 100}%)`;
   if (name === "plan" && chartDirty) renderChart();
@@ -1281,6 +1287,11 @@ function setTab(name) {
 
 // ---------- form ----------
 function setOpen(el, open) { el.classList.toggle("open", open); el.inert = !open; }
+
+function revealComposer(returnAfterEntry = false) {
+  if (desktop?.openEntryTab?.(returnAfterEntry)) return;
+  $("txForm").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: desktop ? "start" : "center" });
+}
 
 function setSign(s) {
   sign = s;
@@ -1393,7 +1404,8 @@ function enterEdit(title, deleteLabel) {
   updateFormText();
   updatePreview();
   render();
-  $("txForm").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
+  revealComposer(true);
+  if (desktop?.openEntryTab) $("amount").focus({ preventScroll: true });
 }
 
 function startEditTx(t) {
@@ -1449,6 +1461,11 @@ function resetForm() {
   updateFormText();
   updatePreview();
   render();
+}
+
+function finishEntry() {
+  resetForm();
+  desktop?.returnFromEntry?.();
 }
 
 function parseAmount(raw) {
@@ -1529,7 +1546,7 @@ async function onSubmit(e) {
     }
     if (!editing && !planned) trackSent(res, label, signedAmount);
     if (res?.queued) {
-      resetForm();
+      finishEntry();
       face("hope", 1500);
       if (quickEntry) {
         showTrayEntryReceipt(res, label, signedAmount, entryAccount, entryServer);
@@ -1540,7 +1557,7 @@ async function onSubmit(e) {
       return;
     }
     if (!editing) pendingFlight = { amount: sign * amount, from, scheduled: planned };
-    resetForm();
+    finishEntry();
     flashDone(btn);
     await load({ quiet: true });
     if (quickEntry) showTrayEntryReceipt(res, label, signedAmount, entryAccount, entryServer);
@@ -1576,7 +1593,7 @@ async function onDelete() {
     await rpc(isRule ? "pocket_recurring_delete" : "pocket_delete", { p_id: editing.id });
     await collapseRow(document.querySelector(`${isRule ? "#rules" : "#list"} [data-id="${editing.id}"]`));
     if (isRule) { face("oof", 1000); say("Poof!"); } else pendingReason = "delete";
-    resetForm();
+    finishEntry();
     await load({ quiet: true });
   } catch {
     formError("Couldn't do that. Try again.");
@@ -1591,7 +1608,7 @@ async function onPause() {
     face(r.active ? "sleep" : "joy", 1400);
     say(r.active ? "Taking a nap" : "Back at it!");
     toast(r.active ? `Paused ${r.label}. Nothing is logged until you resume it.` : `Resumed ${r.label}. It picks up from the next date, without the missed ones.`);
-    resetForm();
+    finishEntry();
     await load({ quiet: true });
   } catch {
     formError("Couldn't do that. Try again.");
@@ -1648,8 +1665,8 @@ async function usePreset(p, chip) {
     setSign(p.sign);
     cat = p.category; catTouched = true; renderCats();
     $("label").value = p.label;
+    revealComposer();
     $("amount").focus({ preventScroll: true });
-    $("txForm").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
     face("hope", 1200);
     say("How much?");
     return;
@@ -2118,15 +2135,18 @@ async function onPair(e) {
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || $("home").hidden) return;
   if (e.key === "Escape") {
-    if (editing && !document.querySelector("dialog[open]")) { resetForm(); e.preventDefault(); }
+    if ((editing || desktop?.canReturnFromEntry?.()) && !$("txForm").closest("[hidden]") && !document.querySelector("dialog[open]")) {
+      finishEntry();
+      e.preventDefault();
+    }
     return;
   }
   if (e.target.closest?.("input, textarea, select, [contenteditable], dialog[open]") || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase();
   if (k === "n" || k === "/") {
     e.preventDefault();
+    revealComposer();
     $("amount").focus({ preventScroll: true });
-    $("txForm").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
   } else if (/^[1-9]$/.test(e.key)) {
     const i = Number(e.key) - 1;
     const chip = $("quick").children[i];
@@ -2214,7 +2234,7 @@ $("lockForm").addEventListener("submit", (e) => {
 $("txForm").addEventListener("submit", onSubmit);
 $("deleteBtn").addEventListener("click", onDelete);
 $("pauseBtn").addEventListener("click", onPause);
-$("cancelBtn").addEventListener("click", resetForm);
+$("cancelBtn").addEventListener("click", finishEntry);
 $("detailsBtn").addEventListener("click", () => setDetails(!$("details").classList.contains("open")));
 $("forget").addEventListener("click", () => { $("settings").close(); lock(); });
 $("settingsBtn").addEventListener("click", openSettings);
@@ -2232,7 +2252,7 @@ $("addSubscription").addEventListener("click", () => {
   subscriptionChoice = subscriptionTracking ? true : null;
   cat = "subscriptions"; catTouched = true;
   setCadence("monthly"); renderCats(); setDetails(true);
-  $("txForm").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
+  revealComposer(true);
   $("amount").focus({ preventScroll: true });
 });
 document.querySelectorAll("[data-subscription-days]").forEach((button) => button.addEventListener("click", () => {
