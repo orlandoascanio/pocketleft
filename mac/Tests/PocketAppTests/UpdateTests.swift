@@ -37,7 +37,7 @@ final class UpdateTests: XCTestCase {
     /// The notarized disk image from the last release build (mac/dist), if there is one.
     private func releaseDMG() throws -> (dmg: URL, version: String) {
         let dist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../dist").standardized
-        let dmg = try FileManager.default.contentsOfDirectory(at: dist, includingPropertiesForKeys: nil)
+        let dmg = ((try? FileManager.default.contentsOfDirectory(at: dist, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.lastPathComponent.hasPrefix("Pocket-") && $0.pathExtension == "dmg" && !$0.lastPathComponent.contains("preview") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }.last
         guard let dmg else { throw XCTSkip("Run ./build.sh --release to test installing a real update") }
