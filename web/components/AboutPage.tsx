@@ -7,7 +7,7 @@ import { AT_A_GLANCE, AT_A_GLANCE_ES, FACTS, FACTS_ES } from "@/lib/facts";
 import { textParts } from "@/lib/guides";
 import { ABOUT_PATHS, HOMEPAGE_PATHS, alternateLanguages, type Locale } from "@/lib/locale";
 import { RELEASES, releaseDate } from "@/lib/releases";
-import { AUTHOR, PUBLISHER } from "@/lib/schema";
+import { AUTHOR, PUBLISHER, schemaGraph } from "@/lib/schema";
 import { DOWNLOAD_URL, ISSUES_URL, REPO_URL, SITE_URL } from "@/lib/site";
 import "@/app/(en)/guides/guides.css";
 
@@ -135,7 +135,7 @@ export function AboutPage({ locale }: { locale: Locale }) {
     ] },
   ];
   return <>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaGraph(schema)) }} />
     <SiteNav locale={locale} />
     <main className="wrap guide-page">
       <nav className="guide-breadcrumb" aria-label={copy.breadcrumb}><a href={home}>Pocket</a><span aria-hidden="true">/</span><span aria-current="page">{copy.atAGlance}</span></nav>

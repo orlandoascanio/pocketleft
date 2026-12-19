@@ -27,3 +27,8 @@ export const PUBLISHER = {
   founder: { "@id": AUTHOR["@id"] },
   sameAs: PROFILES,
 };
+
+// One top-level object per page: some parsers read "@context" from the root and fail on an array.
+export function schemaGraph(items: Record<string, unknown>[]) {
+  return { "@context": "https://schema.org", "@graph": items.map(({ "@context": _, ...item }) => item) };
+}
