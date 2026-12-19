@@ -1,4 +1,4 @@
-import posthog from "posthog-js";
+import type { PostHog } from "posthog-js";
 import { SITE_URL } from "./site";
 
 export const ANALYTICS_PREFERENCE = "pocket-website-analytics";
@@ -43,7 +43,9 @@ const GA_CONFIGURED = /^G-[A-Z0-9]+$/.test(MEASUREMENT_ID);
 const POSTHOG_TOKEN = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 const SITE_HOST = new URL(SITE_URL).hostname;
-let postHogInitialized = false;
+// PostHog loads only after a visitor allows analytics, so the rest never download it.
+let postHog: PostHog | null = null;
+let postHogLoading: Promise<PostHog | null> | null = null;
 type Gtag = (...args: unknown[]) => void;
 
 export function googleAnalyticsEnabledForHost(hostname: string) {
@@ -87,9 +89,19 @@ function cleanUrl(value: unknown, originOnly = false) {
   return undefined;
 }
 
-function startPostHog() {
-  if (postHogInitialized || !POSTHOG_TOKEN || !POSTHOG_HOST) return;
-  posthog.init(POSTHOG_TOKEN, {
+function loadPostHog() {
+  postHogLoading ??= import("posthog-js").then(({ default: client }) => {
+    postHogLoading = null;
+    if (!hasWebsiteConsent()) return null;
+    startPostHog(client);
+    return postHog;
+  }, () => (postHogLoading = null));
+  return postHogLoading;
+}
+
+function startPostHog(client: PostHog) {
+  if (postHog || !POSTHOG_TOKEN || !POSTHOG_HOST) return;
+  client.init(POSTHOG_TOKEN, {
     api_host: POSTHOG_HOST,
     defaults: "2026-08-30",
     person_profiles: "never",
@@ -116,12 +128,12 @@ function startPostHog() {
       return event;
     },
   });
-  if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing({ captureEventName: false });
-  postHogInitialized = true;
+  if (client.has_opted_out_capturing()) client.opt_in_capturing({ captureEventName: false });
+  postHog = client;
 }
 
 export function stopPostHog() {
-  if (postHogInitialized) posthog.opt_out_capturing();
+  postHog?.opt_out_capturing();
 }
 
 export function trackWebsiteEvent(name: string, properties: Record<string, string>) {
@@ -140,9 +152,10 @@ export function trackWebsiteEvent(name: string, properties: Record<string, strin
   } catch { /* A blocked Google tag should not affect the other provider. */ }
   try {
     if (!postHogEnabledForHost(hostname)) return;
-    startPostHog();
-    posthog.capture(name === "page_view" ? "$pageview" : name, eventProperties,
+    const send = (client: PostHog | null) => client?.capture(name === "page_view" ? "$pageview" : name, eventProperties,
       name === "page_view" ? undefined : { send_instantly: true, transport: "sendBeacon" });
+    if (postHog) send(postHog);
+    else void loadPostHog().then(send).catch(() => undefined);
   } catch { /* Download and navigation work when analytics is unavailable. */ }
 }
 

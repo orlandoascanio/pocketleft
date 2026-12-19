@@ -110,18 +110,22 @@ const postHogGlobals = {
   localStorage: { ...globals.localStorage, getItem: () => preference },
   window: { location: { pathname: "/es/download/", hostname: "pocketleft.app" } },
 };
+// PostHog loads on demand, so let its import settle before checking what it received.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+let postHogLoads = 0;
+const postHogClient = { default: {
+  init: (_, options) => { assert.equal(postHogOptions, undefined); postHogOptions = options; },
+  has_opted_out_capturing: () => postHogOptedOut,
+  opt_in_capturing: ({ captureEventName }) => {
+    assert.equal(captureEventName, false);
+    postHogOptedOut = false;
+  },
+  opt_out_capturing: () => { postHogOptedOut = true; },
+  capture: (...args) => postHogEvents.push(args),
+} };
 const postHogAnalytics = load("lib/analytics.ts", postHogGlobals, {
   ...siteDependency,
-  "posthog-js": { default: {
-    init: (_, options) => { assert.equal(postHogOptions, undefined); postHogOptions = options; },
-    has_opted_out_capturing: () => postHogOptedOut,
-    opt_in_capturing: ({ captureEventName }) => {
-      assert.equal(captureEventName, false);
-      postHogOptedOut = false;
-    },
-    opt_out_capturing: () => { postHogOptedOut = true; },
-    capture: (...args) => postHogEvents.push(args),
-  } },
+  get "posthog-js"() { postHogLoads += 1; return postHogClient; },
 });
 assert.equal(postHogAnalytics.analyticsEnabledForHost("pocketleft.app"), true);
 assert.equal(postHogAnalytics.googleAnalyticsEnabledForHost("pocketleft.app"), false);
@@ -129,15 +133,20 @@ assert.equal(postHogAnalytics.analyticsEnabledForHost("deploy-preview.netlify.ap
 for (const choice of [null, "rejected"]) {
   preference = choice;
   postHogAnalytics.trackWebsiteEvent("page_view", {});
+  await settle();
   assert.equal(postHogOptions, undefined);
 }
+assert.equal(postHogLoads, 0, "visitors who haven't allowed analytics never download PostHog");
 preference = "accepted";
 postHogGlobals.window.location.pathname = "/app/index.html";
 postHogAnalytics.trackWebsiteEvent("page_view", {});
+await settle();
 assert.equal(postHogOptions, undefined);
 postHogGlobals.window.location.pathname = "/es/download/";
 postHogAnalytics.trackWebsiteEvent("page_view", { page_title: "Descargas" });
 postHogAnalytics.trackWebsiteEvent("download_clicked", { platform: "windows", download_target: "windows" });
+await settle();
+assert.equal(postHogLoads, 1);
 assert.equal(postHogOptedOut, false);
 assert.deepEqual(postHogEvents.map(([name]) => name), ["$pageview", "download_clicked"]);
 assert.equal(postHogEvents[1][1].locale, "es");
@@ -159,5 +168,6 @@ postHogAnalytics.stopPostHog();
 assert.equal(postHogOptedOut, true);
 assert.equal(postHogOptions.before_send(sanitized), null);
 postHogAnalytics.trackWebsiteEvent("download_clicked", {});
+await settle();
 assert.equal(postHogEvents.length, 2);
 console.log("Passed: Sentry privacy, app exclusion, Google Analytics and PostHog consent, and PostHog event delivery configuration.");
