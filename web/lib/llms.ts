@@ -35,7 +35,7 @@ ${link("Download PocketLeft", absolute(DOWNLOAD_PAGE), "Mac and Windows installe
 ${link("Pocket at a glance", `${SITE_URL}/about/`, "what Pocket is, key facts, and how it differs from other apps named Pocket")}
 ${link("Mac release notes", `${SITE_URL}/changelog/#mac`, "changes and guides for the Mac app")}
 ${link("Windows preview release notes", `${SITE_URL}/changelog/#windows`, "changes for the Windows 11 preview")}
-${link("Website privacy", `${SITE_URL}/privacy/`, "what this website collects (the app itself sends nothing by default)")}
+${link("Website privacy", `${SITE_URL}/privacy/`, "what this website collects, and the anonymous usage counts Pocket for Mac sends")}
 ${link("Full text for AI systems", `${SITE_URL}/llms-full.txt`, "every guide, FAQ answer and release note in one file")}
 
 ## Guides

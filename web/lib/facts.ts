@@ -38,7 +38,7 @@ export const FACTS: Fact[] = [
   },
   {
     label: "Data",
-    value: "The ledger stays on your device by default. On Mac, Pocket stores it in ~/Library/Application Support/Pocket/ledger.json, keeps seven daily backups, and supports JSON import and export, CSV export, and CSV statement import.",
+    value: "The ledger stays on your device by default. On Mac, Pocket stores it in ~/Library/Application Support/Pocket/ledger.json, keeps seven daily backups, and supports JSON import and export, CSV export, and CSV statement import. Pocket for Mac sends anonymous usage counts and crash reports, which never include your money data. You can turn them off in Settings. [What Pocket for Mac sends](/privacy/#mac-app).",
   },
   {
     label: "Optional sync",
@@ -89,7 +89,7 @@ export const FACTS_ES: Fact[] = [
   },
   {
     label: "Datos",
-    value: "Por defecto, Pocket guarda el registro en tu dispositivo. En Mac, el archivo está en ~/Library/Application Support/Pocket/ledger.json y Pocket conserva siete copias de seguridad diarias. Puedes importar y exportar en JSON, exportar en CSV e importar extractos bancarios en CSV.",
+    value: "Por defecto, Pocket guarda el registro en tu dispositivo. En Mac, el archivo está en ~/Library/Application Support/Pocket/ledger.json y Pocket conserva siete copias de seguridad diarias. Puedes importar y exportar en JSON, exportar en CSV e importar extractos bancarios en CSV. Pocket para Mac envía recuentos de uso anónimos e informes de fallos, que nunca incluyen tus datos de dinero. Puedes desactivarlos en Settings. [Qué envía Pocket para Mac](/privacy/#mac-app).",
   },
   {
     label: "Sincronización opcional",
