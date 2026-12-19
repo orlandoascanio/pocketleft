@@ -55,6 +55,6 @@ POCKET_DATA_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pocket-dev.XXXXXX")" POCKET_OPEN=m
 
 ## Releasing a new version
 
-See the [release and deployment runbook](docs/RELEASING.md) for desktop installers, the Netlify website, mobile builds, and sync migrations.
+See the [release and deployment runbook](docs/RELEASING.md) for desktop installers, the Vercel website, mobile builds, and sync migrations.
 
 Report bugs and request features through [GitHub Issues](https://github.com/orlandoascanio/pocketleft/issues).
