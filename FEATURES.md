@@ -1,0 +1,145 @@
+# Pocket for Mac: Feature Tour
+
+Screenshots captured on December 6, 2026 from the native macOS app using an isolated demo ledger in Light Mode. The Pocket Sync screens use the app's preview account; no real financial or account data is shown.
+
+## Getting started
+
+### 1. Set a starting balance
+
+Choose the balance Pocket should track, switch between money on hand and an overdrawn balance, and select a currency. Everything is saved locally; connecting an account is optional.
+
+![Pocket onboarding with starting-balance and currency fields](docs/features/01-onboarding-balance.png)
+
+### 2. Start from the menu bar
+
+After setup, Pocket confirms the balance that will appear in the macOS menu bar and offers a direct path to the first entry.
+
+![Pocket onboarding completion showing the balance in the menu bar](docs/features/02-onboarding-ready.png)
+
+## Menu bar
+
+### 3. Quick entry and recent activity
+
+The menu-bar panel shows money left and the current forecast, quick-add buttons, a transaction composer, payments waiting for confirmation, and recent entries. It also opens the full app, history, Plan, Subscriptions, Categories, and Settings.
+
+![Pocket menu-bar panel with balance, quick-add buttons, entry composer, and recent activity](docs/features/03-menu-bar-panel.png)
+
+### 4. Hide the balance
+
+Balance privacy hides the amount in both the menu bar and Quick Entry while keeping quick-entry controls available. The balance can be revealed again from the panel.
+
+![Pocket menu-bar panel with the balance hidden](docs/features/04-menu-bar-hidden-balance.png)
+
+## Overview and entries
+
+### 5. Overview
+
+The main window brings together the current balance, month-to-date spending, runway, quick-add buttons, the entry composer, scheduled-payment status, waiting payments, and searchable transaction history.
+
+![Pocket overview with balance, entry controls, waiting payment, and history](docs/features/05-overview.png)
+
+### 6. Confirm or skip a waiting payment
+
+Expected income and unpaid expenses wait here without changing the balance. Confirming one opens fields for the actual amount and date; skipping dismisses that occurrence.
+
+![Expanded waiting-payment card with actual amount and date fields](docs/features/06-waiting-confirm.png)
+
+### 7. Schedule repeating income or bills
+
+The detailed entry editor supports an amount, description, category, first payment date, spent/received direction, currency, and a repeating cadence. A repeating payment can also be limited to a fixed number of payments.
+
+![Entry editor configured for a monthly repeating rent payment](docs/features/07-entry-editor-repeating.png)
+
+### 8. Track money that has not arrived
+
+A one-time expected payment can be marked as waiting. Pocket keeps it visible until the money arrives, then records the real amount and date when it is confirmed.
+
+![Entry editor configured for money that is still being awaited](docs/features/08-entry-editor-awaiting.png)
+
+## History, search, and export
+
+### 9. Search and filter transactions
+
+Search by description and narrow the history by activity type, category, and date. The filtered total updates with the results, running balances remain visible, and the current view can be exported as CSV.
+
+![Transaction history filtered to coffee spending with search, category filters, totals, and CSV export](docs/features/09-history-search-filter.png)
+
+## Plan and forecast
+
+### 10. Forecast the balance
+
+Plan projects the balance over one month, three months, six months, or one year. It highlights the projected low point, upcoming scheduled payments, and runway. The forecast can include typical everyday spending alongside scheduled items.
+
+The payday tools show how much is available after reserving a chosen cushion. The Coming up list includes paychecks, bills, and subscriptions, with controls to edit, skip, pause, or stop their schedules.
+
+![Pocket Plan showing forecast ranges, projected balances, payday cushion, everyday spending, and upcoming payments](docs/features/10-plan-forecast.png)
+
+### 11. Try a purchase before saving it
+
+Type a natural-language idea such as “200 on Wednesday.” Pocket compares the projected low balance and payday cushion with and without the purchase. Nothing is saved unless the purchase is added to today's spending or saved as a planned expense.
+
+![Try a purchase showing the effect of a two-hundred-dollar purchase on the forecast](docs/features/11-try-a-purchase.png)
+
+## Subscriptions
+
+### 12. Track renewals and subscription cost
+
+The subscription list shows monthly-equivalent and annual costs, the next 30 days of renewals, each subscription's price and renewal date, and paused subscriptions. Existing repeating payments can be converted into tracked subscriptions.
+
+![Subscriptions view with monthly and annual totals, renewal dates, and a paused subscription](docs/features/12-subscriptions.png)
+
+### 13. Add or edit a subscription
+
+Set the subscription name, price, currency, next renewal, and billing cycle. More options expose the additional scheduling and categorization controls.
+
+![Subscription editor for Netflix with price, renewal date, and monthly billing](docs/features/13-subscription-editor.png)
+
+### 14. Set renewal reminders
+
+Each subscription can have multiple reminders. A reminder can be scheduled a chosen number of days before renewal at a specific time; Pocket also indicates when a reminder time has already passed.
+
+![Renewal reminder editor with two reminders for Netflix](docs/features/14-renewal-reminders.png)
+
+## Categories and insights
+
+### 15. Review spending and income by category
+
+Categories breaks down the selected month into spending destinations and income sources, including category percentages and purchase counts. Month and all-time views show balance change and individual category totals; month controls move through the history.
+
+![Categories and insights with monthly spending breakdown, income sources, balance change, and category totals](docs/features/15-categories-insights.png)
+
+## Data and settings
+
+### 16. Configure Pocket and manage local data
+
+Settings includes Pocket Sync, display currency, quick-add button editing and ordering, balance privacy, payment reminders, launch at login, and anonymous usage/crash-report preferences.
+
+The Your data section exports and imports Pocket backups, imports CSV or PDF bank statements, exports all entries as CSV, restores daily backups, reveals the data file in Finder, and offers a destructive start-over action. Backup and privacy text explains what stays on the Mac.
+
+![Pocket Settings with sync, currency, quick-add buttons, general preferences, privacy, and data controls](docs/features/17-settings.png)
+
+### 17. Import a bank statement
+
+Statement import reads CSV and selectable-text PDF files. Pocket previews parsed dates, descriptions, and amounts, flags rows that look like existing entries, and starts likely duplicates unchecked. Rows can be selected individually before import, and the whole import can later be undone from Settings.
+
+![Bank statement import preview showing parsed transactions and likely duplicates unchecked](docs/features/18-statement-import.png)
+
+## Pocket Sync
+
+### 18. Connect an account
+
+A Mac can join an existing Pocket account with a six-digit pairing code, reuse an account already configured by Pocket Sync, or connect to a self-hosted server with its own address and publishable key.
+
+![Pocket Sync connection sheet with pairing-code and server options](docs/features/19-pocket-sync-connect.png)
+
+### 19. Manage sync and devices
+
+The connected view shows sync status, server, a link to the web app, the main-key state, and paired devices. Devices can be added or removed, another pairing code can be created, and this Mac can be disconnected while retaining its local copy.
+
+![Connected Pocket Sync settings showing sync status, server, paired devices, and device-management controls](docs/features/20-pocket-sync-connected.png)
+
+### 20. Pair another device
+
+Pocket generates a time-limited six-digit code for a phone or another computer. The sheet provides the web-app link, a copy button, a countdown to expiration, and a way to generate a new code.
+
+![Pair-a-device sheet with a six-digit code, expiration countdown, and copy control](docs/features/21-pair-device.png)

@@ -1,0 +1,356 @@
+{
+  "currency" : "USD",
+  "entries" : [
+    {
+      "category" : "start",
+      "cents" : 348500,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-06",
+      "id" : "8C5377AF-2110-4038-B9C7-A6DEE3D12616",
+      "label" : "Starting balance"
+    },
+    {
+      "category" : "pay",
+      "cents" : 210000,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-02",
+      "id" : "B78A41A2-A196-450F-AE0C-2D5112B2F00D",
+      "label" : "Paycheck"
+    },
+    {
+      "category" : "food",
+      "cents" : -8400,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-03",
+      "id" : "564F770D-B2CB-4544-B364-2D43FE31FF1E",
+      "label" : "Groceries"
+    },
+    {
+      "category" : "shopping",
+      "cents" : -4500,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-04",
+      "id" : "BBFE8C33-4A6A-41F9-A3A2-4432A0125584",
+      "label" : "Headphones"
+    },
+    {
+      "category" : "transport",
+      "cents" : -2200,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-05",
+      "id" : "B1E26A33-B694-4DFF-A9E4-DC420B0A9982",
+      "label" : "Transit pass"
+    },
+    {
+      "category" : "food",
+      "cents" : -650,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-29",
+      "id" : "1DB401E2-8F44-4B67-86C5-1B5354C53018",
+      "label" : "Coffee"
+    },
+    {
+      "category" : "food",
+      "cents" : -4280,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-30",
+      "id" : "FB79A385-8267-4322-8BD8-6483D7774675",
+      "label" : "Grocery market"
+    },
+    {
+      "category" : "food",
+      "cents" : -1850,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-02",
+      "id" : "077DE837-4359-4483-824B-B1CC783CB86F",
+      "label" : "Lunch"
+    },
+    {
+      "category" : "transport",
+      "cents" : -1200,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-03",
+      "id" : "63953365-5A82-447E-AFA1-E83252D6051B",
+      "label" : "Subway rides"
+    },
+    {
+      "category" : "shopping",
+      "cents" : -2400,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-04",
+      "id" : "4D691E30-1D3D-4978-AB3B-E1E4CAFA9DB7",
+      "label" : "Bookshop"
+    },
+    {
+      "category" : "food",
+      "cents" : -650,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-22",
+      "id" : "EAF9E96D-6097-4827-958F-F6CF3CFC75D3",
+      "label" : "Coffee"
+    },
+    {
+      "category" : "food",
+      "cents" : -4280,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-23",
+      "id" : "1844764D-DD0A-4BB9-9F8B-3CE60C897F81",
+      "label" : "Grocery market"
+    },
+    {
+      "category" : "food",
+      "cents" : -1850,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-25",
+      "id" : "C56923B6-D3FB-4C81-A34C-FFDF786F8768",
+      "label" : "Lunch"
+    },
+    {
+      "category" : "transport",
+      "cents" : -1200,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-26",
+      "id" : "157F472D-086F-45D1-B2DB-B753079DFAA7",
+      "label" : "Subway rides"
+    },
+    {
+      "category" : "shopping",
+      "cents" : -2400,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-27",
+      "id" : "F8DF94BF-19E0-4139-8EF9-C678449BD769",
+      "label" : "Bookshop"
+    },
+    {
+      "category" : "food",
+      "cents" : -650,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-15",
+      "id" : "CC04B581-FC7B-4B4E-B93C-33B051E9A47B",
+      "label" : "Coffee"
+    },
+    {
+      "category" : "food",
+      "cents" : -4280,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-16",
+      "id" : "1919549A-8DC2-40EC-9BC8-90637F280F51",
+      "label" : "Grocery market"
+    },
+    {
+      "category" : "food",
+      "cents" : -1850,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-18",
+      "id" : "C056AEA3-667D-4EE9-8DAC-FD7219EAC230",
+      "label" : "Lunch"
+    },
+    {
+      "category" : "transport",
+      "cents" : -1200,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-19",
+      "id" : "49EE2ECD-912B-499A-8CDD-D9F85D0BC91E",
+      "label" : "Subway rides"
+    },
+    {
+      "category" : "shopping",
+      "cents" : -2400,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-11-20",
+      "id" : "9EA56D66-C094-46E6-A111-B204D4B583BA",
+      "label" : "Bookshop"
+    },
+    {
+      "category" : "games",
+      "cents" : -1999,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-04",
+      "id" : "21654243-AE02-455D-A838-70EC488A5A80",
+      "label" : "Indie game"
+    },
+    {
+      "cents" : -1450,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-05",
+      "id" : "BA390030-1D1A-4EE0-B5CB-132C7DF32EFF",
+      "label" : "Corner market"
+    },
+    {
+      "category" : "food",
+      "cents" : -650,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-06",
+      "id" : "A83495BC-6DF7-41E3-AE72-DDA938C4487C",
+      "label" : "Coffee"
+    },
+    {
+      "category" : "refund",
+      "cents" : 4500,
+      "created" : "2026-12-06T12:30:59Z",
+      "day" : "2026-12-06",
+      "id" : "90BA10CD-579C-4527-9491-972120BC07BD",
+      "label" : "Cashback & refund"
+    }
+  ],
+  "presets" : [
+    {
+      "category" : "food",
+      "cents" : 650,
+      "id" : "4A05FA88-E1E8-49E6-9AFB-7166DC617BDC",
+      "label" : "Coffee",
+      "sign" : -1
+    },
+    {
+      "category" : "food",
+      "cents" : 1450,
+      "id" : "BFED4512-B386-43FB-ABE5-FAD823C4C909",
+      "label" : "Lunch",
+      "sign" : -1
+    },
+    {
+      "category" : "transport",
+      "cents" : 290,
+      "id" : "8B713091-3F41-4DAD-AF39-16D708E8477D",
+      "label" : "Transit",
+      "sign" : -1
+    },
+    {
+      "category" : "gift",
+      "id" : "77D208AA-865E-4B94-8995-ADFAE09A54E2",
+      "label" : "Gift",
+      "sign" : 1
+    }
+  ],
+  "rules" : [
+    {
+      "active" : true,
+      "anchor" : "2026-12-12",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "bills",
+      "cents" : -115000,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "D0F6B292-C2A8-46D2-A80B-D0FA2F8C2220",
+      "label" : "Rent",
+      "posted" : 0
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-14",
+      "auto" : true,
+      "cadence" : "biweekly",
+      "category" : "pay",
+      "cents" : 210000,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "C26B4935-1EDD-45D8-9B25-BA456464244D",
+      "label" : "Paycheck",
+      "posted" : 0
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-06",
+      "auto" : false,
+      "cadence" : "monthly",
+      "category" : "pay",
+      "cents" : 45000,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "825F6720-8DBC-477B-B3CD-A8D1C19F4846",
+      "label" : "Freelance client · Design",
+      "posted" : 0
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-17",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "bills",
+      "cents" : -24000,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "45D5B5B8-08CB-431A-A414-81338B606E17",
+      "label" : "Car insurance",
+      "once" : true,
+      "posted" : 0,
+      "total" : 1
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-08",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "subscriptions",
+      "cents" : -1549,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "267CF2D5-E4F8-4ABD-81ED-86A855704DBF",
+      "label" : "Netflix",
+      "posted" : 0,
+      "subscription" : true
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-10",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "apps",
+      "cents" : -299,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "50110822-1F45-49B0-ABCC-A0F448987A5D",
+      "label" : "iCloud+",
+      "posted" : 0,
+      "subscription" : true
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-14",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "fun",
+      "cents" : -1199,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "3F4DE388-2C7D-4995-8F0A-C842601EF572",
+      "label" : "Spotify",
+      "posted" : 0,
+      "subscription" : true
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-19",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "apps",
+      "cents" : -5999,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "BE635193-7ACB-4CA9-8EC1-A22C6FB2F245",
+      "label" : "Adobe Creative Cloud",
+      "posted" : 0,
+      "subscription" : true
+    },
+    {
+      "active" : true,
+      "anchor" : "2026-12-28",
+      "auto" : true,
+      "cadence" : "yearly",
+      "category" : "apps",
+      "cents" : -1800,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "81F65B76-E6B9-4240-BDF9-C2714D3E08ED",
+      "label" : "Domain renewal",
+      "posted" : 0,
+      "subscription" : true
+    },
+    {
+      "active" : false,
+      "anchor" : "2026-12-09",
+      "auto" : true,
+      "cadence" : "monthly",
+      "category" : "fun",
+      "cents" : -3500,
+      "created" : "2026-12-06T12:30:59Z",
+      "id" : "C5F6488E-A4CC-475D-902B-D3765AB1333F",
+      "label" : "Gym",
+      "posted" : 0,
+      "subscription" : true
+    }
+  ],
+  "version" : 1
+}
