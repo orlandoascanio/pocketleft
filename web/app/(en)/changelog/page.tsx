@@ -11,7 +11,10 @@ import "./changelog.css";
 export const metadata: Metadata = {
   title: "Changelog · Pocket for Mac and Windows",
   description: "Read release notes for Pocket for Mac and the Windows preview.",
-  alternates: { canonical: "/changelog/" },
+  alternates: {
+    canonical: "/changelog/",
+    types: { "application/atom+xml": [{ url: "/changelog/feed.xml", title: "What’s new in Pocket" }] },
+  },
   openGraph: {
     type: "website",
     siteName: "Pocket",
@@ -32,7 +35,7 @@ export default function ChangelogPage() {
           <div>
             <h1>What’s new<br />in Pocket<span>.</span></h1>
             <p>Release notes for Pocket for Mac and the Windows preview.</p>
-            <p className="changes-start">New to Pocket? <a href="/guides/getting-started/">Start with the setup guide</a>.</p>
+            <p className="changes-start">New to Pocket? <a href="/guides/getting-started/">Start with the setup guide</a>. Follow new releases in a <a href="/changelog/feed.xml">feed reader</a>.</p>
           </div>
           <div className="changes-character" aria-hidden="true">
             <PocketCharacter id="changelog" mood="happy" bubble="New in my pocket!" style={{ width: "180px" }} />

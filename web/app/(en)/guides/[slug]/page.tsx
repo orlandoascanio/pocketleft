@@ -7,7 +7,7 @@ import { DownloadDialog } from "@/components/DownloadDialog";
 import { DownloadIcon, SiteNav } from "@/components/SiteNav";
 import { GUIDES, guideUrl, textParts } from "@/lib/guides";
 import { releaseDate } from "@/lib/releases";
-import { AUTHOR, PUBLISHER } from "@/lib/schema";
+import { AUTHOR, PUBLISHER, schemaGraph } from "@/lib/schema";
 import { DOWNLOAD_URL, SITE_URL } from "@/lib/site";
 import "../guides.css";
 
@@ -43,7 +43,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
     ] },
   ];
   return <>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaGraph(schema)) }} />
     <SiteNav />
     <main className="wrap guide-page">
       <nav className="guide-breadcrumb" aria-label="Breadcrumb"><a href="/">Pocket</a><span aria-hidden="true">/</span><a href="/guides/">Guides</a><span aria-hidden="true">/</span><span aria-current="page">{guide.title}</span></nav>

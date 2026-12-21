@@ -470,7 +470,7 @@ export const GUIDES: Guide[] = [
         id: "up-only",
         title: "Up Only: cash flow and net worth, built from source",
         paragraphs: [
-          "[Up Only](https://github.com/rileytonkin/uponly) is an open-source menu bar app for monthly cash flow and net worth. You add bank balances, crypto, gold and silver, and single income or expense entries by hand, or import bank statements as CSV files. Everything sits in one encrypted vault on your Mac, unlocked with Touch ID or your password, with no account or cloud sync.",
+          "Up Only is an open-source menu bar app for monthly cash flow and net worth. You add bank balances, crypto, gold and silver, and single income or expense entries by hand, or import bank statements as CSV files. Everything sits in one encrypted vault on your Mac, unlocked with Touch ID or your password, with no account or cloud sync.",
           "It has no published release yet: you build it with Xcode 26.6 on macOS 26 or later. Choose it if you want net worth across several kinds of assets and you're comfortable building an app yourself.",
         ],
       },

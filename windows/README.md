@@ -1,6 +1,6 @@
 # Pocket for Windows preview
 
-1. On Windows 11, run `Pocket-Setup.exe`. On **Choose Install Location**, select a folder on your SSD or HDD, such as `D:\Apps\PocketLeft`. You can also add a desktop shortcut and start Pocket at sign-in. Setup adds a Start menu shortcut by default.
+1. On Windows 11, run `Pocket-Setup.exe`. The preview is unsigned, so if Windows says it protected your PC, choose **More info**, then **Run anyway**. On **Choose Install Location**, select a folder on your SSD or HDD, such as `D:\Apps\PocketLeft`. You can also add a desktop shortcut and start Pocket at sign-in. Setup adds a Start menu shortcut by default.
 2. Choose **Start local ledger** to use Pocket offline. To open an existing synced ledger, choose **Use your own server**, enter the HTTPS server details, and enter a six-digit pairing code from a connected device.
 3. Click the Pocket icon near the Windows clock for your balance, quick-add buttons, and the entry form. Select **Open Pocket** for History, Plan, Subscriptions, and Categories.
 

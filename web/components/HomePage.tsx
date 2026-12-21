@@ -12,7 +12,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { FAQ, FAQ_ES } from "@/lib/faq";
 import { HOME_COPY } from "@/lib/home-copy";
 import { DOWNLOAD_PATHS, HOMEPAGE_PATHS, SPANISH_DESCRIPTION, type Locale } from "@/lib/locale";
-import { ALTERNATE_NAMES, AUTHOR, DISAMBIGUATION, PROFILES, PUBLISHER } from "@/lib/schema";
+import { ALTERNATE_NAMES, AUTHOR, DISAMBIGUATION, PROFILES, PUBLISHER, schemaGraph } from "@/lib/schema";
 import "@/app/home.css";
 import { RELEASES, releaseId } from "@/lib/releases";
 import {
@@ -101,7 +101,7 @@ export function HomePage({ locale }: { locale: Locale }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaGraph(jsonLd)) }} />
       <SiteNav locale={locale} />
 
       <main>

@@ -60,7 +60,7 @@
 @media (max-width: 540px) {
   .guides-intro { position: relative; display: block; }
   .guides-intro img { position: absolute; right: 0; top: -12px; width: 72px; }
-  .guides-intro h1 { font-size: 39px; }
+  .guides-intro h1 { font-size: 39px; padding-right: 80px; }
   .guide-header h1 { font-size: 39px; }
   .guide-lead { font-size: 18px; }
   .guide-card { grid-template-columns: 24px 1fr 16px; gap: 12px; padding-block: 24px; }
