@@ -86,9 +86,10 @@ struct MenuPanel: View {
     private var setup: some View {
         VStack(spacing: 12) {
             PocketStage(width: 96, fixedFace: .sleep)
-            Text("See how much you have left").font(.headline)
-            Text("Start with your current balance.").foregroundStyle(.secondary)
-            Button("Set My Balance") { open("welcome") }.buttonStyle(.borderedProminent).controlSize(.large)
+            Text("Know what’s left").font(.headline)
+            Text("Start with your current balance.").foregroundStyle(Palette.muted)
+            Button("Set my balance") { open("welcome") }
+                .buttonStyle(AccentButtonStyle(fullWidth: false))
         }.frame(maxWidth: .infinity)
     }
 

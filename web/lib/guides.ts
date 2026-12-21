@@ -68,8 +68,8 @@ export const GUIDES: Guide[] = [
         ],
         steps: [
           "Download Pocket from pocketleft.app, open the disk image and drag Pocket into Applications. Open the app.",
-          "Enter the current balance of the money you want to track. Choose “I'm below zero by” for a negative balance, or leave the amount empty to start at zero.",
-          "Pick a currency and click Set My Balance. Your recorded balance appears in the menu bar. You can enable Open at login later in Settings.",
+          "Enter the current balance of the money you want to track. Add a minus sign for an overdrawn balance, or leave the amount empty to start at zero.",
+          "Pick a currency and click Set my balance (or Start at $0). Your recorded balance appears in the menu bar. You can enable Open at login later in Settings.",
         ],
         note: "If today's balance already includes an old purchase or paycheck, entering that transaction again changes the balance twice. Start from today and record changes from that point onward.",
       },

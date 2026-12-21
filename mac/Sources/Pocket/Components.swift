@@ -320,6 +320,63 @@ struct RoundButtonStyle: ButtonStyle {
     }
 }
 
+/// Filled primary action in the brand accent color, staying unmistakable even when the window isn't active.
+struct AccentButtonStyle: ButtonStyle {
+    var fullWidth = true
+    func makeBody(configuration: Configuration) -> some View {
+        AccentLabel(configuration: configuration, fullWidth: fullWidth)
+    }
+    private struct AccentLabel: View {
+        let configuration: Configuration
+        let fullWidth: Bool
+        @State private var hover = false
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.onAccent)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Palette.accent)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.black.opacity(configuration.isPressed ? 0.14 : hover ? 0.07 : 0))
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .opacity(enabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+                .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Text action styled in Pocket's accent color instead of system blue.
+struct AccentLinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        AccentLinkLabel(configuration: configuration)
+    }
+    private struct AccentLinkLabel: View {
+        let configuration: Configuration
+        @State private var hover = false
+        var body: some View {
+            configuration.label
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Palette.accent)
+                .underline(hover, color: Palette.accent)
+                .opacity(configuration.isPressed ? 0.72 : 1)
+                .contentShape(Rectangle())
+                .onHover { hover = $0 }
+        }
+    }
+}
+
 /// The amount, typed large. SwiftUI's plain TextField can clip its field editor when a large-font
 /// value is cleared while focused, so this keeps the native control and its editor at the same size.
 struct AmountField: NSViewRepresentable {
@@ -327,6 +384,12 @@ struct AmountField: NSViewRepresentable {
     @Binding var focused: Bool
     var size: CGFloat = 28
     var placeholder = "0.00"
+    var textColor: NSColor = .labelColor
+    var placeholderColor: NSColor = Palette.placeholderNS
+    var showFocusRing = true
+    var tightHeight = false
+    var accessibilityLabel = "Amount"
+    var accessibilityHelp = "Enter an amount with up to two decimal places. Return moves to the description or saves the entry."
     @Environment(\.isEnabled) private var enabled
     let onSubmit: () -> Void
 
@@ -349,20 +412,21 @@ struct AmountField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Control {
         let field = Control()
-        field.height = (size * 1.4).rounded()
+        let font = Self.font(size)
+        field.font = font
+        field.height = tightHeight ? ceil(font.ascender - font.descender + font.leading) : (size * 1.4).rounded()
         field.isBordered = false
         field.drawsBackground = false
-        field.focusRingType = .exterior
-        field.font = Self.font(size)
-        field.textColor = .labelColor
+        field.focusRingType = showFocusRing ? .exterior : .none
+        field.textColor = textColor
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-            .font: field.font!, .foregroundColor: NSColor.secondaryLabelColor
+            .font: field.font!, .foregroundColor: placeholderColor
         ])
-        field.setAccessibilityLabel("Amount")
-        field.setAccessibilityHelp("Enter an amount with up to two decimal places. Return moves to the description or saves the entry.")
+        field.setAccessibilityLabel(accessibilityLabel)
+        field.setAccessibilityHelp(accessibilityHelp)
         field.delegate = context.coordinator
         return field
     }
@@ -370,11 +434,24 @@ struct AmountField: NSViewRepresentable {
     func updateNSView(_ field: Control, context: Context) {
         context.coordinator.parent = self
         field.isEnabled = enabled
+        field.focusRingType = showFocusRing ? .exterior : .none
+        field.textColor = textColor
+        if let editor = field.currentEditor() as? NSTextView, editor.textColor != textColor {
+            editor.textColor = textColor
+        }
+        if field.placeholderAttributedString?.string != placeholder {
+            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .font: field.font!, .foregroundColor: placeholderColor
+            ])
+        }
+        field.setAccessibilityLabel(accessibilityLabel)
+        field.setAccessibilityHelp(accessibilityHelp)
         if field.stringValue != text {
             field.stringValue = text
             if let editor = field.currentEditor() as? NSTextView {
                 editor.string = text
                 editor.font = field.font
+                editor.textColor = textColor
                 editor.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
             }
         }

@@ -40,4 +40,24 @@ final class MoneyFormattingTests: XCTestCase {
             XCTAssertEqual(money.symbol, symbol)
         }
     }
+
+    func testParseSignedHandlesPositiveNegativeGroupedAndMalformedInputs() {
+        XCTAssertEqual(Money.parseSigned("1,250", allowZero: true), 125_000)
+        XCTAssertEqual(Money.parseSigned("1250.5", allowZero: true), 125_050)
+        XCTAssertEqual(Money.parseSigned("1,250.5", allowZero: true), 125_050)
+        XCTAssertEqual(Money.parseSigned("-50", allowZero: true), -5_000)
+        XCTAssertEqual(Money.parseSigned("−50", allowZero: true), -5_000)
+        XCTAssertEqual(Money.parseSigned("- 50.25", allowZero: true), -5_025)
+        XCTAssertEqual(Money.parseSigned("-$50", allowZero: true), -5_000)
+        XCTAssertEqual(Money.parseSigned("−$50", allowZero: true), -5_000)
+        XCTAssertEqual(Money.parseSigned("$-50", allowZero: true), -5_000)
+        XCTAssertEqual(Money.parseSigned("-1,250.5", allowZero: true), -125_050)
+        XCTAssertEqual(Money.parseSigned("+1,250", allowZero: true), 125_000)
+        XCTAssertEqual(Money.parseSigned("0", allowZero: true), 0)
+        XCTAssertEqual(Money.parseSigned("-0", allowZero: true), 0)
+        XCTAssertNil(Money.parseSigned("-0", allowZero: false))
+        for invalid in ["", "-", "−", "+", "--50", "+-50", "−-50", "$$50", "$-$50", "-50-", "abc", "1,23,456"] {
+            XCTAssertNil(Money.parseSigned(invalid, allowZero: true), invalid)
+        }
+    }
 }

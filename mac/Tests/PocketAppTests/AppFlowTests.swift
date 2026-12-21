@@ -373,6 +373,69 @@ final class AppFlowTests: XCTestCase {
         XCTAssertEqual(store.ledger.presets.first?.cents, 850)
     }
 
+    func testOnboardingQuickBalanceParsingCtaAndRegionCurrency() {
+        XCTAssertEqual(Onboarding.parseStartingBalance(""), 0)
+        XCTAssertEqual(Onboarding.parseStartingBalance("   "), 0)
+        XCTAssertEqual(Onboarding.parseStartingBalance("1,250"), 125_000)
+        XCTAssertEqual(Onboarding.parseStartingBalance("1250.5"), 125_050)
+        XCTAssertEqual(Onboarding.parseStartingBalance("-50"), -5_000)
+        XCTAssertEqual(Onboarding.parseStartingBalance("−50"), -5_000)
+        XCTAssertEqual(Onboarding.parseStartingBalance("-$50.25"), -5_025)
+        XCTAssertNil(Onboarding.parseStartingBalance("--50"))
+        XCTAssertNil(Onboarding.parseStartingBalance("abc"))
+
+        XCTAssertTrue(Onboarding.isNegativeInput("-50"))
+        XCTAssertTrue(Onboarding.isNegativeInput("−50"))
+        XCTAssertTrue(Onboarding.isNegativeInput("$-50"))
+        XCTAssertFalse(Onboarding.isNegativeInput("50"))
+        XCTAssertFalse(Onboarding.isNegativeInput(""))
+
+        let us = Locale(identifier: "en_US")
+        XCTAssertEqual(Onboarding.ctaTitle(amount: "", currency: "USD", locale: us), "Start at $0")
+        XCTAssertEqual(Onboarding.ctaTitle(amount: "   ", currency: "EUR", locale: us), "Start at €0")
+        XCTAssertEqual(Onboarding.ctaTitle(amount: "1250", currency: "USD", locale: us), "Set my balance")
+        XCTAssertEqual(Onboarding.ctaTitle(amount: "-50", currency: "USD", locale: us), "Set my balance")
+
+        XCTAssertEqual(Onboarding.defaultCurrency(for: Locale(identifier: "en_US")), "USD")
+        XCTAssertEqual(Onboarding.defaultCurrency(for: Locale(identifier: "en_GB")), "GBP")
+        XCTAssertEqual(Onboarding.defaultCurrency(for: Locale(identifier: "de_DE")), "EUR")
+        XCTAssertEqual(Onboarding.defaultCurrency(for: Locale(identifier: "ja_JP")), "JPY")
+        XCTAssertEqual(Onboarding.defaultCurrency(for: Locale(identifier: "es_CO")), "COP")
+    }
+
+    func testOnboardingFieldSubmitsOnReturnAndExposesAccessibleName() throws {
+        _ = NSApplication.shared
+        let store = try isolatedStore()
+        let view = Onboarding(initialCurrency: "USD", initialAmount: "-50").environmentObject(store)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: 470, height: 600)
+        window.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        defer { window.orderOut(nil) }
+
+        func findTextField(in root: NSView) -> NSTextField? {
+            if let field = root as? NSTextField, field.isEditable { return field }
+            for child in root.subviews {
+                if let match = findTextField(in: child) { return match }
+            }
+            return nil
+        }
+
+        let field = try XCTUnwrap(findTextField(in: host))
+        XCTAssertEqual(field.accessibilityLabel(), "What’s the balance you want to track?")
+        XCTAssertEqual(field.stringValue, "-50")
+
+        let delegate = try XCTUnwrap(field.delegate)
+        let handled = delegate.control?(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(handled, true)
+        XCTAssertTrue(store.onboarded)
+        XCTAssertEqual(store.balance, -5_000)
+        XCTAssertEqual(store.ledger.currency, "USD")
+    }
+
     private func capture<V: View>(_ view: V, size: NSSize, path: String) throws {
         let dark = NSApp.appearance?.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let host = NSHostingView(rootView: view

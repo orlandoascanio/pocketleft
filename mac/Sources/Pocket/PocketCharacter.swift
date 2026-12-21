@@ -3,8 +3,11 @@ import SwiftUI
 
 // Same colors as the web app: warm off-white / near-black, pocket green.
 enum Palette {
+    private static func adaptiveNS(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
+    }
     private static func adaptive(light: NSColor, dark: NSColor) -> Color {
-        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light })
+        Color(nsColor: adaptiveNS(light: light, dark: dark))
     }
     static let bg = adaptive(light: NSColor(red: 0.965, green: 0.961, blue: 0.949, alpha: 1),
                              dark: NSColor(red: 0.11, green: 0.11, blue: 0.11, alpha: 1))
@@ -13,10 +16,20 @@ enum Palette {
                                dark: NSColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1))
     static let line = adaptive(light: NSColor(red: 0.894, green: 0.886, blue: 0.863, alpha: 1),
                                dark: NSColor(red: 0.173, green: 0.173, blue: 0.169, alpha: 1))
+    /// Secondary text calibrated for >= 4.5:1 contrast on both `bg` and `surface`.
+    static let muted = adaptive(light: NSColor(red: 0.36, green: 0.35, blue: 0.33, alpha: 1),
+                                dark: NSColor(red: 0.72, green: 0.71, blue: 0.69, alpha: 1))
+    /// Placeholder text calibrated for >= 4.5:1 contrast on `surface`.
+    static let placeholderNS = adaptiveNS(light: NSColor(red: 0.43, green: 0.42, blue: 0.40, alpha: 1),
+                                          dark: NSColor(red: 0.64, green: 0.63, blue: 0.61, alpha: 1))
+    static let placeholder = Color(nsColor: placeholderNS)
     static let accent = adaptive(light: NSColor(red: 0.114, green: 0.42, blue: 0.278, alpha: 1),
                                  dark: NSColor(red: 0.298, green: 0.788, blue: 0.561, alpha: 1))
-    static let negative = adaptive(light: NSColor(red: 0.76, green: 0.21, blue: 0.17, alpha: 1),
-                                   dark: NSColor(red: 1, green: 0.42, blue: 0.37, alpha: 1))
+    static let onAccent = adaptive(light: .white,
+                                   dark: NSColor(red: 0.06, green: 0.12, blue: 0.09, alpha: 1))
+    static let negativeNS = adaptiveNS(light: NSColor(red: 0.76, green: 0.21, blue: 0.17, alpha: 1),
+                                       dark: NSColor(red: 1, green: 0.42, blue: 0.37, alpha: 1))
+    static let negative = Color(nsColor: negativeNS)
 }
 
 extension Font {
@@ -313,7 +326,8 @@ struct PocketStage: View {
         .animation(.easeOut(duration: 0.15), value: face)
         .contentShape(Rectangle())
         .onTapGesture { if fixedFace == nil { poke() } }
-        .help("Poke your pocket")
+        .help(fixedFace == nil ? "Poke your pocket" : "")
+        .accessibilityElement(children: .ignore)
         .accessibilityHidden(true)
         .onChange(of: store.change) { _, c in if let c, fixedFace == nil { react(c) } }
         .onChange(of: store.speech) { _, s in if let s, fixedFace == nil { setFace(s.face, for: 1.6); say(s.text) } }

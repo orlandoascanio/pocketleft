@@ -151,22 +151,50 @@ struct Onboarding: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var step = 0
-    @State private var currency = Locale.current.currency?.identifier ?? "USD"
-    @State private var amount = ""
-    @State private var inTheRed = false
+    @State private var currency: String
+    @State private var amount: String
     @State private var connecting = false
     @State private var amountError: String?
-    @FocusState private var focused: Bool
+    @State private var focused = false
+
+    init(initialCurrency: String = Onboarding.defaultCurrency(), initialAmount: String = "") {
+        _currency = State(initialValue: initialCurrency)
+        _amount = State(initialValue: initialAmount)
+    }
+
+    static func defaultCurrency(for locale: Locale = .autoupdatingCurrent) -> String {
+        locale.currency?.identifier ?? "USD"
+    }
 
     static func currencies(including current: String) -> [String] {
         let common = ["USD", "EUR", "GBP", "CAD", "AUD", "MXN", "COP", "ARS", "BRL", "CLP", "PEN", "JPY", "CHF", "INR"]
         return common.contains(current) ? common : [current] + common
     }
 
+    static func isNegativeInput(_ text: String) -> Bool {
+        var s = text.trimmed
+        if let first = s.unicodeScalars.first, first.properties.generalCategory == .currencySymbol {
+            s.removeFirst()
+            s = s.trimmed
+        }
+        return s.hasPrefix("-") || s.hasPrefix("−")
+    }
+
+    static func parseStartingBalance(_ text: String) -> Cents? {
+        text.trimmed.isEmpty ? 0 : Money.parseSigned(text, allowZero: true)
+    }
+
+    static func ctaTitle(amount: String, currency: String, locale: Locale = .autoupdatingCurrent) -> String {
+        amount.trimmed.isEmpty ? "Start at \(Money(currency: currency, locale: locale).whole(0))" : "Set my balance"
+    }
+
+    private var money: Money { Money(currency: currency) }
+    private var isNegative: Bool { Self.isNegativeInput(amount) }
+
     private var face: Face {
         if step == 1 { return .joy }
-        if amount.isEmpty { return focused ? .happy : .sleep }
-        return inTheRed ? .worried : .hope
+        if amount.trimmed.isEmpty { return focused ? .happy : .sleep }
+        return isNegative ? .worried : .hope
     }
 
     var body: some View {
@@ -189,61 +217,72 @@ struct Onboarding: View {
         .onChange(of: store.onboarded) { _, on in
             withAnimation(reduceMotion ? nil : .snappy) { step = on ? 1 : 0 }
         }
+        .onChange(of: amount) { _, _ in amountError = nil }
     }
 
     private var first: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 18) {
             VStack(spacing: 6) {
-                Text("Know how much is left").font(.display(28, .heavy))
+                Text("Know what’s left").font(.display(28, .heavy))
                 Text("Set your current balance. Pocket keeps it in your Mac’s menu bar as you record money in and out.")
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("What’s the balance you want to track?").font(.headline)
-                Picker("Balance direction", selection: $inTheRed) {
-                    Text("I have").tag(false)
-                    Text("I'm below zero by").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                HStack {
-                    TextField("Starting balance", text: $amount, prompt: Text(Money(currency: currency).placeholder))
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.large)
-                        .focused($focused)
-                        .onSubmit(start)
-                        .onChange(of: amount) { _, value in
-                            amountError = nil
-                            // A pasted signed amount should agree with the direction control.
-                            if let sign = value.trimmed.first, sign == "+" || sign == "-" {
-                                let rest = String(value.trimmed.dropFirst())
-                                if !rest.hasPrefix("+") && !rest.hasPrefix("-") {
-                                    inTheRed = sign == "-"
-                                    amount = rest
-                                }
-                            }
-                        }
+                HStack(spacing: 10) {
+                    HStack(spacing: 6) {
+                        Text(money.symbol)
+                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .foregroundStyle(isNegative ? Palette.negative : amount.trimmed.isEmpty ? Palette.muted : Color.primary)
+                            .accessibilityHidden(true)
+                        AmountField(
+                            text: $amount,
+                            focused: $focused,
+                            size: 18,
+                            placeholder: money.placeholder,
+                            textColor: isNegative ? Palette.negativeNS : .labelColor,
+                            placeholderColor: Palette.placeholderNS,
+                            showFocusRing: false,
+                            tightHeight: true,
+                            accessibilityLabel: "What’s the balance you want to track?",
+                            accessibilityHelp: "Enter your starting balance, or type a minus sign for an overdrawn balance. Leave empty to start at zero. Press Return to continue.",
+                            onSubmit: start
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(amountError != nil ? Palette.negative : focused ? Palette.accent : Palette.line,
+                                          lineWidth: focused || amountError != nil ? 1.5 : 1)
+                    )
                     Picker("Currency", selection: $currency) {
                         ForEach(Self.currencies(including: currency), id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden()
+                    .controlSize(.large)
                     .frame(width: 90)
+                    .accessibilityLabel("Currency")
                 }
-                Text("Use today’s balance for the money you want to track, such as your everyday spending account. Leave it empty to start at zero.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Use your everyday spending account. Overdrawn? Type −50.")
+                    .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 if let amountError { Text(amountError).font(.caption).foregroundStyle(Palette.negative) }
             }
-            Button(action: start) { Text("Set My Balance").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-            Text("Saved on this Mac. An account is optional.")
-                .font(.caption).foregroundStyle(.secondary)
-            Button(AccountKeyStore.pocketSyncKey() != nil ? "Use your Pocket Sync account instead" : "Already use Pocket on your phone? Connect") {
-                connecting = true
+            Button(action: start) {
+                Text(Self.ctaTitle(amount: amount, currency: currency))
             }
-            .buttonStyle(.link).font(.callout)
+            .buttonStyle(AccentButtonStyle())
+            .keyboardShortcut(.defaultAction)
+            VStack(spacing: 8) {
+                Text("Saved on this Mac. An account is optional.")
+                    .font(.caption).foregroundStyle(Palette.muted)
+                Button(AccountKeyStore.pocketSyncKey() != nil ? "Use your Pocket Sync account instead" : "Connect Pocket on your phone") {
+                    connecting = true
+                }
+                .buttonStyle(AccentLinkButtonStyle())
+            }
         }
     }
 
@@ -251,7 +290,7 @@ struct Onboarding: View {
         VStack(spacing: 14) {
             Text("Your balance is ready").font(.display(28, .heavy))
             VStack(spacing: 8) {
-                Text("In your menu bar").font(.caption).foregroundStyle(.secondary)
+                Text("In your menu bar").font(.caption).foregroundStyle(Palette.muted)
                 HStack(spacing: 10) {
                     Image(systemName: "menubar.rectangle")
                     Text(store.money.string(store.balance))
@@ -266,32 +305,31 @@ struct Onboarding: View {
             Text(store.hasRecordedEntries
                  ? "Click your balance at the top of your screen whenever you spend or receive money."
                  : "Record your next expense or income to see your balance update. For quick entries, click your balance in the menu bar.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(store.hasRecordedEntries ? "Open Pocket" : "Add My First Entry") {
+            Button(store.hasRecordedEntries ? "Open Pocket" : "Add my first entry") {
                 store.windowRequest = store.hasRecordedEntries ? .section(.overview) : .firstEntry
                 dismissWindow(id: "welcome")
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(AccentButtonStyle(fullWidth: false))
             .keyboardShortcut(.defaultAction)
-            Button(store.hasRecordedEntries ? "Done" : "I’ll Add One Later") { dismissWindow(id: "welcome") }
-                .buttonStyle(.link)
+            Button(store.hasRecordedEntries ? "Done" : "I’ll add one later") { dismissWindow(id: "welcome") }
+                .buttonStyle(AccentLinkButtonStyle())
             Text("You can enable Open at login in Settings.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Palette.muted)
         }
     }
 
     private func start() {
-        guard let cents = amount.trimmed.isEmpty ? 0 : Money.parse(amount, allowZero: true) else {
-            amountError = "Enter a valid amount, like 125.50, or leave it empty for zero."
+        guard let cents = Self.parseStartingBalance(amount) else {
+            amountError = "Enter a valid amount, like 1,250.50 or −50, or leave it empty for zero."
             focused = true
             return
         }
         // Login behavior can be chosen later, once a useful balance is visible.
-        guard store.start(currency: currency, cents: inTheRed ? -cents : cents, openAtLogin: false) else { return }
+        guard store.start(currency: currency, cents: cents, openAtLogin: false) else { return }
         withAnimation(reduceMotion ? nil : .snappy) { step = 1 }
     }
 }

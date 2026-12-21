@@ -63,7 +63,7 @@ public struct Money: Sendable {
             s.removeLast()
             s = s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        if s.hasPrefix("+") || s.hasPrefix("-") { s.removeFirst() }
+        if s.hasPrefix("+") || s.hasPrefix("-") || s.hasPrefix("−") { s.removeFirst() }
         guard s.contains(where: { "0123456789".contains($0) }),
               s.allSatisfy({ "0123456789.,".contains($0) }) else { return nil }
         let integer: String
@@ -93,6 +93,35 @@ public struct Money: Sendable {
         guard let units = Int(integer), units < 1_000_000_000 else { return nil }
         let cents = units * 100 + (Int(fraction.padding(toLength: 2, withPad: "0", startingAt: 0)) ?? 0)
         return cents > 0 || allowZero ? cents : nil
+    }
+
+    /// Reads a signed amount ("1,250", "1250.5", "-50", "−50", "-$50") in cents.
+    public static func parseSigned(_ text: String, allowZero: Bool = false) -> Cents? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var negative = false
+        var sawCurrency = false
+
+        func takeLeadingCurrency() {
+            guard !sawCurrency, let first = s.unicodeScalars.first,
+                  first.properties.generalCategory == .currencySymbol else { return }
+            sawCurrency = true
+            s.removeFirst()
+            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        takeLeadingCurrency()
+        if let first = s.first, first == "+" || first == "-" || first == "−" {
+            negative = first == "-" || first == "−"
+            s.removeFirst()
+            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            takeLeadingCurrency()
+            if let next = s.first, next == "+" || next == "-" || next == "−" { return nil }
+        }
+        if sawCurrency, let first = s.unicodeScalars.first, first.properties.generalCategory == .currencySymbol {
+            return nil
+        }
+        guard let cents = parse(s, allowZero: allowZero) else { return nil }
+        return negative ? -cents : cents
     }
 
     private static func validGroupedInteger(_ text: String, separator: Character) -> Bool {
