@@ -1798,6 +1798,11 @@ function startQuickEntry() {
 // ---------- toast ----------
 let toastTimer = 0;
 function toast(msg, actionLabel, onAction, ms = 5200) {
+  const sheet = document.querySelector("dialog[open]") || document.body;
+  if ($("toast").parentNode !== sheet) {
+    sheet.append($("toast")); // an open sheet covers the rest of the page and hides it from screen readers
+    void $("toast").offsetWidth;
+  }
   $("toastMsg").textContent = msg;
   const b = $("toastBtn");
   b.textContent = actionLabel || "";
@@ -2162,7 +2167,10 @@ document.querySelectorAll(".close-sheet").forEach((b) => {
 });
 document.querySelectorAll("dialog.sheet").forEach((d) => {
   d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // tap outside closes
-  d.addEventListener("close", () => { clearInterval(pairTimer); clearInterval(pairWatch); });
+  d.addEventListener("close", () => {
+    clearInterval(pairTimer); clearInterval(pairWatch);
+    if (d.contains($("toast"))) document.body.append($("toast"));
+  });
 });
 
 pk.el = makePocket();
