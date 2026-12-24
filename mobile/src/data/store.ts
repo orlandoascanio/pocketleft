@@ -20,7 +20,7 @@ import { CURRENCIES, Money, type Cents } from "../core/money";
 import { exportCSVFile, exportFile, readLedger, setAsideUnreadable, UnreadableLedger, writeLedger } from "./ledgerFile";
 import { createQueue, type QueuedCall } from "./queue";
 import {
-  DEFAULT_SERVER, ServerError, cleanServer, convertState, rpc, toAmount,
+  DEFAULT_SERVER, ServerError, cleanServer, convertState, isDefaultServer, rpc, toAmount,
   type Device as PairedDevice, type Server, type ServerState,
 } from "./server";
 import { KEYS, getItem, getJSON, getSecret, setItem, setJSON, setSecret } from "./storage";
@@ -84,6 +84,10 @@ function defaultCurrency(): string {
     return "USD";
   }
 }
+
+const unreachable = (server: Server) => (isDefaultServer(server)
+  ? "Couldn't reach the Pocket server. Check your connection. If you sync with your own server, enter its address below."
+  : "Couldn't reach the server. Check your connection.");
 
 class PocketStore {
   private state: State = {
@@ -538,7 +542,7 @@ class PocketStore {
     try {
       res = await rpc(server, "pocket_pair_finish", { p_code: digits, p_name: this.deviceName() });
     } catch {
-      return { error: "Couldn't reach the server. Check your connection." };
+      return { error: unreachable(server) };
     }
     if (!res?.token) {
       return {
@@ -558,7 +562,7 @@ class PocketStore {
     try {
       await rpc(server, "pocket_state", { p_today: this.state.today, p_days: 1 }, key.trim());
     } catch (e) {
-      return { error: e instanceof ServerError && e.badKey ? "That key didn't work." : "Couldn't reach the server. Check your connection." };
+      return { error: e instanceof ServerError && e.badKey ? "That key didn't work." : unreachable(server) };
     }
     await this.useAccessKey(server, key.trim());
     return {};
