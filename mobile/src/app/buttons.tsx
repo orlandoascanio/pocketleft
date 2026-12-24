@@ -110,7 +110,17 @@ function Editor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft | null)
     if (!draft.id) { setDraft(null); return; }
     Alert.alert(`Delete “${draft.label}”?`, undefined, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => { await store.deletePreset(draft.id!).catch(() => {}); setDraft(null); } },
+      {
+        text: "Delete", style: "destructive",
+        onPress: async () => {
+          try {
+            await store.deletePreset(draft.id!);
+            setDraft(null);
+          } catch {
+            setError("Couldn't delete it. Try again.");
+          }
+        },
+      },
     ]);
   };
 
