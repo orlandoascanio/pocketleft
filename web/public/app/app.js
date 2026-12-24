@@ -467,7 +467,8 @@ async function rpc(fn, args = {}, { noKey = false, fromQueue = false, quickEntry
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const err = new Error(body?.message || `HTTP ${res.status}`);
-    err.badKey = body?.code === "28000";
+    err.code = body?.code;
+    err.badKey = err.code === "28000";
     throw err;
   }
   return body;
@@ -476,6 +477,14 @@ async function rpc(fn, args = {}, { noKey = false, fromQueue = false, quickEntry
 const isNetErr = (e) => e instanceof TypeError || !navigator.onLine;
 function readQueue() { try { return JSON.parse(ls.get(QUEUE_STORE) || "[]"); } catch { return []; } }
 function saveQueue(q) { if (q.length) ls.set(QUEUE_STORE, JSON.stringify(q)); else ls.del(QUEUE_STORE); }
+const queue = PocketQueue({
+  read: readQueue,
+  save: saveQueue,
+  send: async ({ fn, args, qid }) => {
+    const result = await rpc(fn, args);
+    if (qid && result?.id) sentArrived(qid, result);
+  },
+});
 
 // New entries survive being offline: they wait here and go out on the next sync.
 async function rpcAdd(fn, args, options) {
@@ -483,30 +492,12 @@ async function rpcAdd(fn, args, options) {
   try { return await rpc(fn, args); }
   catch (e) {
     if (!isNetErr(e)) throw e;
-    const q = readQueue();
     const qid = fn === "pocket_add" ? `q${Date.now()}${Math.random().toString(36).slice(2, 7)}` : undefined;
-    q.push({ fn, args, qid });
-    saveQueue(q);
+    queue.add({ fn, args, qid });
     return { queued: true, qid };
   }
 }
-async function flushQueue() {
-  if (desktop) return desktop.flushWrites();
-  const q = readQueue();
-  if (!q.length) return;
-  while (q.length) {
-    try {
-      const result = await rpc(q[0].fn, q[0].args);
-      if (q[0].qid && result?.id) sentArrived(q[0].qid, result);
-      q.shift();
-    }
-    catch (e) {
-      if (isNetErr(e) || e.badKey) { saveQueue(q); throw e; }
-      q.shift(); // the server refused it for good; don't retry forever
-    }
-  }
-  saveQueue(q);
-}
+const flushQueue = () => (desktop ? desktop.flushWrites() : queue.flush());
 
 function setSync(state, text) {
   const el = $("sync");
