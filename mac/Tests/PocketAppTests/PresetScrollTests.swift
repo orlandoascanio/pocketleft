@@ -131,6 +131,12 @@ final class PresetScrollTests: XCTestCase {
         }
     }
 
+    /// Display links don't tick while the screen is locked, so nothing glides.
+    private func skipWhenScreenIsLocked() throws {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        if session?["CGSSessionScreenIsLocked"] as? Bool == true { throw XCTSkip("Unlock the screen to test gliding") }
+    }
+
     func testRubberbandResistsMoreTheFurtherItIsPulledAndInvertsExactly() {
         XCTAssertEqual(rubberband(0, dimension: 340), 0)
         let small = rubberband(-40, dimension: 340), large = rubberband(-400, dimension: 340)
@@ -149,6 +155,7 @@ final class PresetScrollTests: XCTestCase {
     }
 
     func testAThrowKeepsGlidingAfterReleaseAndComesToRestInRange() throws {
+        try skipWhenScreenIsLocked()
         let (window, store, scroll) = try mountRow()
         try drag(window, in: scroll, from: min(220, scroll.frame.width - 10), by: -40)
         let released = scroll.contentView.bounds.minX
@@ -167,6 +174,7 @@ final class PresetScrollTests: XCTestCase {
     }
 
     func testPullingPastTheStartResistsThenSpringsBack() throws {
+        try skipWhenScreenIsLocked()
         let (window, _, scroll) = try mountRow()
         // Drag right from the start: past the end, slowly enough that it's a pull, not a throw.
         let start = scroll.convert(NSPoint(x: 40, y: 17), to: nil)
