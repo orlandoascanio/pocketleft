@@ -905,9 +905,10 @@
     lock.querySelector("h1").after(form);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const raw = input.value.trim().replace(/^−/, "-");
+      const raw = input.value.trim();
+      const amount = PocketMoney.parse(raw);
       const alert = form.querySelector("[role=alert]");
-      if (raw && !/^[+-]?\d{1,10}(?:[.,]\d{1,2})?$/.test(raw)) {
+      if (raw && amount === null && !/^[+\-−]?0+(?:[.,]0{1,2})?$/.test(raw)) {
         alert.textContent = "Enter an amount like 125.50 or −25.00.";
         input.focus();
         return;
@@ -915,7 +916,7 @@
       submit.disabled = true;
       alert.textContent = "Opening your ledger…";
       try {
-        const openingBalance = Number(raw.replace(",", "."));
+        const openingBalance = /^\p{Sc}?\s*[-−]/u.test(raw) ? -(amount ?? 0) : amount ?? 0;
         await (await localModule()).initializeLedger(openingBalance, todayISO());
         localStorage.setItem(readyKey, "yes");
         switchLedger("local");
