@@ -2357,15 +2357,19 @@ async function checkForUpdate() {
 checkForUpdate();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
 
-// A link from Pocket for Mac can carry the server and a pairing code: #server=…&apikey=…&code=…
+// A link from Pocket for Mac can carry the server, a pairing code and the currency: #server=…&apikey=…&code=…&currency=…
 const linked = new URLSearchParams(location.hash.slice(1));
 let linkedCode = null;
+if (!desktop && currencies.includes(linked.get("currency"))) {
+  ls.set(CURRENCY_STORE, linked.get("currency"));
+  setCurrency(linked.get("currency"));
+}
 if (linked.has("server") || linked.has("code")) {
   const next = linked.has("server") ? cleanServer(linked.get("server"), linked.get("apikey")) : null;
   if (next && (next.url !== server.url || next.key !== server.key)) setServer(next);
   linkedCode = (linked.get("code") || "").replace(/\D/g, "").slice(0, 6) || null;
-  history.replaceState(null, "", location.pathname + location.search);
 }
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 
 const saved = desktop?.ledgerMode === "setup" ? null : ls.get(KEY_STORE);
 if (localLedger) unlock("local");

@@ -45,8 +45,8 @@ struct Server: Codable, Equatable {
         self.apiKey = apiKey
     }
 
-    /// Opens the web app pointed at this server, with a pairing code filled in.
-    func webLink(code: String?) -> URL {
+    /// Opens the web app pointed at this server and showing this ledger's currency, with a pairing code filled in.
+    func webLink(code: String?, currency: String) -> URL {
         var parts: [String] = []
         if self != .original {
             let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+#"))
@@ -54,7 +54,8 @@ struct Server: Codable, Equatable {
             parts.append("apikey=" + (apiKey.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""))
         }
         if let code { parts.append("code=" + code) }
-        return URL(string: AccountConfig.webURL.absoluteString + (parts.isEmpty ? "" : "#" + parts.joined(separator: "&")))!
+        parts.append("currency=" + currency)
+        return URL(string: AccountConfig.webURL.absoluteString + "#" + parts.joined(separator: "&"))!
     }
 }
 

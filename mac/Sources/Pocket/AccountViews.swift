@@ -35,7 +35,7 @@ struct SyncSection: View {
             LabeledContent("Status") { SyncStatusLabel() }
             LabeledContent("Server", value: store.server == .original ? "Pocket" : store.server.host)
             LabeledContent("Phone and web") {
-                Link("Open Web App", destination: store.server.webLink(code: nil))
+                Link("Open Web App", destination: store.server.webLink(code: nil, currency: store.ledger.currency))
             }
             ForEach(store.outbox) { op in
                 LabeledContent {
@@ -269,7 +269,7 @@ struct PairSheet: View {
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Link(store.server == .original ? "pocketleft.app/app" : "Open Pocket for this server",
-                 destination: store.server.webLink(code: pairing?.code)).font(.callout)
+                 destination: store.server.webLink(code: pairing?.code, currency: store.ledger.currency)).font(.callout)
             if let p = pairing {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let left = max(0, Int(p.expires.timeIntervalSince(ctx.date)))
