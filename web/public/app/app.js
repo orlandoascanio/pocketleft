@@ -2127,7 +2127,12 @@ async function onPair(e) {
     const sleeper = $("lockPocket").firstChild;
     if (sleeper) { sleeper.dataset.face = "oof"; setTimeout(() => { sleeper.dataset.face = "sleep"; }, 900); }
   } catch {
-    $("lockMsg").textContent = "Couldn't reach the server. Check your connection.";
+    if (isDefaultServer() && navigator.onLine) {
+      $("lockMsg").textContent = "Couldn't reach the Pocket server. If you sync with your own server, enter its address below.";
+      $("serverForm").closest("details").open = true;
+    } else {
+      $("lockMsg").textContent = "Couldn't reach the server. Check your connection.";
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "Pair";
