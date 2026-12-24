@@ -17,6 +17,26 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0",
+    date: "2026-12-24",
+    title: "Import a PDF statement. Pair your phone with a scan.",
+    summary: "Pocket for Mac reads PDF bank statements and shows a QR code for pairing your phone. The web app keeps offline entries until your server has them.",
+    theme: "update",
+    highlights: [
+      { title: "Import a PDF statement", description: "In Settings, choose Import Statement and pick a PDF with selectable text, or a CSV as before. Preview the rows first. Likely duplicates start unchecked, and Undo Import removes everything the import added." },
+      { title: "Scan to pair your phone", description: "With your own sync server set up, Pair a Device shows a QR code. Scan it with your phone’s camera to open the Pocket web app with your server and the code filled in." },
+      { title: "A more reliable web app", description: "It opens from your home screen again, shows your last synced balance when your server can’t be reached, and keeps offline entries until your server has them. You can also choose its display currency in Settings." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "The web app reads amounts like 1,234 correctly. It used to save that as 1.23, so check recent entries you typed with a comma.",
+      "Setting your first balance on Mac takes one field. Type a minus sign if you’re overdrawn.",
+      "Pocket for Mac keeps all seven daily backups after you disconnect from sync.",
+      "Scanned PDFs without selectable text can’t be imported. Export a CSV from your bank instead.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.7.0",
+  },
+  {
     version: "1.6.0",
     date: "2026-11-26",
     title: "Try a purchase before you make it.",

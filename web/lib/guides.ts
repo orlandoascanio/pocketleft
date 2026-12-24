@@ -417,7 +417,7 @@ export const GUIDES: Guide[] = [
         id: "pocket",
         title: "Where Pocket fits",
         paragraphs: [
-          "Pocket is manual only. It keeps one balance in one currency, saves it in a file on your Mac and doesn't ask for an account. It shows that balance in the menu bar, and Plan forecasts when it would run out. It doesn't import bank statements, convert currencies or combine several accounts.",
+          "Pocket doesn't connect to your bank. You enter money by hand, or import a CSV or PDF statement on Mac. It keeps one balance in one currency, saves it in a file on your Mac and doesn't ask for an account. It shows that balance in the menu bar, and Plan forecasts when it would run out. It doesn't convert currencies or combine several accounts.",
           "If that matches how you want to track money, [get started with Pocket](/guides/getting-started/).",
         ],
       },
@@ -448,7 +448,7 @@ export const GUIDES: Guide[] = [
           headings: ["Feature", "Pocket", "simplebanking", "Up Only"],
           rows: [
             ["In the menu bar", "Money left", "Bank balance", "Cash flow, net worth"],
-            ["How entries arrive", "You type them", "Bank connection", "You type them or import CSV"],
+            ["How entries arrive", "You type them or import CSV or PDF", "Bank connection", "You type them or import CSV"],
             ["Banks and countries", "Any, no bank needed", "Germany, some EU banks, UK", "Any, no bank needed"],
             ["Price", "Free", "Free download", "Free, MIT license"],
             ["How to install", "Signed .dmg", "Download from its website", "Build with Xcode"],
@@ -480,7 +480,7 @@ export const GUIDES: Guide[] = [
         paragraphs: [
           "Pocket shows your recorded balance in the menu bar: the amount you started with, plus income and minus spending you've recorded. Bills and paychecks can repeat on their own, and money you're still waiting for stays out of the balance until you [confirm what arrived](/guides/expected-income/). Plan forecasts your balance for up to 12 months and shows the date it would run out.",
           "It's free, signed and notarized by Apple, and runs on macOS 14 or later, on Apple Silicon and Intel. Your data stays in one file on your Mac. Choose it if you want one number you can always see, your bank isn't covered by sync services, or you'd rather not link a bank account.",
-          "The tradeoff: Pocket imports nothing. If you forget to record a purchase, the number is off until you add it. [Quick-add buttons](/guides/quick-add-spending/) keep that to one keystroke for things you buy often.",
+          "The tradeoff: Pocket doesn't connect to your bank. If you forget to record a purchase, the number is off until you add it or import a statement. [Quick-add buttons](/guides/quick-add-spending/) keep that to one keystroke for things you buy often.",
         ],
       },
       {
@@ -706,7 +706,7 @@ export const GUIDES: Guide[] = [
         id: "pair-phone",
         title: "Add your phone",
         paragraphs: [
-          "On the Mac, open Settings → Sync → Pair…. You get a 6-digit code and a link. Open the link on your phone: it opens the Pocket web app already pointed at your server, with the code filled in. Tap Pair, then Add to Home Screen so it works like an app.",
+          "On the Mac, open Settings → Sync → Pair…. You get a QR code, a 6-digit code and a link. Scan the QR code with your phone's camera: it opens the Pocket web app already pointed at your server, with the code filled in. Tap Pair, then Add to Home Screen so it works like an app.",
           `You can also open the [Pocket web app](/app/) on any device, choose Use your own server, enter the same URL and publishable key, and type a code.`,
           `To host the web app yourself as well, publish the [web/public/app folder](${REPO_URL}/tree/main/web/public/app) anywhere that serves static files, for example GitHub Pages on your fork.`,
         ],

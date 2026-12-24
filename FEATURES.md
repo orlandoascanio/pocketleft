@@ -1,8 +1,6 @@
 # Pocket for Mac: Feature Tour
 
-Screenshots captured on December 6, 2026 from the native macOS app using an isolated demo ledger in Light Mode. The Pocket Sync screens use the app's preview account; no real financial or account data is shown.
-
-This tour follows the code on `main`. PDF statement import and the onboarding screens shown here are newer than the 1.6.0 download, which imports CSV statements only.
+Screenshots captured in December 2026 from the native macOS app using an isolated demo ledger in Light Mode. The Pocket Sync screens use the app's preview account; no real financial or account data is shown.
 
 ## Getting started
 
@@ -142,6 +140,6 @@ The connected view shows sync status, server, a link to the web app, the main-ke
 
 ### 20. Pair another device
 
-Pocket generates a time-limited six-digit code for a phone or another computer. The sheet provides the web-app link, a copy button, a countdown to expiration, and a way to generate a new code.
+Pocket generates a time-limited six-digit code for a phone or another computer. The sheet provides a QR code to scan with a phone, the web-app link, a copy button, a countdown to expiration, and a way to generate a new code.
 
 ![Pair-a-device sheet with a six-digit code, expiration countdown, and copy control](docs/features/21-pair-device.png)

@@ -38,8 +38,8 @@ the first app to set up an empty server claims it. Once set up, a server refuses
 
 ## 4. Add your phone
 
-On the Mac, open **Settings → Sync → Pair…**. You get a 6-digit code and a link. Open the link on your phone:
-it opens the Pocket web app already pointed at your server, with the code filled in. Tap **Pair**, then
+On the Mac, open **Settings → Sync → Pair…**. You get a QR code, a 6-digit code and a link. Scan the QR code
+with your phone's camera: it opens the Pocket web app already pointed at your server, with the code filled in. Tap **Pair**, then
 *Add to Home Screen* so it works like an app.
 
 Alternatively, open [pocketleft.app/app](https://pocketleft.app/app/) on any device,
