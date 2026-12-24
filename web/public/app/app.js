@@ -10,6 +10,14 @@ const TAB_STORE = "pocket.tab";
 const GREET_STORE = "pocket.greeted";
 const SENT_STORE = "pocket.sent";
 const QUICK_STORE = "pocket.quickOpen";
+
+// Browser storage can be blocked (private mode); nothing here is required to work.
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
 const desktop = window.PocketDesktop;
 const localLedger = desktop?.ledgerMode === "local";
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -51,13 +59,6 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => motionQuery.matches;
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
-
-// Browser storage can be blocked (private mode); nothing here is required to work.
-const ls = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
-};
 
 // ---------- icons (one stroke family) ----------
 const ICONS = {
