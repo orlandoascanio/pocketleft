@@ -2,6 +2,8 @@
 
 Screenshots captured on December 6, 2026 from the native macOS app using an isolated demo ledger in Light Mode. The Pocket Sync screens use the app's preview account; no real financial or account data is shown.
 
+This tour follows the code on `main`. PDF statement import and the onboarding screens shown here are newer than the 1.6.0 download, which imports CSV statements only.
+
 ## Getting started
 
 ### 1. Set a starting balance

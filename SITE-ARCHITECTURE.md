@@ -51,9 +51,11 @@ PocketLeft (/)
 │       └── /guides/mac-menu-bar-money-apps/
 ├── Changelog (/changelog/)
 │   ├── Mac (/changelog/#mac)
-│   └── Windows (/changelog/#windows)
+│   ├── Windows (/changelog/#windows)
+│   └── Atom feed (/changelog/feed.xml)
 ├── About (/about/)
-└── Website privacy (/privacy/)
+├── Website privacy (/privacy/)
+└── Spanish pages (/es/, /es/download/, /es/about/)
 
 Web app (/app/)              Paired ledger entry point · noindex
 Shared homepage (/share/)    Existing share link · noindex · canonical /

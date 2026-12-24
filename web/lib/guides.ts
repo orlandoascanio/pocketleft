@@ -715,7 +715,7 @@ export const GUIDES: Guide[] = [
         id: "keep-awake",
         title: "Keep the project awake",
         paragraphs: [
-          "Free Supabase projects pause after a week with no requests. Pocket for Mac checks in every 30 seconds while it's running, so a Mac that's on most days keeps the project awake.",
+          "Free Supabase projects pause after a week with no requests. While it's running, Pocket for Mac checks in every 30 seconds when it's the active app, every 5 minutes in the background, and every 15 minutes in Low Power Mode. A Mac that's on most days keeps the project awake.",
           `For a safety net, copy [the keepalive workflow](${REPO_URL}/blob/main/.github/workflows/keepalive.yml) into your fork and change the URL and apikey to yours. It calls pocket_ping once a day, which reveals nothing.`,
         ],
       },

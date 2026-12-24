@@ -42,6 +42,13 @@ Keep the production signing identity and bundle ID compatible with the installed
    ```
 
 4. Verify the [latest Mac download](https://github.com/orlandoascanio/pocketleft/releases/latest/download/Pocket.dmg) and **Check for Updates** from the previous version. Update `VERSION` and `DMG_SIZE` in [`web/lib/site.ts`](../web/lib/site.ts) and add the published release to [`web/lib/releases.ts`](../web/lib/releases.ts). When the interface changes, refresh the affected tour screenshots. Set `POCKET_SNAPSHOT_DIR` to an output directory when running `swift test` in `mac/` to render native previews.
+5. Update the [feature tour](../FEATURES.md) if the release changes a screen it shows, and remove its note about unreleased features once they ship. This command renders 13 of its 20 screenshots and the demo ledger into a temporary folder. Capture `01`, `02`, `03`, `06`, `11`, `17`, and `18` by hand.
+
+   ```sh
+   cd mac
+   POCKET_FEATURE_DOCS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pocket-features.XXXXXX")" \
+     swift test --filter FeatureScreenshotsHelperTests
+   ```
 
 ## Windows preview
 
@@ -60,14 +67,14 @@ Keep the production signing identity and bundle ID compatible with the installed
      --notes-file /path/to/windows-release-notes.md
    ```
 
-5. Verify the published installer and digest on GitHub. Check the updater from the previous Windows preview. Update `WINDOWS_VERSION` and `WINDOWS_SETUP_URL` in [`web/lib/site.ts`](../web/lib/site.ts) to point the website to the new preview.
+5. Verify the published installer and digest on GitHub. Check the updater from the previous Windows preview. Update `WINDOWS_VERSION` and `WINDOWS_SETUP_URL` in [`web/lib/site.ts`](../web/lib/site.ts) to point the website to the new preview, and add the release to `WINDOWS_RELEASES` in [`web/lib/releases.ts`](../web/lib/releases.ts).
 
 ## Website and browser app
 
 Vercel deploys `main` from the `web` root directory using the Next.js preset. After deployment, check that [build-id.txt](https://pocketleft.app/build-id.txt) matches the intended commit. The IndexNow workflow uses this endpoint before submitting the sitemap.
 
 1. When shipping changes to the static browser client, keep `APP_VERSION` in `web/public/app/app.js`, the version in `web/public/app/version.json`, and the asset query versions in `web/public/app/index.html` in sync.
-2. Before deploying, run the website checks and production build.
+2. Before deploying, run the website checks and production build. `check` also fails if `site.ts` and `releases.ts` disagree on the latest Mac or Windows release, if the browser client versions above differ, or if the Windows project and installer versions differ.
 
    ```sh
    npm --prefix web ci
@@ -75,7 +82,7 @@ Vercel deploys `main` from the `web` root directory using the Next.js preset. Af
    npm --prefix web run build
    ```
 
-3. On [pocketleft.app](https://pocketleft.app/), verify the Mac and Windows download links on their respective platforms, the changelog, and the browser app at `/app/`. Check that `/app/` and `/app/index.html` both serve a robots `noindex` meta tag. For changes affecting sync, pair a test device and confirm a test entry appears on a second paired device.
+3. On [pocketleft.app](https://pocketleft.app/), verify the Mac and Windows download links on their respective platforms, the changelog and its [Atom feed](https://pocketleft.app/changelog/feed.xml), and the browser app at `/app/`. Check that `/app/` and `/app/index.html` both serve a robots `noindex` meta tag. For changes affecting sync, pair a test device and confirm a test entry appears on a second paired device.
 
 ### Website environment variables
 

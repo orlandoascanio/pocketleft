@@ -1,8 +1,8 @@
 # Pocket for Mac (PocketLeft)
 
-PocketLeft is a free, offline expense tracker at pocketleft.app. On Mac, your recorded balance stays visible in the menu bar. Enter income and expenses by hand and estimate how upcoming bills and expected payments could affect your balance. Local use requires neither a bank connection nor a Pocket account. The Mac app sends anonymous usage counts, which never include your money data and can be turned off in Settings ([details](https://pocketleft.app/privacy/#mac-app)).
+PocketLeft is a free, offline expense tracker at pocketleft.app. On Mac, your recorded balance stays visible in the menu bar. Enter income and expenses by hand and estimate how upcoming bills and expected payments could affect your balance. Local use requires neither a bank connection nor a Pocket account. The Mac app sends anonymous usage counts and crash reports, which never include your money data and can be turned off in Settings ([details](https://pocketleft.app/privacy/#mac-app)).
 
-[Download Pocket](https://pocketleft.app/) · [Open the web app](https://pocketleft.app/app/) · [Read the guides](https://pocketleft.app/guides/) · [Changelog](https://pocketleft.app/changelog/)
+[Download Pocket](https://pocketleft.app/) · [Open the web app](https://pocketleft.app/app/) · [Read the guides](https://pocketleft.app/guides/) · [Mac feature tour](FEATURES.md) · [Changelog](https://pocketleft.app/changelog/)
 
 <img src="web/public/media/overview-2026-10-14.png" alt="Pocket for Mac showing the current balance, quick-entry controls, and transaction history" width="720">
 
@@ -22,6 +22,8 @@ Use a local ledger in the desktop or mobile app, or pair your devices to share a
 - Log one-time or recurring transactions and confirm income when it arrives.
 - Review spending by category, search your history, and export transactions as CSV on supported clients.
 - Forecast your balance using scheduled income and bills. The Mac and mobile apps can also factor in typical everyday spending.
+- On Mac, try a purchase in Plan to see its effect on your lowest balance before you save anything.
+- On Mac, import a CSV bank or card statement, review the rows first, and undo the whole import if needed.
 - Track subscriptions, see upcoming renewals, and set renewal reminders on desktop.
 
 ## Local development
@@ -34,6 +36,8 @@ npm --prefix web run dev
 ```
 
 Open [localhost:3000](http://localhost:3000) for the site or [localhost:3000/app/](http://localhost:3000/app/) for the browser client.
+
+Before pushing website changes, run `npm --prefix web run check` for the type, analytics consent, subscription, and version checks.
 
 For the Mac app, use Xcode or its command-line tools on macOS 14 or later. The launch command opens a separate demo ledger.
 
