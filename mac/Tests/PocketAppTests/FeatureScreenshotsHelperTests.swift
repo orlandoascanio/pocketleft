@@ -224,7 +224,7 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
 
         try await capture(Form { SyncSection() }.formStyle(.grouped).frame(width: 720, height: 600).environmentObject(syncStore),
                           size: NSSize(width: 720, height: 600), path: out + "/20-pocket-sync-connected.png")
-        try await capture(PairSheet().environmentObject(syncStore), size: NSSize(width: 360, height: 340), path: out + "/21-pair-device.png")
+        try await capture(PairSheet().environmentObject(syncStore), size: NSSize(width: 360, height: 500), path: out + "/21-pair-device.png")
     }
 
     private func capture<V: View>(_ view: V, size: NSSize, path: String) async throws {

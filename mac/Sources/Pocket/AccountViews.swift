@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import PocketCore
 import SwiftUI
 
@@ -265,7 +266,7 @@ struct PairSheet: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("Pair a Device").font(.headline)
-            Text("On your phone or another computer, open this link, or open Pocket and enter the code.")
+            Text("Scan this with your phone's camera. On another computer, open this link, or open Pocket and enter the code.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Link(store.server == .original ? "pocketleft.app/app" : "Open Pocket for this server",
@@ -274,6 +275,8 @@ struct PairSheet: View {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let left = max(0, Int(p.expires.timeIntervalSince(ctx.date)))
                     VStack(spacing: 8) {
+                        QRCode(url: store.server.webLink(code: p.code, currency: store.ledger.currency))
+                            .opacity(left > 0 ? 1 : 0.15)
                         Text("\(p.code.prefix(3)) \(p.code.suffix(3))")
                             .font(.system(size: 44, weight: .bold, design: .rounded)).tracking(1).monospacedDigit()
                             .textSelection(.enabled)
@@ -310,5 +313,29 @@ struct PairSheet: View {
             do { pairing = try await store.pairStart(); copied = false }
             catch { self.error = "Couldn't make a code. Check your connection." }
         }
+    }
+}
+
+/// A link another device opens by pointing its camera at the screen. Black on white in both themes, so any camera reads it.
+struct QRCode: View {
+    let url: URL
+    private static let context = CIContext()
+
+    var body: some View {
+        if let image = Self.image(for: url) {
+            Image(decorative: image, scale: 1).interpolation(.none).resizable()
+                .frame(width: 148, height: 148)
+                .padding(10)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityElement()
+                .accessibilityLabel("QR code that opens Pocket on your phone with this code filled in")
+        }
+    }
+
+    static func image(for url: URL) -> CGImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(url.absoluteString.utf8)
+        guard let output = filter.outputImage else { return nil }
+        return context.createCGImage(output, from: output.extent)
     }
 }
