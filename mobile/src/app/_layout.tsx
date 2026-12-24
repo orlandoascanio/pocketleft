@@ -4,7 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { startReminders } from "../data/reminders";
 import { store, usePocket } from "../data/store";
@@ -29,7 +29,7 @@ export default function RootLayout() {
 
   // Payment reminders: keep the schedule current, and open "Got it" when one is tapped.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || Platform.OS === "web") return;
     let stop = () => {};
     void startReminders().then((fn) => { stop = fn; });
     const open = (n: Notifications.Notification) => {
