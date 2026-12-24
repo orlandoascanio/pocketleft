@@ -906,7 +906,7 @@ function occRow(u, { actionable, balanceAfter, startOpen = false }) {
   setOpen(panel, startOpen || openOcc.has(k));
 
   got.addEventListener("click", async () => {
-    const n = parseAmount(aIn.value);
+    const n = PocketMoney.parse(aIn.value);
     if (!n) { aIn.focus(); return; }
     got.disabled = skip.disabled = true;
     try {
@@ -1340,7 +1340,7 @@ function guessCategory() {
 // While you type, the pocket reacts: starry-eyed for money coming in,
 // nervous when a purchase is bigger than what's left.
 function updatePreview() {
-  const a = parseAmount($("amount").value);
+  const a = PocketMoney.parse($("amount").value);
   let p = null;
   if (a && editing?.kind !== "tx") {
     if (sign > 0) p = "hope";
@@ -1469,11 +1469,6 @@ function finishEntry() {
   desktop?.returnFromEntry?.();
 }
 
-function parseAmount(raw) {
-  const n = Number(String(raw).replace(/[$\s]/g, "").replace(",", "."));
-  return Number.isFinite(n) && n !== 0 ? Math.round(Math.abs(n) * 100) / 100 : null;
-}
-
 function formError(msg, field) {
   $("formMsg").textContent = msg;
   field?.focus();
@@ -1499,7 +1494,7 @@ function flashDone(btn) {
 
 async function onSubmit(e) {
   e.preventDefault();
-  const amount = parseAmount($("amount").value);
+  const amount = PocketMoney.parse($("amount").value);
   const label = $("label").value.trim();
   const date = $("date").value || todayISO();
   if (!amount) return formError("Enter an amount, like 9.99", $("amount"));
@@ -2014,7 +2009,12 @@ function renderPresetList() {
     const save = async () => {
       const label = name.value.trim();
       if (!label) { name.value = p.label; return; }
-      const a = amt.value.trim() === "" ? null : parseAmount(amt.value);
+      const a = amt.value.trim() === "" ? null : PocketMoney.parse(amt.value);
+      if (a === null && amt.value.trim() !== "") {
+        amt.value = p.amount != null ? Number(p.amount).toFixed(2) : "";
+        toast("Enter an amount, like 9.99");
+        return;
+      }
       const details = presetDetails();
       if (label === p.label && a === (p.amount != null ? Number(p.amount) : null) &&
           details.p_sign === p.sign && details.p_category === (p.category || "")) return;
