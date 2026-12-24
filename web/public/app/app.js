@@ -10,6 +10,7 @@ const TAB_STORE = "pocket.tab";
 const GREET_STORE = "pocket.greeted";
 const SENT_STORE = "pocket.sent";
 const QUICK_STORE = "pocket.quickOpen";
+const COPY_STORE = "pocket.copy"; // the last synced ledger, removed with the key
 
 // Browser storage can be blocked (private mode); nothing here is required to work.
 const ls = {
@@ -452,7 +453,7 @@ function setServer(next) {
   if (next.url === server.url && next.key === server.key) return;
   server = next;
   if (next.url === DEFAULT_SERVER.url) ls.del(SERVER_STORE); else ls.set(SERVER_STORE, JSON.stringify(next));
-  ls.del(KEY_STORE); ls.del(QUEUE_STORE);
+  ls.del(KEY_STORE); ls.del(QUEUE_STORE); ls.del(COPY_STORE);
 }
 
 // ---------- network ----------
@@ -514,7 +515,10 @@ async function load({ quiet = false } = {}) {
     if (!localLedger) await flushQueue();
     const s = await rpc("pocket_state", { p_today: todayISO(), p_days: range });
     if (key !== accessKey || server.url !== serverUrl) return;
-    if (applyState(s) && desktop && !localLedger) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
+    if (applyState(s) && !localLedger) {
+      if (desktop) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
+      else ls.set(COPY_STORE, JSON.stringify(s));
+    }
     if (pendingFlight) landScheduled();
     desktop?.onLoaded();
     if (localLedger) { setSync("", "Saved on this PC"); return; }
@@ -2071,7 +2075,7 @@ function lock(msg = "") {
   hideToast();
   key = null;
   loaded = false; lastSig = ""; shownBalance = null; knownTx = null; knownRules = null;
-  if (!localLedger && desktop?.ledgerMode !== "setup") ls.del(KEY_STORE);
+  if (!localLedger && desktop?.ledgerMode !== "setup") { ls.del(KEY_STORE); ls.del(COPY_STORE); }
   clearInterval(pollTimer);
   $("home").hidden = true;
   $("lock").hidden = false;
@@ -2090,6 +2094,12 @@ function showServer() {
   $("serverReset").hidden = isDefaultServer();
 }
 
+// Open on the last synced ledger; the balance updates once the server answers.
+function showCopy() {
+  try { const copy = JSON.parse(ls.get(COPY_STORE)); if (copy) applyState(copy); }
+  catch { ls.del(COPY_STORE); renderSkeleton(); }
+}
+
 async function unlock(k) {
   key = k;
   lastSig = "";
@@ -2098,6 +2108,7 @@ async function unlock(k) {
   setTab(tab);
   resetForm();
   if (!loaded) renderSkeleton();
+  if (!desktop && !loaded) showCopy();
   startQuickEntry();
   renderDelivery();
   await load();
