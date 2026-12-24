@@ -10,6 +10,7 @@ const TAB_STORE = "pocket.tab";
 const GREET_STORE = "pocket.greeted";
 const SENT_STORE = "pocket.sent";
 const QUICK_STORE = "pocket.quickOpen";
+const CURRENCY_STORE = "pocket.currency";
 const COPY_STORE = "pocket.copy"; // the last synced ledger, removed with the key
 
 // Browser storage can be blocked (private mode); nothing here is required to work.
@@ -40,8 +41,11 @@ let money, compactMoney;
 function setCurrency(currency) {
   money = new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   compactMoney = new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 });
+  document.querySelector("#txForm .cur").textContent = money.formatToParts(0).find((part) => part.type === "currency").value;
 }
-setCurrency(desktop?.currency || "USD");
+const currencies = Intl.supportedValuesOf?.("currency") || ["USD"];
+const savedCurrency = () => { const code = ls.get(CURRENCY_STORE); return currencies.includes(code) ? code : "USD"; };
+setCurrency(desktop?.currency || savedCurrency());
 const fmt = (n) => money.format(n);
 const signed = (n) => (n > 0 ? "+" : "") + fmt(n);
 const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -2043,6 +2047,15 @@ function renderPresetList() {
   }
 }
 
+function renderCurrency() {
+  const picker = $("currency");
+  if (!picker.options.length) {
+    const names = new Intl.DisplayNames(navigator.languages, { type: "currency" });
+    for (const code of currencies) picker.add(new Option(`${code} · ${names.of(code)}`, code));
+  }
+  picker.value = savedCurrency();
+}
+
 function openSettings() {
   $("quickOpenBox").checked = ls.get(QUICK_STORE) === "1";
   $("serverName").textContent = isDefaultServer() ? "Pocket" : new URL(server.url).host;
@@ -2050,6 +2063,7 @@ function openSettings() {
   $("pairStart").disabled = false;
   $("pairStart").textContent = "Pair a new device";
   renderPresetList();
+  if (!desktop) renderCurrency();
   if (!localLedger) loadDevices();
   $("settings").showModal();
 }
@@ -2261,7 +2275,14 @@ $("detailsBtn").addEventListener("click", () => setDetails(!$("details").classLi
 $("forget").addEventListener("click", () => { $("settings").close(); lock(); });
 $("settingsBtn").addEventListener("click", openSettings);
 $("quickOpenBox").addEventListener("change", (e) => { if (e.target.checked) ls.set(QUICK_STORE, "1"); else ls.del(QUICK_STORE); });
-if (desktop) $("quickOpen").hidden = true;
+$("currency").addEventListener("change", (e) => {
+  ls.set(CURRENCY_STORE, e.target.value);
+  setCurrency(e.target.value);
+  if (!loaded) return;
+  render();
+  setOdometer($("balance"), shownBalance);
+});
+if (desktop) $("moneySettings").hidden = $("quickOpen").hidden = true;
 else if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) $("quickOpenIOS").hidden = false;
 $("pairStart").addEventListener("click", startPairing);
 $("amount").addEventListener("input", updatePreview);

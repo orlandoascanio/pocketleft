@@ -246,6 +246,7 @@
   input::placeholder { color: var(--muted); opacity: 1; }
   input:focus { outline: none; border-color: var(--focus); background: var(--surface); }
   input[type="date"] { font-size: 16px; min-height: 46px; }
+  #currency { width: 100%; min-height: 46px; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 11px 12px; }
   .btn {
     appearance: none; border: 0; font: inherit; font-weight: 650; font-size: 16px; border-radius: 11px;
     padding: 11px 18px; min-height: 46px; cursor: pointer; background: var(--accent); color: var(--accent-ink);
