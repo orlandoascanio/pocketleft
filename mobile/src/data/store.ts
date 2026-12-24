@@ -292,7 +292,6 @@ class PocketStore {
     this.sleep();
     void setSecret(KEYS.accessKey, null);
     void setItem(KEYS.mode, null);
-    void setJSON(KEYS.queue, null);
     this.lastSig = "";
     this.set({ mode: "local", locked: "This phone was removed from your Pocket, or its access changed. Pair it again to keep syncing." });
     this.deriveLocal();
@@ -567,6 +566,8 @@ class PocketStore {
 
   private async useAccessKey(server: Server, key: string) {
     await setSecret(KEYS.accessKey, key);
+    // Entries still waiting after a lockout belong to that server only.
+    if (server.url !== this.state.server.url) await setJSON(KEYS.queue, null);
     await setJSON(KEYS.server, server.url === DEFAULT_SERVER.url ? null : server);
     await setItem(KEYS.mode, "server");
     await setItem(KEYS.displayCurrency, this.state.currency);
