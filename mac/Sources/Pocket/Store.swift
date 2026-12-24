@@ -385,10 +385,7 @@ final class Store: ObservableObject {
         let target = dir.appendingPathComponent("ledger-\(Day.today.iso).json")
         guard !fm.fileExists(atPath: target.path) else { return }
         try? fm.copyItem(at: fileURL, to: target)
-        let old = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        for url in old.sorted(by: { $0.lastPathComponent > $1.lastPathComponent }).dropFirst(7) {
-            try? fm.removeItem(at: url)
-        }
+        for old in backups.dropFirst(7) { try? fm.removeItem(at: old.url) }
     }
 
     // MARK: changes

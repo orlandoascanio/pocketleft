@@ -168,6 +168,21 @@ final class FeatureFlowTests: XCTestCase {
         XCTAssertNil(store.saveError)
     }
 
+    func testCopiesKeptWhenDisconnectingDontUseUpTheDailyBackups() throws {
+        let store = try isolatedStore()
+        let folder = store.fileURL.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = Data("{}".utf8)
+        for day in 1...8 { try copy.write(to: folder.appendingPathComponent("ledger-2026-10-0\(day).json")) }
+        for stamp in 1...3 { try copy.write(to: folder.appendingPathComponent("ledger-before-disconnect-\(stamp).json")) }
+        XCTAssertTrue(store.start(currency: "USD", cents: 10_000, openAtLogin: false))
+        _ = store.addEntry(cents: -100, label: "Gum", day: .today, category: nil)
+
+        XCTAssertEqual(store.backups.map(\.day), [.today] + (3...8).reversed().map { Day(iso: "2026-10-0\($0)")! })
+        let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains("before-disconnect") }
+        XCTAssertEqual(kept.count, 3)
+    }
+
     func testRestoringOverUnreadableDataKeepsTheUnreadableFile() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pocket-features-\(UUID())")
         let store = try isolatedStore(directory: directory)
