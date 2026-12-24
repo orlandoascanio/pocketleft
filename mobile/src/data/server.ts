@@ -31,7 +31,7 @@ export function cleanServer(url: string, key: string): Server | null {
 }
 
 export class ServerError extends Error {
-  constructor(message: string, readonly badKey = false, readonly network = false) {
+  constructor(message: string, readonly badKey = false, readonly network = false, readonly code?: string) {
     super(message);
   }
 }
@@ -56,7 +56,7 @@ export async function rpc<T = unknown>(server: Server, fn: string, args: Record<
   }
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ServerError(body?.message || `HTTP ${res.status}`, body?.code === "28000");
+    throw new ServerError(body?.message || `HTTP ${res.status}`, body?.code === "28000", false, body?.code);
   }
   return body as T;
 }

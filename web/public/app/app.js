@@ -10,6 +10,16 @@ const TAB_STORE = "pocket.tab";
 const GREET_STORE = "pocket.greeted";
 const SENT_STORE = "pocket.sent";
 const QUICK_STORE = "pocket.quickOpen";
+const CURRENCY_STORE = "pocket.currency";
+const COPY_STORE = "pocket.copy"; // the last synced ledger, removed with the key
+
+// Browser storage can be blocked (private mode); nothing here is required to work.
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
 const desktop = window.PocketDesktop;
 const localLedger = desktop?.ledgerMode === "local";
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -31,8 +41,11 @@ let money, compactMoney;
 function setCurrency(currency) {
   money = new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   compactMoney = new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 });
+  document.querySelector("#txForm .cur").textContent = money.formatToParts(0).find((part) => part.type === "currency").value;
 }
-setCurrency(desktop?.currency || "USD");
+const currencies = Intl.supportedValuesOf?.("currency") || ["USD"];
+const savedCurrency = () => { const code = ls.get(CURRENCY_STORE); return currencies.includes(code) ? code : "USD"; };
+setCurrency(desktop?.currency || savedCurrency());
 const fmt = (n) => money.format(n);
 const signed = (n) => (n > 0 ? "+" : "") + fmt(n);
 const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -51,13 +64,6 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => motionQuery.matches;
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
-
-// Browser storage can be blocked (private mode); nothing here is required to work.
-const ls = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
-};
 
 // ---------- icons (one stroke family) ----------
 const ICONS = {
@@ -451,7 +457,7 @@ function setServer(next) {
   if (next.url === server.url && next.key === server.key) return;
   server = next;
   if (next.url === DEFAULT_SERVER.url) ls.del(SERVER_STORE); else ls.set(SERVER_STORE, JSON.stringify(next));
-  ls.del(KEY_STORE); ls.del(QUEUE_STORE);
+  ls.del(KEY_STORE); ls.del(QUEUE_STORE); ls.del(COPY_STORE);
 }
 
 // ---------- network ----------
@@ -466,7 +472,8 @@ async function rpc(fn, args = {}, { noKey = false, fromQueue = false, quickEntry
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const err = new Error(body?.message || `HTTP ${res.status}`);
-    err.badKey = body?.code === "28000";
+    err.code = body?.code;
+    err.badKey = err.code === "28000";
     throw err;
   }
   return body;
@@ -475,6 +482,14 @@ async function rpc(fn, args = {}, { noKey = false, fromQueue = false, quickEntry
 const isNetErr = (e) => e instanceof TypeError || !navigator.onLine;
 function readQueue() { try { return JSON.parse(ls.get(QUEUE_STORE) || "[]"); } catch { return []; } }
 function saveQueue(q) { if (q.length) ls.set(QUEUE_STORE, JSON.stringify(q)); else ls.del(QUEUE_STORE); }
+const queue = PocketQueue({
+  read: readQueue,
+  save: saveQueue,
+  send: async ({ fn, args, qid }) => {
+    const result = await rpc(fn, args);
+    if (qid && result?.id) sentArrived(qid, result);
+  },
+});
 
 // New entries survive being offline: they wait here and go out on the next sync.
 async function rpcAdd(fn, args, options) {
@@ -482,30 +497,12 @@ async function rpcAdd(fn, args, options) {
   try { return await rpc(fn, args); }
   catch (e) {
     if (!isNetErr(e)) throw e;
-    const q = readQueue();
     const qid = fn === "pocket_add" ? `q${Date.now()}${Math.random().toString(36).slice(2, 7)}` : undefined;
-    q.push({ fn, args, qid });
-    saveQueue(q);
+    queue.add({ fn, args, qid });
     return { queued: true, qid };
   }
 }
-async function flushQueue() {
-  if (desktop) return desktop.flushWrites();
-  const q = readQueue();
-  if (!q.length) return;
-  while (q.length) {
-    try {
-      const result = await rpc(q[0].fn, q[0].args);
-      if (q[0].qid && result?.id) sentArrived(q[0].qid, result);
-      q.shift();
-    }
-    catch (e) {
-      if (isNetErr(e) || e.badKey) { saveQueue(q); throw e; }
-      q.shift(); // the server refused it for good; don't retry forever
-    }
-  }
-  saveQueue(q);
-}
+const flushQueue = () => (desktop ? desktop.flushWrites() : queue.flush());
 
 function setSync(state, text) {
   const el = $("sync");
@@ -522,7 +519,10 @@ async function load({ quiet = false } = {}) {
     if (!localLedger) await flushQueue();
     const s = await rpc("pocket_state", { p_today: todayISO(), p_days: range });
     if (key !== accessKey || server.url !== serverUrl) return;
-    if (applyState(s) && desktop && !localLedger) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
+    if (applyState(s) && !localLedger) {
+      if (desktop) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
+      else ls.set(COPY_STORE, JSON.stringify(s));
+    }
     if (pendingFlight) landScheduled();
     desktop?.onLoaded();
     if (localLedger) { setSync("", "Saved on this PC"); return; }
@@ -905,7 +905,7 @@ function occRow(u, { actionable, balanceAfter, startOpen = false }) {
   setOpen(panel, startOpen || openOcc.has(k));
 
   got.addEventListener("click", async () => {
-    const n = parseAmount(aIn.value);
+    const n = PocketMoney.parse(aIn.value);
     if (!n) { aIn.focus(); return; }
     got.disabled = skip.disabled = true;
     try {
@@ -1339,7 +1339,7 @@ function guessCategory() {
 // While you type, the pocket reacts: starry-eyed for money coming in,
 // nervous when a purchase is bigger than what's left.
 function updatePreview() {
-  const a = parseAmount($("amount").value);
+  const a = PocketMoney.parse($("amount").value);
   let p = null;
   if (a && editing?.kind !== "tx") {
     if (sign > 0) p = "hope";
@@ -1468,11 +1468,6 @@ function finishEntry() {
   desktop?.returnFromEntry?.();
 }
 
-function parseAmount(raw) {
-  const n = Number(String(raw).replace(/[$\s]/g, "").replace(",", "."));
-  return Number.isFinite(n) && n !== 0 ? Math.round(Math.abs(n) * 100) / 100 : null;
-}
-
 function formError(msg, field) {
   $("formMsg").textContent = msg;
   field?.focus();
@@ -1498,7 +1493,7 @@ function flashDone(btn) {
 
 async function onSubmit(e) {
   e.preventDefault();
-  const amount = parseAmount($("amount").value);
+  const amount = PocketMoney.parse($("amount").value);
   const label = $("label").value.trim();
   const date = $("date").value || todayISO();
   if (!amount) return formError("Enter an amount, like 9.99", $("amount"));
@@ -1811,6 +1806,11 @@ function startQuickEntry() {
 // ---------- toast ----------
 let toastTimer = 0;
 function toast(msg, actionLabel, onAction, ms = 5200) {
+  const sheet = document.querySelector("dialog[open]") || document.body;
+  if ($("toast").parentNode !== sheet) {
+    sheet.append($("toast")); // an open sheet covers the rest of the page and hides it from screen readers
+    void $("toast").offsetWidth;
+  }
   $("toastMsg").textContent = msg;
   const b = $("toastBtn");
   b.textContent = actionLabel || "";
@@ -2013,7 +2013,12 @@ function renderPresetList() {
     const save = async () => {
       const label = name.value.trim();
       if (!label) { name.value = p.label; return; }
-      const a = amt.value.trim() === "" ? null : parseAmount(amt.value);
+      const a = amt.value.trim() === "" ? null : PocketMoney.parse(amt.value);
+      if (a === null && amt.value.trim() !== "") {
+        amt.value = p.amount != null ? Number(p.amount).toFixed(2) : "";
+        toast("Enter an amount, like 9.99");
+        return;
+      }
       const details = presetDetails();
       if (label === p.label && a === (p.amount != null ? Number(p.amount) : null) &&
           details.p_sign === p.sign && details.p_category === (p.category || "")) return;
@@ -2026,14 +2031,29 @@ function renderPresetList() {
     name.addEventListener("change", save);
     amt.addEventListener("change", save);
     del.addEventListener("click", async () => {
-      await rpc("pocket_preset_delete", { p_id: p.id });
-      await load({ quiet: true });
-      renderPresetList();
+      del.disabled = true;
+      try {
+        await rpc("pocket_preset_delete", { p_id: p.id });
+        await load({ quiet: true });
+        renderPresetList();
+      } catch {
+        del.disabled = false;
+        toast("Couldn't delete the quick-add button.");
+      }
     });
     r.append(ic, name, amt, del);
     const presetDetails = desktop?.presetOptions(p, r, save) || (() => ({ p_sign: p.sign, p_category: p.category || "" }));
     box.append(r);
   }
+}
+
+function renderCurrency() {
+  const picker = $("currency");
+  if (!picker.options.length) {
+    const names = new Intl.DisplayNames(navigator.languages, { type: "currency" });
+    for (const code of currencies) picker.add(new Option(`${code} · ${names.of(code)}`, code));
+  }
+  picker.value = savedCurrency();
 }
 
 function openSettings() {
@@ -2043,6 +2063,7 @@ function openSettings() {
   $("pairStart").disabled = false;
   $("pairStart").textContent = "Pair a new device";
   renderPresetList();
+  if (!desktop) renderCurrency();
   if (!localLedger) loadDevices();
   $("settings").showModal();
 }
@@ -2068,7 +2089,7 @@ function lock(msg = "") {
   hideToast();
   key = null;
   loaded = false; lastSig = ""; shownBalance = null; knownTx = null; knownRules = null;
-  if (!localLedger && desktop?.ledgerMode !== "setup") ls.del(KEY_STORE);
+  if (!localLedger && desktop?.ledgerMode !== "setup") { ls.del(KEY_STORE); ls.del(COPY_STORE); }
   clearInterval(pollTimer);
   $("home").hidden = true;
   $("lock").hidden = false;
@@ -2087,6 +2108,12 @@ function showServer() {
   $("serverReset").hidden = isDefaultServer();
 }
 
+// Open on the last synced ledger; the balance updates once the server answers.
+function showCopy() {
+  try { const copy = JSON.parse(ls.get(COPY_STORE)); if (copy) applyState(copy); }
+  catch { ls.del(COPY_STORE); renderSkeleton(); }
+}
+
 async function unlock(k) {
   key = k;
   lastSig = "";
@@ -2095,6 +2122,7 @@ async function unlock(k) {
   setTab(tab);
   resetForm();
   if (!loaded) renderSkeleton();
+  if (!desktop && !loaded) showCopy();
   startQuickEntry();
   renderDelivery();
   await load();
@@ -2124,7 +2152,12 @@ async function onPair(e) {
     const sleeper = $("lockPocket").firstChild;
     if (sleeper) { sleeper.dataset.face = "oof"; setTimeout(() => { sleeper.dataset.face = "sleep"; }, 900); }
   } catch {
-    $("lockMsg").textContent = "Couldn't reach the server. Check your connection.";
+    if (isDefaultServer() && navigator.onLine) {
+      $("lockMsg").textContent = "Couldn't reach the Pocket server. If you sync with your own server, enter its address below.";
+      $("serverForm").closest("details").open = true;
+    } else {
+      $("lockMsg").textContent = "Couldn't reach the server. Check your connection.";
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "Pair";
@@ -2170,7 +2203,10 @@ document.querySelectorAll(".close-sheet").forEach((b) => {
 });
 document.querySelectorAll("dialog.sheet").forEach((d) => {
   d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // tap outside closes
-  d.addEventListener("close", () => { clearInterval(pairTimer); clearInterval(pairWatch); });
+  d.addEventListener("close", () => {
+    clearInterval(pairTimer); clearInterval(pairWatch);
+    if (d.contains($("toast"))) document.body.append($("toast"));
+  });
 });
 
 pk.el = makePocket();
@@ -2239,7 +2275,14 @@ $("detailsBtn").addEventListener("click", () => setDetails(!$("details").classLi
 $("forget").addEventListener("click", () => { $("settings").close(); lock(); });
 $("settingsBtn").addEventListener("click", openSettings);
 $("quickOpenBox").addEventListener("change", (e) => { if (e.target.checked) ls.set(QUICK_STORE, "1"); else ls.del(QUICK_STORE); });
-if (desktop) $("quickOpen").hidden = true;
+$("currency").addEventListener("change", (e) => {
+  ls.set(CURRENCY_STORE, e.target.value);
+  setCurrency(e.target.value);
+  if (!loaded) return;
+  render();
+  setOdometer($("balance"), shownBalance);
+});
+if (desktop) $("moneySettings").hidden = $("quickOpen").hidden = true;
 else if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) $("quickOpenIOS").hidden = false;
 $("pairStart").addEventListener("click", startPairing);
 $("amount").addEventListener("input", updatePreview);
@@ -2298,7 +2341,7 @@ scheduleBlink();
 
 // Browsers sometimes keep an old copy of this page. Ask for the current version (never cached)
 // and reload into it when it changed, so nobody gets stuck on an old release.
-const APP_VERSION = "14";
+const APP_VERSION = "15";
 async function checkForUpdate() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -2314,15 +2357,19 @@ async function checkForUpdate() {
 checkForUpdate();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
 
-// A link from Pocket for Mac can carry the server and a pairing code: #server=…&apikey=…&code=…
+// A link from Pocket for Mac can carry the server, a pairing code and the currency: #server=…&apikey=…&code=…&currency=…
 const linked = new URLSearchParams(location.hash.slice(1));
 let linkedCode = null;
+if (!desktop && currencies.includes(linked.get("currency"))) {
+  ls.set(CURRENCY_STORE, linked.get("currency"));
+  setCurrency(linked.get("currency"));
+}
 if (linked.has("server") || linked.has("code")) {
   const next = linked.has("server") ? cleanServer(linked.get("server"), linked.get("apikey")) : null;
   if (next && (next.url !== server.url || next.key !== server.key)) setServer(next);
   linkedCode = (linked.get("code") || "").replace(/\D/g, "").slice(0, 6) || null;
-  history.replaceState(null, "", location.pathname + location.search);
 }
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 
 const saved = desktop?.ledgerMode === "setup" ? null : ls.get(KEY_STORE);
 if (localLedger) unlock("local");

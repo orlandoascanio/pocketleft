@@ -203,7 +203,7 @@ struct MenuPanel: View {
                 Button(AppSection.insights.title) { request(.section(.insights)) }
                 Divider()
                 Button("Settings…") { request(.section(.settings)) }
-                if store.connected { Link("Open Web App", destination: store.server.webLink(code: nil)) }
+                if store.connected { Link("Open Web App", destination: store.server.webLink(code: nil, currency: store.ledger.currency)) }
                 Divider()
                 Button("About Pocket") { AboutPanel.show() }
                 Button("Check for Updates…") { UpdateChecker.shared.checkAndReport() }

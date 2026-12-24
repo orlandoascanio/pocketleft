@@ -106,7 +106,7 @@ export default function Categories() {
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${categoryName(row.category)}, ${money.string(row.cents)}, ${Math.round(share * 100)} percent, ${row.count} entries`}
+        accessibilityLabel={`${categoryName(row.category)}, ${money.string(row.cents)}, ${Math.round(share * 100)} percent, ${row.count} ${row.count === 1 ? "entry" : "entries"}`}
         style={({ pressed }) => [styles.bar, { backgroundColor: pressed ? c.chip : "transparent" }]}
       >
         <CategoryIcon category={row.category} cents={income ? 1 : -1} />

@@ -708,7 +708,7 @@ export const GUIDES: Guide[] = [
         paragraphs: [
           "On the Mac, open Settings → Sync → Pair…. You get a 6-digit code and a link. Open the link on your phone: it opens the Pocket web app already pointed at your server, with the code filled in. Tap Pair, then Add to Home Screen so it works like an app.",
           `You can also open the [Pocket web app](/app/) on any device, choose Use your own server, enter the same URL and publishable key, and type a code.`,
-          `To host the web app yourself as well, publish the [docs folder](${REPO_URL}/tree/main/docs) anywhere that serves static files, for example GitHub Pages on your fork.`,
+          `To host the web app yourself as well, publish the [web/public/app folder](${REPO_URL}/tree/main/web/public/app) anywhere that serves static files, for example GitHub Pages on your fork.`,
         ],
       },
       {

@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import PocketCore
 import XCTest
@@ -443,10 +444,10 @@ extension AccountSyncTests {
         XCTAssertEqual(Server(url: " abc.supabase.co/ ", apiKey: "sb_publishable_1234567890")?.url.absoluteString, "https://abc.supabase.co")
         XCTAssertNil(Server(url: "not a url", apiKey: "sb_publishable_1234567890"))
         XCTAssertNil(Server(url: "abc.supabase.co", apiKey: "short"))
-        XCTAssertEqual(Server.original.webLink(code: "123456").absoluteString, "https://pocketleft.app/app/#code=123456")
+        XCTAssertEqual(Server.original.webLink(code: "123456", currency: "EUR").absoluteString, "https://pocketleft.app/app/#code=123456&currency=EUR")
         let own = try XCTUnwrap(Server(url: "abc.supabase.co", apiKey: "sb_publishable_1234567890"))
-        XCTAssertEqual(own.webLink(code: nil).absoluteString,
-                       "https://pocketleft.app/app/#server=https://abc.supabase.co&apikey=sb_publishable_1234567890")
+        XCTAssertEqual(own.webLink(code: nil, currency: "USD").absoluteString,
+                       "https://pocketleft.app/app/#server=https://abc.supabase.co&apikey=sb_publishable_1234567890&currency=USD")
     }
 }
 
@@ -473,5 +474,19 @@ extension AccountSyncTests {
         XCTAssertFalse(try XCTUnwrap(store.ledger.rules.first).isSubscription)
         XCTAssertEqual(store.ledger.rules.first?.category, "apps")
         XCTAssertEqual(MockAccount.rules.count, 1)
+    }
+
+    func testPairingQRCodeOpensThisServerWithTheCode() throws {
+        let own = try XCTUnwrap(Server(url: "abc.supabase.co", apiKey: "sb_publishable_1234567890"))
+        let link = own.webLink(code: "123456", currency: "EUR")
+        let code = try XCTUnwrap(QRCode.image(for: link))
+        let size = CGSize(width: code.width * 8, height: code.height * 8)
+        let context = try XCTUnwrap(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.interpolationQuality = .none
+        context.draw(code, in: CGRect(origin: .zero, size: size))
+        let reader = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
+        let found = reader.features(in: CIImage(cgImage: try XCTUnwrap(context.makeImage()))).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        XCTAssertEqual(found, [link.absoluteString])
     }
 }

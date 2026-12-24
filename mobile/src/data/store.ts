@@ -18,8 +18,9 @@ import {
 } from "../core/models";
 import { CURRENCIES, Money, type Cents } from "../core/money";
 import { exportCSVFile, exportFile, readLedger, setAsideUnreadable, UnreadableLedger, writeLedger } from "./ledgerFile";
+import { createQueue, type QueuedCall } from "./queue";
 import {
-  DEFAULT_SERVER, ServerError, cleanServer, convertState, rpc, toAmount,
+  DEFAULT_SERVER, ServerError, cleanServer, convertState, isDefaultServer, rpc, toAmount,
   type Device as PairedDevice, type Server, type ServerState,
 } from "./server";
 import { KEYS, getItem, getJSON, getSecret, setItem, setJSON, setSecret } from "./storage";
@@ -84,6 +85,10 @@ function defaultCurrency(): string {
   }
 }
 
+const unreachable = (server: Server) => (isDefaultServer(server)
+  ? "Couldn't reach the Pocket server. Check your connection. If you sync with your own server, enter its address below."
+  : "Couldn't reach the server. Check your connection.");
+
 class PocketStore {
   private state: State = {
     ready: false, onboarded: false, mode: "local", currency: "USD", today: todayDay(),
@@ -97,6 +102,11 @@ class PocketStore {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lastSig = "";
   private loading: Promise<void> | null = null;
+  private queue = createQueue({
+    read: async () => (await getJSON<QueuedCall[]>(KEYS.queue)) ?? [],
+    save: (calls) => setJSON(KEYS.queue, calls.length ? calls : null),
+    send: ({ fn, args }) => this.call(fn, args),
+  });
 
   // ---------- subscription ----------
 
@@ -246,29 +256,10 @@ class PocketStore {
       return await this.call<T>(fn, args);
     } catch (e) {
       if (!(e instanceof ServerError && e.network)) throw e;
-      const q = (await getJSON<{ fn: string; args: Record<string, unknown> }[]>(KEYS.queue)) ?? [];
-      q.push({ fn, args });
-      await setJSON(KEYS.queue, q);
-      this.set({ sync: { ...this.state.sync, state: "offline", waiting: q.length } });
+      const waiting = await this.queue.add({ fn, args });
+      this.set({ sync: { ...this.state.sync, state: "offline", waiting } });
       return { queued: true };
     }
-  }
-
-  private async flushQueue() {
-    const q = (await getJSON<{ fn: string; args: Record<string, unknown> }[]>(KEYS.queue)) ?? [];
-    while (q.length) {
-      try {
-        await this.call(q[0].fn, q[0].args);
-        q.shift();
-      } catch (e) {
-        if (e instanceof ServerError && (e.network || e.badKey)) {
-          await setJSON(KEYS.queue, q.length ? q : null);
-          throw e;
-        }
-        q.shift(); // the server refused it for good; don't retry forever
-      }
-    }
-    await setJSON(KEYS.queue, null);
   }
 
   async refresh({ quiet = false, reason = "sync" as Change["reason"] } = {}) {
@@ -277,7 +268,7 @@ class PocketStore {
     const before = this.state.balance;
     const hadData = this.lastSig !== "";
     try {
-      await this.flushQueue();
+      await this.queue.flush();
       const s = await this.call<ServerState>("pocket_state", { p_today: this.state.today, p_days: HORIZON });
       const sig = JSON.stringify(s);
       if (sig !== this.lastSig) {
@@ -305,7 +296,6 @@ class PocketStore {
     this.sleep();
     void setSecret(KEYS.accessKey, null);
     void setItem(KEYS.mode, null);
-    void setJSON(KEYS.queue, null);
     this.lastSig = "";
     this.set({ mode: "local", locked: "This phone was removed from your Pocket, or its access changed. Pair it again to keep syncing." });
     this.deriveLocal();
@@ -552,7 +542,7 @@ class PocketStore {
     try {
       res = await rpc(server, "pocket_pair_finish", { p_code: digits, p_name: this.deviceName() });
     } catch {
-      return { error: "Couldn't reach the server. Check your connection." };
+      return { error: unreachable(server) };
     }
     if (!res?.token) {
       return {
@@ -572,7 +562,7 @@ class PocketStore {
     try {
       await rpc(server, "pocket_state", { p_today: this.state.today, p_days: 1 }, key.trim());
     } catch (e) {
-      return { error: e instanceof ServerError && e.badKey ? "That key didn't work." : "Couldn't reach the server. Check your connection." };
+      return { error: e instanceof ServerError && e.badKey ? "That key didn't work." : unreachable(server) };
     }
     await this.useAccessKey(server, key.trim());
     return {};
@@ -580,6 +570,8 @@ class PocketStore {
 
   private async useAccessKey(server: Server, key: string) {
     await setSecret(KEYS.accessKey, key);
+    // Entries still waiting after a lockout belong to that server only.
+    if (server.url !== this.state.server.url) await setJSON(KEYS.queue, null);
     await setJSON(KEYS.server, server.url === DEFAULT_SERVER.url ? null : server);
     await setItem(KEYS.mode, "server");
     await setItem(KEYS.displayCurrency, this.state.currency);

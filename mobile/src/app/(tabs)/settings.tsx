@@ -182,6 +182,7 @@ function Reminders() {
 function Connected() {
   const c = useColors();
   const server = usePocket((s) => s.server);
+  const waiting = usePocket((s) => s.sync.waiting);
   const toast = useToast();
   const [code, setCode] = useState<{ code: string; expires: number } | null>(null);
   const [left, setLeft] = useState(0);
@@ -235,10 +236,12 @@ function Connected() {
     }
   };
 
+  const dropped = waiting ? ` ${waiting} ${waiting === 1 ? "entry" : "entries"} not synced yet will be dropped.` : "";
+
   const remove = (d: Device) => {
     Alert.alert(
       d.this ? "Remove this phone?" : `Remove ${d.name}?`,
-      d.this ? "It stops syncing right away, and you'll need a new pairing code to get back in." : "It's locked out right away. You can pair it again later with a new code.",
+      d.this ? "It stops syncing right away, and you'll need a new pairing code to get back in." + dropped : "It's locked out right away. You can pair it again later with a new code.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -257,7 +260,7 @@ function Connected() {
   };
 
   const disconnect = () => {
-    Alert.alert("Stop syncing on this phone?", "Your money stays on the server, so your Mac and other devices keep it. This phone goes back to its own data.", [
+    Alert.alert("Stop syncing on this phone?", "Your money stays on the server, so your Mac and other devices keep it. This phone goes back to its own data." + dropped, [
       { text: "Cancel", style: "cancel" },
       { text: "Disconnect", style: "destructive", onPress: () => void store.disconnect() },
     ]);

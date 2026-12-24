@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="app.css?v=15">
 </head>
 <body>
 <main>
@@ -273,6 +273,12 @@
     <h3>Quick-add buttons</h3>
     <p class="lead">Leave the amount empty for things that cost something different each time.</p>
     <div id="presetList" class="rows"></div>
+    <div id="moneySettings">
+      <h3>Money</h3>
+      <label class="cap" for="currency">Display currency</label>
+      <select id="currency"></select>
+      <p class="fine-print">Changes how amounts are shown here. Your entries keep their values.</p>
+    </div>
     <h3>This device</h3>
     <div id="quickOpen">
       <label class="check"><input id="quickOpenBox" type="checkbox"> Open to a new entry from the home screen</label>
@@ -305,7 +311,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" type="button" tabindex="-1"></button></div>
 
-<script src="subscriptions.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="money.js?v=15"></script>
+<script src="queue.js?v=15"></script>
+<script src="subscriptions.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
