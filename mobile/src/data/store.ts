@@ -18,6 +18,7 @@ import {
 } from "../core/models";
 import { CURRENCIES, Money, type Cents } from "../core/money";
 import { exportCSVFile, exportFile, readLedger, setAsideUnreadable, UnreadableLedger, writeLedger } from "./ledgerFile";
+import { createQueue, type QueuedCall } from "./queue";
 import {
   DEFAULT_SERVER, ServerError, cleanServer, convertState, rpc, toAmount,
   type Device as PairedDevice, type Server, type ServerState,
@@ -97,6 +98,11 @@ class PocketStore {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lastSig = "";
   private loading: Promise<void> | null = null;
+  private queue = createQueue({
+    read: async () => (await getJSON<QueuedCall[]>(KEYS.queue)) ?? [],
+    save: (calls) => setJSON(KEYS.queue, calls.length ? calls : null),
+    send: ({ fn, args }) => this.call(fn, args),
+  });
 
   // ---------- subscription ----------
 
@@ -246,29 +252,10 @@ class PocketStore {
       return await this.call<T>(fn, args);
     } catch (e) {
       if (!(e instanceof ServerError && e.network)) throw e;
-      const q = (await getJSON<{ fn: string; args: Record<string, unknown> }[]>(KEYS.queue)) ?? [];
-      q.push({ fn, args });
-      await setJSON(KEYS.queue, q);
-      this.set({ sync: { ...this.state.sync, state: "offline", waiting: q.length } });
+      const waiting = await this.queue.add({ fn, args });
+      this.set({ sync: { ...this.state.sync, state: "offline", waiting } });
       return { queued: true };
     }
-  }
-
-  private async flushQueue() {
-    const q = (await getJSON<{ fn: string; args: Record<string, unknown> }[]>(KEYS.queue)) ?? [];
-    while (q.length) {
-      try {
-        await this.call(q[0].fn, q[0].args);
-        q.shift();
-      } catch (e) {
-        if (e instanceof ServerError && (e.network || e.badKey)) {
-          await setJSON(KEYS.queue, q.length ? q : null);
-          throw e;
-        }
-        q.shift(); // the server refused it for good; don't retry forever
-      }
-    }
-    await setJSON(KEYS.queue, null);
   }
 
   async refresh({ quiet = false, reason = "sync" as Change["reason"] } = {}) {
@@ -277,7 +264,7 @@ class PocketStore {
     const before = this.state.balance;
     const hadData = this.lastSig !== "";
     try {
-      await this.flushQueue();
+      await this.queue.flush();
       const s = await this.call<ServerState>("pocket_state", { p_today: this.state.today, p_days: HORIZON });
       const sig = JSON.stringify(s);
       if (sig !== this.lastSig) {
