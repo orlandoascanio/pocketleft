@@ -2023,9 +2023,15 @@ function renderPresetList() {
     name.addEventListener("change", save);
     amt.addEventListener("change", save);
     del.addEventListener("click", async () => {
-      await rpc("pocket_preset_delete", { p_id: p.id });
-      await load({ quiet: true });
-      renderPresetList();
+      del.disabled = true;
+      try {
+        await rpc("pocket_preset_delete", { p_id: p.id });
+        await load({ quiet: true });
+        renderPresetList();
+      } catch {
+        del.disabled = false;
+        toast("Couldn't delete the quick-add button.");
+      }
     });
     r.append(ic, name, amt, del);
     const presetDetails = desktop?.presetOptions(p, r, save) || (() => ({ p_sign: p.sign, p_category: p.category || "" }));
