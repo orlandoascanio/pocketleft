@@ -433,6 +433,9 @@ const savedCategoryMonth = desktop?.lastMonth;
 let insight = { scope: "month", month: /^\d{4}-(?:0[1-9]|1[0-2])$/.test(savedCategoryMonth) ? savedCategoryMonth : todayISO().slice(0, 7) };
 let openOcc = new Set();  // expanded "Got it / Skip" rows, kept across re-renders
 let showAllUpcoming = false;
+let historyLimit = 100;
+const dirtyTabs = { activity: false, plan: false, subscriptions: false, insights: false };
+let loadInFlight = null;
 let proj = null;
 let chartDirty = true;
 let pairTimer = 0, pairWatch = 0;
@@ -510,40 +513,46 @@ function setSync(state, text) {
   el.textContent = text;
 }
 
-async function load({ quiet = false } = {}) {
+async function load({ quiet = false, coalesce = false } = {}) {
   if (!key) return;
-  const accessKey = key;
-  const serverUrl = server.url;
-  if (!quiet) setSync("busy", localLedger ? "Opening ledger…" : "Syncing…");
-  try {
-    if (!localLedger) await flushQueue();
-    const s = await rpc("pocket_state", { p_today: todayISO(), p_days: range });
-    if (key !== accessKey || server.url !== serverUrl) return;
-    if (applyState(s) && !localLedger) {
-      if (desktop) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
-      else ls.set(COPY_STORE, JSON.stringify(s));
-    }
-    if (pendingFlight) landScheduled();
-    desktop?.onLoaded();
-    if (localLedger) { setSync("", "Saved on this PC"); return; }
-    const waiting = readQueue().length;
-    const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    setSync(waiting ? "off" : "", waiting ? `${waiting} waiting to sync` : `Synced ${t}`);
-    void refreshDelivery();
-  } catch (e) {
-    if (key !== accessKey || server.url !== serverUrl) return;
-    if (localLedger) { setSync("off", "Local ledger unavailable"); return; }
-    if (e.badKey) return lock("This device was removed or its access changed. Pair it again.");
-    if (desktop && !loaded) {
-      const cached = await desktop.readSyncCopy(serverUrl, accessKey).catch(() => null);
+  if (coalesce && loadInFlight) return loadInFlight;
+  const run = (async () => {
+    const accessKey = key;
+    const serverUrl = server.url;
+    if (!quiet) setSync("busy", localLedger ? "Opening ledger…" : "Syncing…");
+    try {
+      if (!localLedger) await flushQueue();
+      const s = await rpc("pocket_state", { p_today: todayISO(), p_days: range });
       if (key !== accessKey || server.url !== serverUrl) return;
-      if (cached && !loaded) applyState(cached);
+      if (applyState(s) && !localLedger) {
+        if (desktop) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
+        else ls.set(COPY_STORE, JSON.stringify(s));
+      }
+      if (pendingFlight) landScheduled();
+      desktop?.onLoaded();
+      if (localLedger) { setSync("", "Saved on this PC"); return; }
+      const waiting = readQueue().length;
+      const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      setSync(waiting ? "off" : "", waiting ? `${waiting} waiting to sync` : `Synced ${t}`);
+      void refreshDelivery();
+    } catch (e) {
+      if (key !== accessKey || server.url !== serverUrl) return;
+      if (localLedger) { setSync("off", "Local ledger unavailable"); return; }
+      if (e.badKey) return lock("This device was removed or its access changed. Pair it again.");
+      if (desktop && !loaded) {
+        const cached = await desktop.readSyncCopy(serverUrl, accessKey).catch(() => null);
+        if (key !== accessKey || server.url !== serverUrl) return;
+        if (cached && !loaded) applyState(cached);
+      }
+      desktop?.onLoaded();
+      const waiting = readQueue().length;
+      setSync("off", waiting ? `Offline · ${waiting} waiting` : "Offline, retrying");
+      renderDelivery();
     }
-    desktop?.onLoaded();
-    const waiting = readQueue().length;
-    setSync("off", waiting ? `Offline · ${waiting} waiting` : "Offline, retrying");
-    renderDelivery();
-  }
+  })();
+  loadInFlight = run;
+  try { return await run; }
+  finally { if (loadInFlight === run) loadInFlight = null; }
 }
 
 function applyState(state) {
@@ -631,7 +640,7 @@ function project(total, { days = range, beforePayday = false } = {}) {
   const today = todayISO(), end = addDays(today, days);
   const ev = upcoming
     .filter((u) => !beforePayday || Number(u.amount) < 0 || u.auto === true)
-    .map((u) => ({ date: u.overdue ? today : u.due_on, amount: Number(u.amount), label: u.label, id: u.recurring_id, overdue: u.overdue }))
+    .map((u) => ({ date: u.overdue ? today : u.due_on, amount: Number(u.amount), label: u.label, id: u.recurring_id, overdue: u.overdue, occ: u }))
     .filter((e) => e.date <= end)
     .sort((a, b) => a.date.localeCompare(b.date) || (beforePayday ? Number(b.amount < 0) - Number(a.amount < 0) : 0));
   const start = Math.round(total * 100) / 100;
@@ -763,11 +772,14 @@ function renderChart({ animate = true } = {}) {
   box.replaceChildren(svg, tip);
   path.style.setProperty("--len", path.getTotalLength());
 
+  const pointXs = p.pts.map((q) => X(q.date));
   let idx = -1;
   const show = (i) => {
-    idx = Math.max(0, Math.min(p.pts.length - 1, i));
+    const next = Math.max(0, Math.min(p.pts.length - 1, i));
+    if (next === idx && !tip.hidden) return;
+    idx = next;
     const q = p.pts[idx];
-    const x = X(q.date);
+    const x = pointXs[idx];
     xhair.setAttribute("x1", x); xhair.setAttribute("x2", x); xhair.setAttribute("visibility", "visible");
     tip.replaceChildren(mk("b", q.bal < 0 ? "neg" : "", fmt(q.bal)), mk("span", null, idx === 0 ? "Today" : dayFmt.format(asDate(q.date))));
     for (const e of q.events) tip.append(mk("span", null, `${e.label} ${signed(e.amount)}`));
@@ -777,12 +789,16 @@ function renderChart({ animate = true } = {}) {
     const tw = tip.offsetWidth, th = tip.offsetHeight;
     tip.style.transform = `translate(${Math.min(Math.max(left - tw / 2, 4), box.clientWidth - tw - 4)}px, ${Math.max(top - th - 12, -th + 8)}px)`;
   };
-  const hide = () => { tip.hidden = true; xhair.setAttribute("visibility", "hidden"); };
+  const hide = () => { idx = -1; tip.hidden = true; xhair.setAttribute("visibility", "hidden"); };
   svg.addEventListener("pointermove", (e) => {
     const r = svg.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * W;
     let best = 0;
-    p.pts.forEach((q, i) => { if (Math.abs(X(q.date) - x) < Math.abs(X(p.pts[best].date) - x)) best = i; });
+    let bestDist = Math.abs(pointXs[0] - x);
+    for (let i = 1; i < pointXs.length; i++) {
+      const dist = Math.abs(pointXs[i] - x);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
     show(best);
   });
   svg.addEventListener("pointerleave", hide);
@@ -812,13 +828,16 @@ function row({ id, title, iconName, hue, amount, noteLeft, noteRight, noteRightN
 
 function render() {
   if (!loaded) return;
-  const total = txs.reduce((s, t) => s + Number(t.amount), 0);
-  document.title = desktop?.isQuickBalanceHidden() ? "Pocket" : `${fmt(total)} · Pocket`;
-
+  let total = 0, spent = 0, got = 0;
   const month = todayISO().slice(0, 7);
-  const monthTx = txs.filter((t) => t.occurred_on.startsWith(month) && t.category !== "start");
-  const spent = monthTx.filter((t) => t.amount < 0).reduce((s, t) => s - Number(t.amount), 0);
-  const got = monthTx.filter((t) => t.amount > 0).reduce((s, t) => s + Number(t.amount), 0);
+  for (const t of txs) {
+    const amt = Number(t.amount);
+    total += amt;
+    if (t.category !== "start" && t.occurred_on.startsWith(month)) {
+      if (amt < 0) spent -= amt; else got += amt;
+    }
+  }
+  document.title = desktop?.isQuickBalanceHidden() ? "Pocket" : `${fmt(total)} · Pocket`;
   $("sub").textContent = `This month: ${fmt(spent)} spent` + (got ? ` · ${fmt(got)} in` : "");
 
   proj = project(total);
@@ -831,10 +850,15 @@ function render() {
 
   renderQuick();
   renderWaiting();
-  renderHistory();
-  renderPlan();
-  renderSubscriptions();
-  renderInsights();
+  dirtyTabs.activity = dirtyTabs.plan = dirtyTabs.subscriptions = dirtyTabs.insights = true;
+  const visibleTab = desktop?.isQuickEntry?.() ? "entry" : tab;
+  if (visibleTab in dirtyTabs) {
+    dirtyTabs[visibleTab] = false;
+    if (visibleTab === "activity") renderHistory();
+    else if (visibleTab === "plan") renderPlan();
+    else if (visibleTab === "subscriptions") renderSubscriptions();
+    else if (visibleTab === "insights") renderInsights();
+  }
   desktop?.onRender(txs, rules, upcoming);
   fresh = { tx: new Set(), rules: new Set() }; // play each arrival once
 }
@@ -981,21 +1005,27 @@ function renderHistory() {
     slot.append(chip);
   }
   const list = $("list");
-  list.textContent = "";
   if (!shown.length) {
-    list.append(mk("p", "empty", txs.length ? "Nothing here for that filter." : "Nothing here yet. Add your first entry above."));
+    list.replaceChildren(mk("p", "empty", txs.length ? "Nothing here for that filter." : "Nothing here yet. Add your first entry above."));
     return;
   }
+  const today = todayISO(), yesterday = addDays(today, -1);
+  const visible = shown.slice(0, historyLimit);
   const groups = new Map();
-  for (const t of shown) {
+  for (const t of visible) {
     if (!groups.has(t.occurred_on)) groups.set(t.occurred_on, []);
     groups.get(t.occurred_on).push(t);
   }
+  const netByDay = new Map();
+  for (const t of shown) {
+    if (groups.has(t.occurred_on)) netByDay.set(t.occurred_on, (netByDay.get(t.occurred_on) || 0) + Number(t.amount));
+  }
+  const frag = document.createDocumentFragment();
   for (const [day, items] of groups) {
     const sec = mk("div", "day");
-    const net = Math.round(items.reduce((s, t) => s + Number(t.amount), 0) * 100) / 100;
+    const net = Math.round((netByDay.get(day) || 0) * 100) / 100;
     const head = mk("div", "day-head");
-    head.append(mk("h3", "", day === todayISO() ? "Today" : day === addDays(todayISO(), -1) ? "Yesterday" : dayFmt.format(asDate(day))),
+    head.append(mk("h3", "", day === today ? "Today" : day === yesterday ? "Yesterday" : dayFmt.format(asDate(day))),
                 mk("span", "day-net num" + (net > 0 ? " pos" : ""), signed(net)));
     sec.append(head);
     const rows = mk("div", "rows");
@@ -1016,8 +1046,15 @@ function renderHistory() {
       }));
     }
     sec.append(rows);
-    list.append(sec);
+    frag.append(sec);
   }
+  if (shown.length > historyLimit) {
+    const more = mk("button", "more", `Show ${Math.min(100, shown.length - historyLimit)} more`);
+    more.type = "button";
+    more.addEventListener("click", () => { historyLimit += 100; renderHistory(); });
+    frag.append(more);
+  }
+  list.replaceChildren(frag);
   markHistoryDelivery();
 }
 
@@ -1040,18 +1077,20 @@ function renderPlan() {
   $("upcomingMeta").textContent = `Next ${RANGE_NAME[range]}`;
   const firsts = new Set(upcoming.filter((u) => u.overdue).map((u) => u.recurring_id));
   const limit = showAllUpcoming ? future.length : 8;
+  const upFrag = document.createDocumentFragment();
   future.slice(0, limit).forEach((e) => {
-    const u = upcoming.find((x) => x.recurring_id === e.id && x.due_on === e.date);
+    const u = e.occ;
     const first = !firsts.has(e.id);
     firsts.add(e.id);
-    box.append(occRow(u, { actionable: first, balanceAfter: e.after }));
+    upFrag.append(occRow(u, { actionable: first, balanceAfter: e.after }));
   });
   if (future.length > 8) {
     const more = mk("button", "more", showAllUpcoming ? "Show less" : `Show all ${future.length}`);
     more.type = "button";
     more.addEventListener("click", () => { showAllUpcoming = !showAllUpcoming; renderPlan(); });
-    box.append(more);
+    upFrag.append(more);
   }
+  box.replaceChildren(upFrag);
 
   const rbox = $("rules");
   rbox.textContent = "";
@@ -1260,7 +1299,9 @@ function renderCategoryBars(bars, totals, total, direction, all) {
     b.setAttribute("aria-label", `${catName(c)}: ${fmt(v.sum)}, ${pct}% of ${metric}. Show these ${items}.`);
     b.addEventListener("click", () => {
       if (desktop) desktop.clearHistoryFilters();
+      historyLimit = 100;
       filter = { cat: c, month: all ? null : insight.month, kind: desktop ? direction : null };
+      dirtyTabs.activity = false;
       setTab("activity");
       renderHistory();
       $("panel-activity").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" });
@@ -1282,7 +1323,15 @@ function setTab(name) {
     $(`panel-${n}`).hidden = n !== visiblePanel;
   });
   document.querySelector(".tab-ink").style.transform = `translateX(${names.indexOf(name) * 100}%)`;
-  if (name === "plan" && chartDirty) renderChart();
+  if (loaded && visiblePanel in dirtyTabs && dirtyTabs[visiblePanel]) {
+    dirtyTabs[visiblePanel] = false;
+    if (visiblePanel === "activity") renderHistory();
+    else if (visiblePanel === "plan") renderPlan();
+    else if (visiblePanel === "subscriptions") renderSubscriptions();
+    else if (visiblePanel === "insights") renderInsights();
+  } else if (visiblePanel === "plan" && chartDirty) {
+    renderChart();
+  }
 }
 
 // ---------- form ----------
@@ -1332,7 +1381,8 @@ function guessCategory() {
   const l = $("label").value.trim().toLowerCase();
   if (l.length < 3) return;
   const list = sign > 0 ? IN_CATS : SPEND_CATS;
-  const hit = [...presets, ...txs].find((t) => t.category && list.includes(t.category) && t.label.toLowerCase().startsWith(l));
+  const matches = (t) => t.category && list.includes(t.category) && t.label.toLowerCase().startsWith(l);
+  const hit = presets.find(matches) || txs.find(matches);
   if (hit && hit.category !== cat) { cat = hit.category; renderCats(); }
 }
 
@@ -1392,6 +1442,15 @@ function updateFormText() {
   }
 }
 
+function syncEditingHighlight() {
+  document.querySelectorAll("#list .tx.editing, #rules .tx.editing").forEach((el) => el.classList.remove("editing"));
+  if (!editing) return;
+  const box = editing.kind === "rule" ? "#rules" : "#list";
+  document.querySelectorAll(`${box} .tx[data-id]`).forEach((el) => {
+    if (el.dataset.id === editing.id) el.classList.add("editing");
+  });
+}
+
 function enterEdit(title, deleteLabel) {
   $("formTitle").textContent = title;
   $("submitBtn").textContent = "Save";
@@ -1403,7 +1462,7 @@ function enterEdit(title, deleteLabel) {
   renderCats();
   updateFormText();
   updatePreview();
-  render();
+  syncEditingHighlight();
   revealComposer(true);
   if (desktop?.openEntryTab) $("amount").focus({ preventScroll: true });
 }
@@ -1460,7 +1519,7 @@ function resetForm() {
   $("formMsg").textContent = "";
   updateFormText();
   updatePreview();
-  render();
+  syncEditingHighlight();
 }
 
 function finishEntry() {
@@ -2080,7 +2139,7 @@ function deviceName() {
 
 function startPolling() {
   clearInterval(pollTimer);
-  pollTimer = setInterval(() => { if (!document.hidden) load({ quiet: true }); }, POLL_MS);
+  pollTimer = setInterval(() => { if (!document.hidden) load({ quiet: true, coalesce: true }); }, POLL_MS);
 }
 
 function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
@@ -2333,9 +2392,9 @@ new ResizeObserver(([e]) => {
   const w = Math.round(e.contentRect.width);
   if (w && w !== chartW) { const first = !chartW; chartW = w; if (!first && proj) renderChart({ animate: false }); }
 }).observe($("chart"));
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load({ quiet: true }); });
-window.addEventListener("focus", () => load({ quiet: true }));
-window.addEventListener("online", () => load({ quiet: true }));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load({ quiet: true, coalesce: true }); });
+window.addEventListener("focus", () => load({ quiet: true, coalesce: true }));
+window.addEventListener("online", () => load({ quiet: true, coalesce: true }));
 motionQuery.addEventListener?.("change", scheduleBlink);
 scheduleBlink();
 

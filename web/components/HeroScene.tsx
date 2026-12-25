@@ -28,6 +28,7 @@ export function HeroScene({ locale }: { locale: Locale }) {
   const [spent, setSpent] = useState(false);
   const [moving, setMoving] = useState(true);
   const scene = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
   const frame = useRef(0);
   const reduced = useRef(false);
   const amount = ((INITIAL_CENTS - (spent ? COFFEE_CENTS : 0)) / 100).toFixed(2);
@@ -44,24 +45,29 @@ export function HeroScene({ locale }: { locale: Locale }) {
         el.style.setProperty("--ry", "0deg");
       }
     };
+    const clearRect = () => { rectRef.current = null; };
     preference();
     let visible = true;
     const activity = () => { el.dataset.active = String(visible && !document.hidden); };
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; activity(); });
     observer.observe(el);
     document.addEventListener("visibilitychange", activity);
+    window.addEventListener("resize", clearRect, { passive: true });
+    window.addEventListener("scroll", clearRect, { passive: true });
     mq.addEventListener("change", preference);
     return () => {
       cancelAnimationFrame(frame.current);
       observer.disconnect();
       mq.removeEventListener("change", preference);
       document.removeEventListener("visibilitychange", activity);
+      window.removeEventListener("resize", clearRect);
+      window.removeEventListener("scroll", clearRect);
     };
   }, []);
 
   function move(event: PointerEvent<HTMLDivElement>) {
     if (reduced.current || !moving || event.pointerType !== "mouse") return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    const rect = (rectRef.current ??= event.currentTarget.getBoundingClientRect());
     const x = (event.clientX - rect.left) / rect.width - .5;
     const y = (event.clientY - rect.top) / rect.height - .5;
     cancelAnimationFrame(frame.current);
@@ -72,6 +78,7 @@ export function HeroScene({ locale }: { locale: Locale }) {
   }
 
   function resetTilt() {
+    rectRef.current = null;
     cancelAnimationFrame(frame.current);
     scene.current?.style.setProperty("--rx", "0deg");
     scene.current?.style.setProperty("--ry", "0deg");

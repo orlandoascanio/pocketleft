@@ -4,6 +4,7 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 const nextConfig: NextConfig = {
   // The web app in public/app/ uses relative paths (app.css, version.json), so it must live at /app/.
   trailingSlash: true,
+  images: { formats: ["image/avif", "image/webp"] },
   // Two root layouts ((en) and es) leave no layout for unmatched URLs; app/global-not-found.tsx fills in.
   experimental: { globalNotFound: true },
   async rewrites() {

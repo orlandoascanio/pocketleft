@@ -82,27 +82,38 @@ export function SiteNav({ locale = "en" }: { locale?: Locale }) {
 
   useEffect(() => {
     let frame = 0;
+    let distance = 0;
+    function measure() {
+      const root = document.documentElement;
+      distance = root.scrollHeight - root.clientHeight;
+      if (progress.current) progress.current.hidden = distance <= 0;
+    }
+    function update() {
+      const y = scrollY;
+      if (progress.current && distance > 0) {
+        progress.current.value = Math.min(1, Math.max(0, y / distance));
+      }
+      setScrolled(y > 8);
+    }
+    function onResize() {
+      measure();
+      update();
+    }
     function onScroll() {
-      cancelAnimationFrame(frame);
+      if (frame) return;
       frame = requestAnimationFrame(() => {
-        const y = scrollY;
-        const root = document.documentElement;
-        const distance = root.scrollHeight - root.clientHeight;
-        if (progress.current) {
-          progress.current.hidden = distance <= 0;
-          progress.current.value = distance > 0 ? Math.min(1, Math.max(0, y / distance)) : 0;
-        }
-        setScrolled(y > 8);
+        frame = 0;
+        update();
       });
     }
-    const observer = new ResizeObserver(onScroll);
+    const observer = new ResizeObserver(onResize);
     observer.observe(document.body);
-    onScroll();
-    addEventListener("resize", onScroll);
+    onResize();
+    addEventListener("resize", onResize, { passive: true });
     addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
-      removeEventListener("resize", onScroll);
+      removeEventListener("resize", onResize);
       removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
