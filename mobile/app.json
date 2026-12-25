@@ -18,7 +18,7 @@
     "android": {
       "package": "com.orlandoascanio.pocket.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#145236",
+        "backgroundColor": "#17804F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png"
       },

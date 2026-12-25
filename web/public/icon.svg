@@ -1,23 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Simplified icon for 48 px and below, where the 3D art (icon-mascot.png) turns muddy. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2F9464"/>
-      <stop offset="1" stop-color="#155236"/>
+      <stop offset="0" stop-color="#4CCB8A"/>
+      <stop offset="1" stop-color="#17804F"/>
     </linearGradient>
     <linearGradient id="coin" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFE07A"/>
-      <stop offset="1" stop-color="#EBA83A"/>
+      <stop offset="0" stop-color="#FFE27A"/>
+      <stop offset="1" stop-color="#F0AC2E"/>
     </linearGradient>
     <linearGradient id="pocket" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFDF8"/>
-      <stop offset="1" stop-color="#ECE2CC"/>
+      <stop offset="0" stop-color="#FFFEFA"/>
+      <stop offset="1" stop-color="#F1E4CB"/>
     </linearGradient>
   </defs>
   <rect width="1024" height="1024" fill="url(#bg)"/>
-  <circle cx="596" cy="352" r="152" fill="url(#coin)"/>
-  <circle cx="596" cy="352" r="120" fill="none" stroke="#C4851F" stroke-width="14" opacity="0.5"/>
-  <text x="596" y="404" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-weight="800" font-size="156" fill="#B0701A">$</text>
-  <path d="M232 420 H792 V676 Q792 712 760 728 L540 836 Q512 850 484 836 L264 728 Q232 712 232 676 Z" fill="url(#pocket)"/>
-  <rect x="232" y="420" width="560" height="12" fill="#000000" opacity="0.07"/>
-  <path d="M274 468 H750 V662 Q750 688 727 700 L526 798 Q512 805 498 798 L297 700 Q274 688 274 662 Z" fill="none" stroke="#C7B086" stroke-width="10" stroke-dasharray="26 18" stroke-linecap="round"/>
+  <circle cx="560" cy="270" r="180" fill="url(#coin)"/>
+  <circle cx="560" cy="270" r="128" fill="none" stroke="#C4851F" stroke-width="30" opacity="0.55"/>
+  <path d="M182 360 H842 Q902 360 902 420 V660 Q902 712 856 738 L566 902 Q512 930 458 902 L168 738 Q122 712 122 660 V420 Q122 360 182 360 Z" fill="url(#pocket)"/>
+  <ellipse cx="248" cy="640" rx="62" ry="42" fill="#FF9C93"/>
+  <ellipse cx="776" cy="640" rx="62" ry="42" fill="#FF9C93"/>
+  <g fill="none" stroke="#3A2114" stroke-width="54" stroke-linecap="round">
+    <path d="M264 560 Q336 440 408 560"/>
+    <path d="M616 560 Q688 440 760 560"/>
+    <path d="M420 660 Q512 760 604 660"/>
+  </g>
 </svg>
