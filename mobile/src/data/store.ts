@@ -16,7 +16,7 @@ import {
   ruleFinished, ruleNext, ruleView,
   type Cadence, type Entry, type Ledger, type Occurrence, type Preset, type RuleView,
 } from "../core/models";
-import { CURRENCIES, Money, type Cents } from "../core/money";
+import { CURRENCIES, Money, moneyFor, type Cents } from "../core/money";
 import { exportCSVFile, exportFile, readLedger, setAsideUnreadable, UnreadableLedger, writeLedger } from "./ledgerFile";
 import { createQueue, type QueuedCall } from "./queue";
 import {
@@ -72,6 +72,16 @@ export interface RuleInput extends EntryInput { cadence: Cadence; times?: number
 
 const newID = () => Crypto.randomUUID().toUpperCase();
 
+function cloneLedger(l: Ledger): Ledger {
+  return {
+    version: l.version,
+    currency: l.currency,
+    entries: l.entries.map((e) => ({ ...e })),
+    rules: l.rules.map((r) => ({ ...r })),
+    presets: l.presets.map((p) => ({ ...p })),
+  };
+}
+
 function emptyLedger(currency: string): Ledger {
   return { version: 1, currency, entries: [], rules: [], presets: [] };
 }
@@ -102,6 +112,7 @@ class PocketStore {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lastSig = "";
   private loading: Promise<void> | null = null;
+  private refreshing: Promise<void> | null = null;
   private queue = createQueue({
     read: async () => (await getJSON<QueuedCall[]>(KEYS.queue)) ?? [],
     save: (calls) => setJSON(KEYS.queue, calls.length ? calls : null),
@@ -127,7 +138,7 @@ class PocketStore {
     for (const fn of this.changeListeners) fn(c);
   }
 
-  get money() { return new Money(this.state.currency); }
+  get money() { return moneyFor(this.state.currency); }
 
   // ---------- start-up ----------
 
@@ -225,7 +236,7 @@ class PocketStore {
   /** Apply a change to a copy of the ledger, save it, then show it. Nothing changes if saving fails. */
   private async mutate(fn: (l: Ledger) => void, change?: Omit<Change, "diff">) {
     const before = this.state.balance;
-    const draft: Ledger = JSON.parse(JSON.stringify(this.ledger));
+    const draft = cloneLedger(this.ledger);
     fn(draft);
     const previous = this.ledger;
     this.ledger = draft;
@@ -263,6 +274,15 @@ class PocketStore {
   }
 
   async refresh({ quiet = false, reason = "sync" as Change["reason"] } = {}) {
+    if (this.state.mode !== "server" || !this.accessKey) return;
+    if (quiet && reason === "sync" && this.refreshing) return this.refreshing;
+    const run = this.doRefresh(quiet, reason);
+    this.refreshing = run;
+    try { return await run; }
+    finally { if (this.refreshing === run) this.refreshing = null; }
+  }
+
+  private async doRefresh(quiet: boolean, reason: Change["reason"]) {
     if (this.state.mode !== "server" || !this.accessKey) return;
     if (!quiet) this.set({ sync: { ...this.state.sync, state: "busy" } });
     const before = this.state.balance;
@@ -612,12 +632,12 @@ export const store = new PocketStore();
 
 export function usePocket(): State;
 export function usePocket<T>(select: (s: State) => T): T;
-export function usePocket<T>(select?: (s: State) => T) {
-  const s = useSyncExternalStore(store.subscribe, store.get, store.get);
-  return select ? select(s) : s;
+export function usePocket<T = State>(select?: (s: State) => T): T {
+  const getSnapshot = select ? () => select(store.get()) : (store.get as () => T);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
 export function useMoney(): Money {
   const currency = usePocket((s) => s.currency);
-  return new Money(currency);
+  return moneyFor(currency);
 }

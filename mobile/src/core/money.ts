@@ -1,38 +1,60 @@
 /** Money is stored in cents (whole numbers) so sums never drift. */
 export type Cents = number;
 
-const formatters = new Map<string, Intl.NumberFormat>();
-function formatter(currency: string, opts: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
-  const key = currency + JSON.stringify(opts);
-  let f = formatters.get(key);
-  if (!f) {
-    try {
-      f = new Intl.NumberFormat(undefined, { style: "currency", currency, ...opts });
-    } catch {
-      f = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", ...opts });
-    }
-    formatters.set(key, f);
+interface CurrencyFormats {
+  standard: Intl.NumberFormat;
+  fractional: Intl.NumberFormat;
+  compact: Intl.NumberFormat;
+  whole: Intl.NumberFormat;
+  isWholeUnit: boolean;
+  symbol: string;
+}
+
+const currencyFormats = new Map<string, CurrencyFormats>();
+const moneyInstances = new Map<string, Money>();
+
+function makeFormatter(currency: string, opts?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, ...opts });
+  } catch {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", ...opts });
   }
-  return f;
+}
+
+function getFormats(currency: string): CurrencyFormats {
+  let entry = currencyFormats.get(currency);
+  if (!entry) {
+    const standard = makeFormatter(currency);
+    const isWholeUnit = standard.resolvedOptions().maximumFractionDigits === 0;
+    const fractional = isWholeUnit
+      ? makeFormatter(currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : standard;
+    const compact = makeFormatter(currency, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+    const whole = makeFormatter(currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    // Hermes has no formatToParts: format zero and keep what isn't the number.
+    const symbol = whole.format(0).replace(/[0-9\s  .,'-]/g, "") || currency;
+    entry = { standard, fractional, compact, whole, isWholeUnit, symbol };
+    currencyFormats.set(currency, entry);
+  }
+  return entry;
 }
 
 /** Formats and parses amounts in the person's chosen currency. */
 export class Money {
-  constructor(readonly currency: string) {}
+  private readonly formats: CurrencyFormats;
+
+  constructor(readonly currency: string) {
+    this.formats = getFormats(currency);
+  }
 
   /** "$", "€", "¥": shown beside an amount while it's typed. */
   get symbol(): string {
-    // Hermes has no formatToParts: format zero and keep what isn't the number.
-    const s = formatter(this.currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(0);
-    return s.replace(/[0-9\s  .,'-]/g, "") || this.currency;
+    return this.formats.symbol;
   }
 
   string(cents: Cents, signed = false): string {
-    const whole = formatter(this.currency).resolvedOptions().maximumFractionDigits === 0;
     // Keep a fractional recorded amount visible even for a whole-unit currency.
-    const f = whole && cents % 100 !== 0
-      ? formatter(this.currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : formatter(this.currency);
+    const f = this.formats.isWholeUnit && cents % 100 !== 0 ? this.formats.fractional : this.formats.standard;
     const s = f.format(cents / 100);
     return signed && cents > 0 ? "+" + s : s;
   }
@@ -41,15 +63,25 @@ export class Money {
   compact(cents: Cents): string {
     const value = cents / 100;
     const mag = Math.abs(value);
-    const [n, suffix] = mag >= 1_000_000 ? [value / 1_000_000, "M"] : mag >= 1_000 ? [value / 1_000, "K"] : [value, ""];
-    const f = formatter(this.currency, { minimumFractionDigits: 0, maximumFractionDigits: suffix ? 1 : 0 });
-    return f.format(n) + suffix;
+    if (mag >= 1_000_000) return this.formats.compact.format(value / 1_000_000) + "M";
+    if (mag >= 1_000) return this.formats.compact.format(value / 1_000) + "K";
+    return this.formats.whole.format(value);
   }
 
   /** Whole units only ("$750"), for rough monthly totals. */
   whole(cents: Cents): string {
-    return formatter(this.currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(cents / 100));
+    return this.formats.whole.format(Math.round(cents / 100));
   }
+}
+
+/** Shared cached Money instance per currency for referential stability in React hooks. */
+export function moneyFor(currency: string): Money {
+  let m = moneyInstances.get(currency);
+  if (!m) {
+    m = new Money(currency);
+    moneyInstances.set(currency, m);
+  }
+  return m;
 }
 
 const DIGITS = /^[0-9]+$/;

@@ -32,8 +32,11 @@ export const INCOME: Category[] = [
 ];
 
 const ALL: Category[] = [...SPENDING, ...INCOME, { id: CATEGORY_START, name: "Starting balance", symbol: "banknote", hue: "green" }];
+const BY_ID = new Map<string, Category>(ALL.map((c) => [c.id, c]));
+export const SPENDING_IDS = new Set<string>(SPENDING.map((c) => c.id));
+export const INCOME_IDS = new Set<string>(INCOME.map((c) => c.id));
 
-export const findCategory = (id?: string) => ALL.find((c) => c.id === id);
+export const findCategory = (id?: string) => (id === undefined ? undefined : BY_ID.get(id));
 
 /** The category an entry is counted under: uncategorized money goes to Other (in or out). */
 export const categoryKey = (id: string | undefined, cents: Cents) => id ?? (cents > 0 ? "otherin" : "other");

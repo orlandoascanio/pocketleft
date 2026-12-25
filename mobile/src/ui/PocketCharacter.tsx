@@ -147,17 +147,21 @@ export function PocketCharacter({ size = 96, negative, greeting, interactive = t
   // Blinks now and then (sometimes twice).
   useEffect(() => {
     if (reduce || sleeping) return;
-    let t: ReturnType<typeof setTimeout>;
+    const pending = new Set<ReturnType<typeof setTimeout>>();
+    const after = (fn: () => void, ms: number) => {
+      const id = setTimeout(() => { pending.delete(id); fn(); }, ms);
+      pending.add(id);
+    };
     const schedule = () => {
-      t = setTimeout(() => {
+      after(() => {
         setBlink(true);
-        setTimeout(() => setBlink(false), 150);
-        if (Math.random() < 0.25) setTimeout(() => { setBlink(true); setTimeout(() => setBlink(false), 150); }, 280);
+        after(() => setBlink(false), 150);
+        if (Math.random() < 0.25) after(() => { setBlink(true); after(() => setBlink(false), 150); }, 280);
         schedule();
       }, 2400 + Math.random() * 3400);
     };
     schedule();
-    return () => clearTimeout(t);
+    return () => { pending.forEach(clearTimeout); pending.clear(); };
   }, [reduce, sleeping]);
 
   const faceFor = (f: Face, ms = 1500) => {

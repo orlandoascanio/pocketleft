@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CATEGORY_START, categoryName, categorySymbol } from "../../core/categories";
 import { relativeDay, shortDay } from "../../core/day";
 import { waiting } from "../../core/engine";
-import { EMPTY_QUERY, matches, queryIsEmpty, type EntryQuery } from "../../core/history";
+import { EMPTY_QUERY, filterEntries, queryIsEmpty, type EntryQuery } from "../../core/history";
 import { line } from "../../core/lines";
 import type { Entry, Occurrence, Preset } from "../../core/models";
 import { KEYS, getItem, setItem } from "../../data/storage";
@@ -53,7 +53,7 @@ export default function Overview() {
   }, []);
 
   const searching = !queryIsEmpty(query);
-  const found = useMemo(() => (searching ? s.entries.filter((e) => matches(query, e)) : s.entries), [s.entries, query, searching]);
+  const found = useMemo(() => (searching ? filterEntries(s.entries, query) : s.entries), [s.entries, query, searching]);
   const after = useMemo(() => balanceAfter(s.entries, s.balance), [s.entries, s.balance]);
   const days = useMemo(() => groupByDay(found.slice(0, shown), after), [found, after, shown]);
   const foundNet = useMemo(() => found.reduce((sum, e) => sum + e.cents, 0), [found]);

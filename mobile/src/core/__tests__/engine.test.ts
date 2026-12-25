@@ -1,10 +1,11 @@
 // Ported from Pocket for Mac's EngineTests.swift so both apps agree on the money logic.
 import { CATEGORY_START } from "../categories";
-import { addMonths, daysBetween, isDay } from "../day";
+import { addDays, addMonths, daysBetween, isDay } from "../day";
 import * as engine from "../engine";
+import { filterEntries } from "../history";
 import { lineForChange } from "../lines";
 import { ruleFinished, ruleNext, step, type Entry, type Ledger, type Preset, type Rule } from "../models";
-import { Money, parseMoney } from "../money";
+import { Money, moneyFor, parseMoney } from "../money";
 
 let n = 0;
 const id = () => `ID-${++n}`;
@@ -207,4 +208,43 @@ test("reads a ledger written by Pocket for Mac (nil keys left out, uppercase UUI
 test("the pocket's lines fit the change", () => {
   expect(typeof lineForChange(20_000)).toBe("string");
   expect(["Money back!", "Refund secured", "It came back home"]).toContain(lineForChange(500, "refund"));
+});
+
+test("cached money instances stay stable and match formatting across currencies", () => {
+  expect(moneyFor("USD")).toBe(moneyFor("USD"));
+  expect(moneyFor("EUR")).not.toBe(moneyFor("USD"));
+  for (const cur of ["USD", "EUR", "JPY"]) {
+    const cached = moneyFor(cur);
+    const fresh = new Money(cur);
+    expect(cached.symbol).toBe(fresh.symbol);
+    for (const cents of [-12345, -100, 0, 50, 12345, 250000]) {
+      expect(cached.string(cents)).toBe(fresh.string(cents));
+      expect(cached.string(cents, true)).toBe(fresh.string(cents, true));
+      expect(cached.compact(cents)).toBe(fresh.compact(cents));
+      expect(cached.whole(cents)).toBe(fresh.whole(cents));
+    }
+  }
+});
+
+test("pure integer day math handles leap years, centuries, and negative offsets", () => {
+  expect(isDay("1900-02-29")).toBe(false);
+  expect(isDay("2000-02-29")).toBe(true);
+  expect(isDay("2100-02-29")).toBe(false);
+  expect(addDays("2024-02-28", 1)).toBe("2024-02-29");
+  expect(addDays("2024-03-01", -1)).toBe("2024-02-29");
+  expect(addDays("2026-01-01", -1)).toBe("2025-12-31");
+  expect(addMonths("2026-01-15", -1)).toBe("2025-12-15");
+  expect(addMonths("2026-03-31", -1)).toBe("2026-02-28");
+  expect(daysBetween("2024-01-01", "2025-01-01")).toBe(366);
+  expect(daysBetween("2025-01-01", "2024-01-01")).toBe(-366);
+});
+
+test("filterEntries matches accents, categories, and amounts", () => {
+  const list = [
+    entry(-650, "Café Latte", "2026-12-20", "food"),
+    entry(-1299, "Steam Game", "2026-12-21", "games"),
+  ];
+  expect(filterEntries(list, { text: "cafe 6.50", kind: "all" }).map((e) => e.label)).toEqual(["Café Latte"]);
+  expect(filterEntries(list, { text: "games", kind: "spending" }).map((e) => e.label)).toEqual(["Steam Game"]);
+  expect(filterEntries(list, { text: "   ", kind: "all" })).toHaveLength(2);
 });

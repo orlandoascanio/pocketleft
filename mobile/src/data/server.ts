@@ -93,9 +93,10 @@ export function convertState(s: ServerState) {
     remaining: opt(r.remaining), once: !!r.once, active: r.active, auto: r.auto, category: opt(r.category),
   }));
   // The next payment of each rule is the one "Got it" and "Skip" act on.
+  const nextByRule = new Map<string, string>(rules.map((r) => [r.id, r.next]));
   const upcoming: Occurrence[] = sortOccurrences(s.upcoming.map((u) => ({
     ruleID: u.recurring_id, label: u.label, cents: toCents(u.amount), category: opt(u.category),
-    day: u.due_on, overdue: u.overdue, isNext: rules.some((r) => r.id === u.recurring_id && r.next === u.due_on),
+    day: u.due_on, overdue: u.overdue, isNext: nextByRule.get(u.recurring_id) === u.due_on,
   })));
   const presets: Preset[] = s.presets.map((p) => ({
     id: p.id, label: p.label, cents: p.amount == null ? undefined : toCents(p.amount), sign: p.sign > 0 ? 1 : -1, category: opt(p.category),

@@ -36,30 +36,37 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
     const ticks = niceTicks(Math.min(...vals), Math.max(...vals), 4);
     const lo = ticks[0], hi = ticks[ticks.length - 1];
     const Y = (v: number) => m.t + ((hi - v) / (hi - lo)) * (H - m.t - m.b);
-    let d = `M${X(p.points[0].day)},${Y(p.points[0].balance)}`;
+    const pointXs = p.points.map((q) => X(q.day));
+    let d = `M${pointXs[0]},${Y(p.points[0].balance)}`;
     // Everyday spending slopes the line down between payments; each payment jumps on its day.
-    for (let i = 1; i < p.points.length; i++) d += `L${X(p.points[i].day)},${Y(p.points[i].before)}V${Y(p.points[i].balance)}`;
+    for (let i = 1; i < p.points.length; i++) d += `L${pointXs[i]},${Y(p.points[i].before)}V${Y(p.points[i].balance)}`;
     d += `L${X(p.end)},${Y(p.endBalance)}`;
-    const wash = `${d}V${Y(Math.max(lo, 0))}H${X(p.today)}Z`;
-    const xs: { day: string; text: string; anchor: "start" | "middle" | "end" }[] = [{ day: p.today, text: "Today", anchor: "start" }];
+    const wash = `${d}V${Y(Math.max(lo, 0))}H${pointXs[0]}Z`;
+    const xs: { day: string; x: number; text: string; anchor: "start" | "middle" | "end" }[] = [{ day: p.today, x: pointXs[0], text: "Today", anchor: "start" }];
     if (range >= 91) {
       let mth = addMonths(yearMonth(p.today) + "-01", 1);
       while (mth < p.end) {
         const x = X(mth);
-        if (x - X(p.today) > 48 && X(p.end) - x > 48) xs.push({ day: mth, text: monthTick.format(localDate(mth)), anchor: "middle" });
+        if (x - pointXs[0] > 48 && X(p.end) - x > 48) xs.push({ day: mth, x, text: monthTick.format(localDate(mth)), anchor: "middle" });
         mth = addMonths(mth, range >= 365 ? 2 : 1);
       }
     }
-    xs.push({ day: p.end, text: shortDay(p.end), anchor: "end" });
-    return { X, Y, ticks, lo, d, wash, xs };
+    xs.push({ day: p.end, x: X(p.end), text: shortDay(p.end), anchor: "end" });
+    return { X, Y, pointXs, ticks, lo, d, wash, xs };
   }, [W, p, range]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (x: number) => {
     if (!geo) return;
     let best = 0;
-    p.points.forEach((q, i) => { if (Math.abs(geo.X(q.day) - x) < Math.abs(geo.X(p.points[best].day) - x)) best = i; });
-    if (best !== sel) tap();
-    setSel(best);
+    let bestDist = Math.abs(geo.pointXs[0] - x);
+    for (let i = 1; i < geo.pointXs.length; i++) {
+      const dist = Math.abs(geo.pointXs[i] - x);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    if (best !== sel) {
+      tap();
+      setSel(best);
+    }
   };
 
   // Drag across the chart to read it; a vertical drag still scrolls the page.
@@ -115,17 +122,17 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
               <SvgText key={"t" + t} x={m.l - 8} y={geo.Y(t) + 4} fontSize={11} fill={c.muted} textAnchor="end">{money.compact(t)}</SvgText>
             ))}
             {geo.xs.map((x) => (
-              <SvgText key={"x" + x.day} x={geo.X(x.day)} y={H - 6} fontSize={11} fill={c.muted} textAnchor={x.anchor}>{x.text}</SvgText>
+              <SvgText key={"x" + x.day} x={x.x} y={H - 6} fontSize={11} fill={c.muted} textAnchor={x.anchor}>{x.text}</SvgText>
             ))}
             <Path d={geo.wash} fill={tint(c.accent, 0.1)} />
             <Path d={geo.d} fill="none" stroke={c.accent} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-            {p.points.length <= 80 ? p.points.slice(1).map((pt) => (
-              <Circle key={pt.day} cx={geo.X(pt.day)} cy={geo.Y(pt.balance)} r={3.5} fill={pt.balance < 0 ? c.neg : c.accent} />
+            {p.points.length <= 80 ? p.points.slice(1).map((pt, i) => (
+              <Circle key={pt.day} cx={geo.pointXs[i + 1]} cy={geo.Y(pt.balance)} r={3.5} fill={pt.balance < 0 ? c.neg : c.accent} />
             )) : null}
-            {q ? (
+            {q && sel != null ? (
               <>
-                <Line x1={geo.X(q.day)} x2={geo.X(q.day)} y1={m.t} y2={H - m.b} stroke={c.muted} strokeWidth={1} />
-                <Circle cx={geo.X(q.day)} cy={geo.Y(q.balance)} r={6} fill={c.surface} stroke={q.balance < 0 ? c.neg : c.accent} strokeWidth={2.5} />
+                <Line x1={geo.pointXs[sel]} x2={geo.pointXs[sel]} y1={m.t} y2={H - m.b} stroke={c.muted} strokeWidth={1} />
+                <Circle cx={geo.pointXs[sel]} cy={geo.Y(q.balance)} r={6} fill={c.surface} stroke={q.balance < 0 ? c.neg : c.accent} strokeWidth={2.5} />
               </>
             ) : null}
           </Svg>

@@ -22,19 +22,23 @@ export function useForecastEveryday(): number {
 }
 
 export function useProjection(range?: Range): Projection {
-  const s = usePocket();
+  const balance = usePocket((s) => s.balance);
+  const upcoming = usePocket((s) => s.upcoming);
+  const today = usePocket((s) => s.today);
+  const stateRange = usePocket((s) => s.range);
   const everyday = useForecastEveryday();
-  const days = range ?? s.range;
-  return useMemo(() => project(s.balance, s.upcoming, s.today, days, everyday), [s.balance, s.upcoming, s.today, days, everyday]);
+  const days = range ?? stateRange;
+  return useMemo(() => project(balance, upcoming, today, days, everyday), [balance, upcoming, today, days, everyday]);
 }
 
 /** Roughly how many months the money lasts at the usual pace. */
 export function useMonthsLeft(): number | null {
-  const s = usePocket();
+  const balance = usePocket((s) => s.balance);
+  const rules = usePocket((s) => s.rules);
   const everyday = useForecastEveryday();
   return useMemo(
-    () => monthsLeft(s.balance, everyday, s.rules.filter((r) => r.active && !r.once)),
-    [s.balance, s.rules, everyday],
+    () => monthsLeft(balance, everyday, rules.filter((r) => r.active && !r.once)),
+    [balance, rules, everyday],
   );
 }
 

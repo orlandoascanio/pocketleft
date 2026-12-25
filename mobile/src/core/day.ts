@@ -35,26 +35,48 @@ export function localDate(d: Day): Date {
   return new Date(y, m - 1, dd, 12);
 }
 
+const MONTH_DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 function daysInMonth(y: number, m: number): number {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (m === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0)) return 29;
+  return MONTH_DAYS[m] ?? 0;
 }
 
-function utc(d: Day): number {
-  const [y, m, dd] = parts(d);
-  return Date.UTC(y, m - 1, dd, 12);
+/** Days since 1970-01-01 (Howard Hinnant's proleptic Gregorian algorithm). */
+function epochDay(d: Day): number {
+  const [year, month, day] = parts(d);
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+function fromEpochDay(z: number): Day {
+  const shifted = z + 719468;
+  const era = Math.floor(shifted / 146097);
+  const doe = shifted - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  return makeDay(y + (m <= 2 ? 1 : 0), m, d);
 }
 
 export function addDays(d: Day, n: number): Day {
-  const t = new Date(utc(d) + n * 86_400_000);
-  return makeDay(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+  return n === 0 ? d : fromEpochDay(epochDay(d) + n);
 }
 
 /** Month math clamps to the month's end (Jan 31 + 1 month = Feb 28), like Foundation's Calendar. */
 export function addMonths(d: Day, n: number): Day {
+  if (n === 0) return d;
   const [y, m, dd] = parts(d);
   const total = y * 12 + (m - 1) + n;
   const ny = Math.floor(total / 12);
-  const nm = (total % 12) + 1;
+  const nm = total - ny * 12 + 1;
   return makeDay(ny, nm, Math.min(dd, daysInMonth(ny, nm)));
 }
 
@@ -63,7 +85,7 @@ export function addYears(d: Day, n: number): Day {
 }
 
 export function daysBetween(a: Day, b: Day): number {
-  return Math.round((utc(b) - utc(a)) / 86_400_000);
+  return epochDay(b) - epochDay(a);
 }
 
 export const yearMonth = (d: Day): YearMonth => d.slice(0, 7);

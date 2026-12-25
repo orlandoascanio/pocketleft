@@ -1,6 +1,6 @@
 // The money logic, ported from Pocket for Mac (PocketCore/Engine.swift) so both apps agree to the cent.
 // Ledger functions mutate the ledger they're given; callers pass a copy.
-import { CATEGORY_START, INCOME, SPENDING, categoryKey } from "./categories";
+import { CATEGORY_START, INCOME_IDS, SPENDING_IDS, categoryKey } from "./categories";
 import { addDays, daysBetween, isDay, monthContains, type Day, type YearMonth } from "./day";
 import type { Cents } from "./money";
 import {
@@ -283,17 +283,31 @@ export function summary(entries: Entry[], month: YearMonth | null): Summary {
 }
 
 /** Spending this month, for the line under the balance. */
-export const spentIn = (entries: Entry[], month: YearMonth) => summary(entries, month).spent;
+export function spentIn(entries: Entry[], month: YearMonth): Cents {
+  let total = 0;
+  for (const e of entries) {
+    if (e.cents < 0 && e.category !== CATEGORY_START && monthContains(month, e.day)) {
+      total -= e.cents;
+    }
+  }
+  return total;
+}
 
 /** The category most often used with labels starting like `prefix` (so "valo" picks Games). */
 export function guessCategory(prefix: string, income: boolean, entries: Entry[], presets: { label: string; category?: string }[]): string | undefined {
   const q = prefix.trim().toLowerCase();
   if (q.length < 3) return undefined;
-  const allowed = new Set((income ? INCOME : SPENDING).map((c) => c.id));
-  const ok = (c?: string) => c !== undefined && allowed.has(c);
-  const fromPreset = presets.find((p) => ok(p.category) && p.label.toLowerCase().startsWith(q));
-  if (fromPreset) return fromPreset.category;
-  return sortEntries(entries).find((e) => ok(e.category) && e.label.toLowerCase().startsWith(q))?.category;
+  const allowed = income ? INCOME_IDS : SPENDING_IDS;
+  for (const p of presets) {
+    if (p.category !== undefined && allowed.has(p.category) && p.label.toLowerCase().startsWith(q)) return p.category;
+  }
+  let best: Entry | undefined;
+  for (const e of entries) {
+    if (e.category === undefined || !allowed.has(e.category)) continue;
+    if (best && (e.day < best.day || (e.day === best.day && e.created <= best.created))) continue;
+    if (e.label.toLowerCase().startsWith(q)) best = e;
+  }
+  return best?.category;
 }
 
 // ---------- checking outside data ----------

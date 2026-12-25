@@ -38,32 +38,52 @@ export interface EntryQuery {
 
 export const EMPTY_QUERY: EntryQuery = { text: "", kind: "all" };
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const words = (q: EntryQuery) => fold(q.text).split(/\s+/).filter(Boolean);
+const NON_ASCII = /[^\x00-\x7f]/;
+const fold = (s: string) => (NON_ASCII.test(s) ? s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase() : s.toLowerCase());
+const words = (q: EntryQuery) => (q.text.trim() ? fold(q.text).split(/\s+/).filter(Boolean) : []);
 
 export const queryIsEmpty = (q: EntryQuery) =>
-  words(q).length === 0 && q.kind === "all" && q.category === undefined && q.from === undefined && q.to === undefined;
+  q.kind === "all" && q.category === undefined && q.from === undefined && q.to === undefined && q.text.trim() === "";
 
 /** The quick range this matches exactly, if any. */
 export function queryPeriod(q: EntryQuery, today: Day): Period | undefined {
   return PERIODS.find((p) => { const r = periodRange(p, today); return r.from === q.from && r.to === q.to; });
 }
 
+/** Pre-folds search terms once so filtering a large list doesn't re-normalize the query per entry. */
+export function prepareQuery(q: EntryQuery): (e: Entry) => boolean {
+  const ws = words(q);
+  return (e: Entry) => {
+    if (q.from !== undefined && e.day < q.from) return false;
+    if (q.to !== undefined && e.day > q.to) return false;
+    if (q.kind === "spending" && (e.cents >= 0 || e.category === CATEGORY_START)) return false;
+    if (q.kind === "income" && (e.cents <= 0 || e.category === CATEGORY_START)) return false;
+    if (q.category !== undefined && categoryKey(e.category, e.cents) !== q.category) return false;
+    if (!ws.length) return true;
+    const label = fold(e.label);
+    const cat = e.category ? fold(categoryName(e.category)) : "";
+    let amt: string | undefined;
+    for (const w of ws) {
+      if (label.includes(w)) continue;
+      if (cat && cat.includes(w)) continue;
+      amt ??= editString(e.cents);
+      if (!amt.includes(w)) return false;
+    }
+    return true;
+  };
+}
+
 /** Every word has to appear in the label, the category's name or the amount ("9.99"). */
 export function matches(q: EntryQuery, e: Entry): boolean {
-  if (q.from !== undefined && e.day < q.from) return false;
-  if (q.to !== undefined && e.day > q.to) return false;
-  if (q.kind === "spending" && (e.cents >= 0 || e.category === CATEGORY_START)) return false;
-  if (q.kind === "income" && (e.cents <= 0 || e.category === CATEGORY_START)) return false;
-  if (q.category !== undefined && categoryKey(e.category, e.cents) !== q.category) return false;
-  const ws = words(q);
-  if (!ws.length) return true;
-  const haystack = fold([e.label, e.category ? categoryName(e.category) : "", editString(e.cents)].join(" "));
-  return ws.every((w) => haystack.includes(w));
+  return prepareQuery(q)(e);
+}
+
+export function filterEntries(entries: Entry[], q: EntryQuery): Entry[] {
+  return queryIsEmpty(q) ? entries : entries.filter(prepareQuery(q));
 }
 
 /** History that matches, newest first. */
-export const search = (entries: Entry[], q: EntryQuery) => sortEntries(entries).filter((e) => matches(q, e));
+export const search = (entries: Entry[], q: EntryQuery) => filterEntries(sortEntries(entries), q);
 
 // ---------- spreadsheet ----------
 
