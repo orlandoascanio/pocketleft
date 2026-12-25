@@ -27,21 +27,104 @@ public struct Day: Hashable, Comparable, Codable, CustomStringConvertible, Senda
     }
 
     public init?(iso: String) {
-        let components = iso.split(separator: "-", omittingEmptySubsequences: false)
-        guard components.count == 3, components.map(\.count) == [4, 2, 2],
-              components.allSatisfy({ $0.allSatisfy { "0123456789".contains($0) } }) else { return nil }
-        let parts = components.compactMap { Int($0) }
-        guard parts.count == 3, (1...9999).contains(parts[0]), (1...12).contains(parts[1]),
-              (1...31).contains(parts[2]),
-              let date = Day.utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
-              Day.utc.component(.month, from: date) == parts[1],
-              Day.utc.component(.day, from: date) == parts[2] else { return nil }
-        self.init(year: parts[0], month: parts[1], day: parts[2])
+        let utf8 = iso.utf8
+        guard utf8.count == 10 else { return nil }
+        var idx = utf8.startIndex
+        @inline(__always) func digit() -> Int? {
+            let b = utf8[idx]
+            utf8.formIndex(after: &idx)
+            guard b >= 48 && b <= 57 else { return nil }
+            return Int(b - 48)
+        }
+        @inline(__always) func dash() -> Bool {
+            let b = utf8[idx]
+            utf8.formIndex(after: &idx)
+            return b == 45
+        }
+        guard let y0 = digit(), let y1 = digit(), let y2 = digit(), let y3 = digit(),
+              dash(),
+              let m0 = digit(), let m1 = digit(),
+              dash(),
+              let d0 = digit(), let d1 = digit() else { return nil }
+        let year = y0 * 1000 + y1 * 100 + y2 * 10 + y3
+        let month = m0 * 10 + m1
+        let day = d0 * 10 + d1
+        guard let valid = Day.validated(year: year, month: month, day: day) else { return nil }
+        self = valid
+    }
+
+    /// Validates a Gregorian calendar date in 0001...9999 without Foundation Calendar overhead.
+    public static func validated(year: Int, month: Int, day: Int) -> Day? {
+        guard (1...9999).contains(year), (1...12).contains(month),
+              (1...daysInMonth(year: year, month: month)).contains(day) else { return nil }
+        return Day(year: year, month: month, day: day)
+    }
+
+    public static func isLeapYear(_ year: Int) -> Bool {
+        (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+    }
+
+    public static func daysInMonth(year: Int, month: Int) -> Int {
+        switch month {
+        case 2: isLeapYear(year) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
+    /// Days since 1970-01-01 (Howard Hinnant's proleptic Gregorian algorithm).
+    var epochDay: Int {
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097 + doe - 719468
+    }
+
+    private static func civil(fromEpochDay z: Int) -> Day {
+        let z = z + 719468
+        let era = (z >= 0 ? z : z - 146096) / 146097
+        let doe = z - era * 146097
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+        let y = yoe + era * 400
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = doy - (153 * mp + 2) / 5 + 1
+        let m = mp + (mp < 10 ? 3 : -9)
+        return Day(year: y + (m <= 2 ? 1 : 0), month: m, day: d)
+    }
+
+    /// Seconds between 1970-01-01T00:00:00Z and 00:00:00Z on this day.
+    public var unixDayStart: TimeInterval { TimeInterval(epochDay * 86_400) }
+
+    /// 1 = Sunday ... 7 = Saturday, matching Foundation's Gregorian Calendar.component(.weekday).
+    var weekday: Int {
+        let r = (epochDay + 4) % 7
+        return (r >= 0 ? r : r + 7) + 1
     }
 
     public static var today: Day { Day(Date()) }
 
-    public var iso: String { String(format: "%04d-%02d-%02d", year, month, day) }
+    public var iso: String {
+        guard year >= 0 && year <= 9999 && month >= 0 && month <= 99 && day >= 0 && day <= 99 else {
+            return String(format: "%04d-%02d-%02d", year, month, day)
+        }
+        return String(unsafeUninitializedCapacity: 10) { buf in
+            let zero: UInt8 = 48
+            buf[0] = zero &+ UInt8(year / 1000)
+            buf[1] = zero &+ UInt8((year / 100) % 10)
+            buf[2] = zero &+ UInt8((year / 10) % 10)
+            buf[3] = zero &+ UInt8(year % 10)
+            buf[4] = 45 // '-'
+            buf[5] = zero &+ UInt8(month / 10)
+            buf[6] = zero &+ UInt8(month % 10)
+            buf[7] = 45 // '-'
+            buf[8] = zero &+ UInt8(day / 10)
+            buf[9] = zero &+ UInt8(day % 10)
+            return 10
+        }
+    }
     public var description: String { iso }
 
     /// Noon UTC on this day: safe for arithmetic.
@@ -52,17 +135,25 @@ public struct Day: Hashable, Comparable, Codable, CustomStringConvertible, Senda
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()
     }
 
-    public func adding(days n: Int) -> Day { adding(.day, n) }
-    public func adding(months n: Int) -> Day { adding(.month, n) }
-    public func adding(years n: Int) -> Day { adding(.year, n) }
+    public func adding(days n: Int) -> Day {
+        n == 0 ? self : Day.civil(fromEpochDay: epochDay + n)
+    }
 
     /// Month and year math clamps to the month's end (Jan 31 + 1 month = Feb 28).
-    private func adding(_ unit: Calendar.Component, _ n: Int) -> Day {
-        Day(Day.utc.date(byAdding: unit, value: n, to: anchorDate)!, calendar: Day.utc)
+    public func adding(months n: Int) -> Day {
+        if n == 0 { return self }
+        let total = year * 12 + (month - 1) + n
+        let newYear = total >= 0 ? total / 12 : (total - 11) / 12
+        let newMonth = total - newYear * 12 + 1
+        return Day(year: newYear, month: newMonth, day: min(day, Day.daysInMonth(year: newYear, month: newMonth)))
+    }
+
+    public func adding(years n: Int) -> Day {
+        adding(months: 12 * n)
     }
 
     public func days(until other: Day) -> Int {
-        Day.utc.dateComponents([.day], from: anchorDate, to: other.anchorDate).day ?? 0
+        other.epochDay - epochDay
     }
 
     public var yearMonth: YearMonth { YearMonth(year: year, month: month) }
@@ -93,8 +184,12 @@ public struct YearMonth: Hashable, Comparable, Sendable {
     }
 
     public var first: Day { Day(year: year, month: month, day: 1) }
-    public var last: Day { adding(1).first.adding(days: -1) }
-    public func adding(_ n: Int) -> YearMonth { first.adding(months: n).yearMonth }
+    public var last: Day { Day(year: year, month: month, day: Day.daysInMonth(year: year, month: month)) }
+    public func adding(_ n: Int) -> YearMonth {
+        let total = year * 12 + (month - 1) + n
+        let newYear = total >= 0 ? total / 12 : (total - 11) / 12
+        return YearMonth(year: newYear, month: total - newYear * 12 + 1)
+    }
     public func contains(_ d: Day) -> Bool { d.year == year && d.month == month }
 
     public static func < (a: YearMonth, b: YearMonth) -> Bool { (a.year, a.month) < (b.year, b.month) }

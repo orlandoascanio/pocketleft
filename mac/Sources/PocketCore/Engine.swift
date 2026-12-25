@@ -133,7 +133,15 @@ extension Ledger {
 
     /// Money that was due but hasn't been confirmed (the next one per rule).
     public func waiting(today: Day) -> [Occurrence] {
-        upcoming(today: today, days: 0).filter { $0.overdue && $0.isNext }
+        var out: [Occurrence] = []
+        for r in rules where r.active && !r.finished {
+            let d = r.next
+            if d <= today {
+                out.append(Occurrence(ruleID: r.id, label: r.label, cents: r.cents, category: r.category,
+                                      day: d, overdue: true, isNext: true))
+            }
+        }
+        return out.sorted { ($0.day, $0.label) < ($1.day, $1.label) }
     }
 
     // MARK: forecast
@@ -142,17 +150,18 @@ extension Ledger {
     /// It's the median of the last full weeks (up to `maxWeeks`, ending yesterday), so one big purchase doesn't
     /// skew it. Needs two full weeks since the first entry; nil until then, or when nothing unscheduled was spent.
     public func everydaySpending(today: Day, maxWeeks: Int = 12) -> EverydaySpending? {
-        guard let first = entries.map(\.day).min() else { return nil }
+        guard let first = firstDay else { return nil }
         let weeks = min(maxWeeks, first.days(until: today) / 7)
         guard weeks >= 2 else { return nil }
         let start = today.adding(days: -7 * weeks)
+        let todayEpoch = today.epochDay
         var totals = Array(repeating: 0, count: weeks)
         for e in entries where e.cents < 0 && e.ruleID == nil && e.category != Categories.start && e.day >= start && e.day < today {
-            totals[(e.day.days(until: today) - 1) / 7] -= e.cents
+            totals[(todayEpoch - e.day.epochDay - 1) / 7] -= e.cents
         }
-        let sorted = totals.sorted()
-        let mid = sorted.count / 2
-        let median = sorted.count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+        totals.sort()
+        let mid = totals.count / 2
+        let median = totals.count % 2 == 1 ? totals[mid] : (totals[mid - 1] + totals[mid]) / 2
         guard median > 0 else { return nil }
         return EverydaySpending(weekly: median, weeks: weeks)
     }
@@ -285,14 +294,30 @@ extension Ledger {
         return previous.first...previous.last
     }
 
+    /// Total spending in a single month without building category breakdowns.
+    public func spent(in month: YearMonth) -> Cents {
+        var total: Cents = 0
+        for e in entries where e.cents < 0 && e.category != Categories.start && month.contains(e.day) {
+            total -= e.cents
+        }
+        return total
+    }
+
     /// The category most often used with labels starting like `prefix` (so "valo" picks Games).
     public func guessCategory(for prefix: String, income: Bool) -> String? {
         let q = prefix.trimmingCharacters(in: .whitespaces).lowercased()
         guard q.count >= 3 else { return nil }
-        let allowed = Set((income ? Categories.income : Categories.spending).map(\.id))
-        let fromPresets = presets.first { ($0.category.map(allowed.contains) ?? false) && $0.label.lowercased().hasPrefix(q) }
-        if let c = fromPresets?.category { return c }
-        return sortedEntries.first { ($0.category.map(allowed.contains) ?? false) && $0.label.lowercased().hasPrefix(q) }?.category
+        let allowed = income ? Categories.incomeIDs : Categories.spendingIDs
+        for p in presets {
+            if let c = p.category, allowed.contains(c), p.label.lowercased().hasPrefix(q) { return c }
+        }
+        var best: Entry?
+        for e in entries {
+            guard let c = e.category, allowed.contains(c) else { continue }
+            if let b = best, (e.day, e.created) <= (b.day, b.created) { continue }
+            if e.label.lowercased().hasPrefix(q) { best = e }
+        }
+        return best?.category
     }
 }
 

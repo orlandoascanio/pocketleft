@@ -147,7 +147,7 @@ struct MenuPanel: View {
     }
 
     private var recent: some View {
-        let entries = Array(store.ledger.sortedEntries.prefix(3))
+        let entries = store.recentEntries
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text("Recent").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)

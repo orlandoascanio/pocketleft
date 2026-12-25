@@ -10,6 +10,7 @@ struct HistorySnapshot {
     init(entries: [Entry] = [], query: EntryQuery = EntryQuery()) {
         self.entries = Ledger(entries: entries).sortedEntries
         var balances: [Entry.ID: Cents] = [:]
+        balances.reserveCapacity(self.entries.count)
         var balance: Cents = 0
         for entry in self.entries.reversed() {
             balance += entry.cents
@@ -21,7 +22,21 @@ struct HistorySnapshot {
     }
 
     mutating func filter(_ query: EntryQuery) {
-        matching = query.isEmpty ? entries : entries.filter(query.matches)
+        let prepared = query.prepared()
+        matching = prepared.isEmpty ? entries : entries.filter(prepared.matches)
         netByDay = matching.reduce(into: [:]) { $0[$1.day, default: 0] += $1.cents }
+    }
+
+    /// Groups the already newest-first `matching` prefix by day in a single linear pass.
+    func grouped(limit: Int) -> [(day: Day, entries: [Entry])] {
+        var groups: [(day: Day, entries: [Entry])] = []
+        for entry in matching.prefix(limit) {
+            if let last = groups.indices.last, groups[last].day == entry.day {
+                groups[last].entries.append(entry)
+            } else {
+                groups.append((entry.day, [entry]))
+            }
+        }
+        return groups
     }
 }

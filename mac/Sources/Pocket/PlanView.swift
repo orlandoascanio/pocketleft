@@ -141,7 +141,7 @@ struct PlanView: View {
     }
 
     private var repeating: some View {
-        let rules = store.ledger.liveRules
+        let rules = store.liveRules
         var outM = 0.0, inM = 0.0
         for r in rules where r.active && !r.isOnce {
             let m = Double(abs(r.cents)) * r.cadence.perMonth
@@ -194,10 +194,6 @@ struct PlanView: View {
 
 extension Store {
     private var paydayLimit: Day { today.adding(days: 365) }
-    /// The next scheduled income after today, used until someone picks a payday.
-    var suggestedPayday: Day? {
-        ledger.upcoming(today: today, days: 365).first { $0.cents > 0 && $0.day > today }?.day
-    }
     /// The payday Plan estimates against: the one chosen, or the next scheduled income.
     var payday: Day? {
         if let chosen = Day(iso: paydayDate), chosen > today, chosen <= paydayLimit { return chosen }
@@ -453,49 +449,69 @@ struct ForecastChart: View {
         var id: Int { index }
     }
 
-    /// The line, drawn explicitly: each payment adds a vertical jump on its day, and everyday spending
-    /// (when counted) slopes it down in between.
-    private var samples: [Sample] {
-        var out: [Sample] = []
-        for (i, p) in projection.points.enumerated() {
-            // The balance just before the payment lands (distinct x keeps the order stable).
-            if i > 0 { out.append(Sample(index: out.count, date: p.day.localDate.addingTimeInterval(-60), value: Double(p.before) / 100)) }
-            out.append(Sample(index: out.count, date: p.day.localDate, value: Double(p.balance) / 100))
-        }
-        out.append(Sample(index: out.count, date: projection.end.localDate, value: Double(projection.endBalance) / 100))
-        return out
+    private struct PlottedPoint: Identifiable {
+        let point: Projection.Point
+        let date: Date
+        var id: String { point.id }
     }
 
-    private var selectedPoint: Projection.Point? {
+    private struct ChartData {
+        let todayDate: Date
+        let endDate: Date
+        let plotted: [PlottedPoint]
+        let samples: [Sample]
+    }
+
+    /// Precomputes local calendar dates once per render so scrubbing doesn't convert dates repeatedly.
+    private var chartData: ChartData {
+        let todayDate = projection.today.localDate
+        let endDate = projection.end.localDate
+        var plotted: [PlottedPoint] = []
+        plotted.reserveCapacity(projection.points.count)
+        var samples: [Sample] = []
+        samples.reserveCapacity(projection.points.count * 2 + 1)
+        for (i, p) in projection.points.enumerated() {
+            let date = p.day == projection.today ? todayDate : p.day.localDate
+            plotted.append(PlottedPoint(point: p, date: date))
+            if i > 0 { samples.append(Sample(index: samples.count, date: date.addingTimeInterval(-60), value: Double(p.before) / 100)) }
+            samples.append(Sample(index: samples.count, date: date, value: Double(p.balance) / 100))
+        }
+        samples.append(Sample(index: samples.count, date: endDate, value: Double(projection.endBalance) / 100))
+        return ChartData(todayDate: todayDate, endDate: endDate, plotted: plotted, samples: samples)
+    }
+
+    private func selectedPoint(in plotted: [PlottedPoint]) -> PlottedPoint? {
         guard let selected else { return nil }
-        return projection.points.last { $0.day.localDate <= selected } ?? projection.points.first
+        return plotted.last { $0.date <= selected } ?? plotted.first
     }
 
     var body: some View {
+        let data = chartData
         Chart {
-            ForEach(samples) { s in
+            ForEach(data.samples) { s in
                 AreaMark(x: .value("Day", s.date), y: .value("Balance", s.value), stacking: .unstacked)
                     .foregroundStyle(Palette.accent.opacity(0.1))
                 LineMark(x: .value("Day", s.date), y: .value("Balance", s.value))
                     .foregroundStyle(Palette.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
-            ForEach(projection.points.dropFirst()) { p in
-                PointMark(x: .value("Day", p.day.localDate), y: .value("Balance", Double(p.balance) / 100))
-                    .foregroundStyle(p.balance < 0 ? Palette.negative : Palette.accent)
+            ForEach(data.plotted.dropFirst()) { item in
+                PointMark(x: .value("Day", item.date), y: .value("Balance", Double(item.point.balance) / 100))
+                    .foregroundStyle(item.point.balance < 0 ? Palette.negative : Palette.accent)
                     .symbolSize(36)
             }
             RuleMark(y: .value("Zero", 0))
                 .foregroundStyle(Color.secondary.opacity(0.6))
                 .lineStyle(StrokeStyle(lineWidth: 1))
-            if let p = selectedPoint {
-                RuleMark(x: .value("Selected", p.day.localDate))
+            if let item = selectedPoint(in: data.plotted) {
+                let p = item.point
+                RuleMark(x: .value("Selected", item.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(money.string(p.balance)).font(.headline).monospacedDigit()
                                 .foregroundStyle(p.balance < 0 ? Palette.negative : Color.primary)
-                            Text(p.day == projection.today ? "Today" : p.day.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                            Text(p.day == projection.today ? "Today" : item.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                                 .font(.caption).foregroundStyle(.secondary)
                             ForEach(p.events) { e in
                                 Text("\(e.label) \(money.string(e.cents, signed: true))").font(.caption).foregroundStyle(.secondary)
@@ -507,7 +523,7 @@ struct ForecastChart: View {
                     }
             }
         }
-        .chartXScale(domain: projection.today.localDate...projection.end.localDate)
+        .chartXScale(domain: data.todayDate...data.endDate)
         .chartXSelection(value: $selected)
         .chartYAxis {
             AxisMarks(position: .leading) { v in
@@ -521,6 +537,6 @@ struct ForecastChart: View {
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.5), value: projection.days)
-        .accessibilityLabel("Projected balance until \(projection.end.localDate.formatted(date: .abbreviated, time: .omitted)), ending at \(money.string(projection.endBalance))")
+        .accessibilityLabel("Projected balance until \(data.endDate.formatted(date: .abbreviated, time: .omitted)), ending at \(money.string(projection.endBalance))")
     }
 }

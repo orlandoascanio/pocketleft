@@ -278,7 +278,7 @@ struct EditSheet: View {
 
 struct OverviewView: View {
     @EnvironmentObject var store: Store
-    @ObservedObject var editor: EditorState
+    let editor: EditorState
     @Binding var query: EntryQuery
     @Binding var waitingExpanded: Bool
     @Binding var scrollTarget: String?
@@ -292,28 +292,9 @@ struct OverviewView: View {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     hero
                     if store.saveError != nil { SaveFailureView() }
-                    VStack(alignment: .leading, spacing: 10) {
-                        if !store.hasRecordedEntries {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Keep your balance current").font(.headline)
-                                Text("Add an expense or money you received. Your balance updates when you save.")
-                                    .font(.callout).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        if !store.ledger.presets.isEmpty { QuickBar(onAsk: { editor.start(from: $0) }) }
-                        Composer(state: editor, amountSize: 30, showSaveTitle: !store.hasRecordedEntries, onMore: {
-                            let draft = editor.draft
-                            editor.reset()
-                            onEdit(EditTarget(kind: .new(draft)))
-                        })
-                        if let error = editor.error {
-                            Text(error).font(.callout).foregroundStyle(Palette.negative).padding(.horizontal, 4)
-                        }
-                        if store.receipt != nil { EntryReceiptView { store.windowRequest = $0 }.padding(.horizontal, 4) }
-                    }
-                    .frame(maxWidth: 520, alignment: .leading)
-                    .id("entry")
+                    OverviewComposerSection(editor: editor, onEdit: onEdit)
+                        .frame(maxWidth: 520, alignment: .leading)
+                        .id("entry")
                     if store.showSharePrompt { SharePromptView().frame(maxWidth: 520, alignment: .leading) }
                     if !store.waiting.isEmpty { waiting.id("waiting") }
                     HistoryView(query: $query, onEdit: onEdit).id("history")
@@ -396,6 +377,36 @@ struct OverviewView: View {
             }
         }
         .padding(.top, 6)
+    }
+}
+
+/// Isolates composer keystroke updates from Overview's hero, waiting list, and history views.
+private struct OverviewComposerSection: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var editor: EditorState
+    var onEdit: (EditTarget) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !store.hasRecordedEntries {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Keep your balance current").font(.headline)
+                    Text("Add an expense or money you received. Your balance updates when you save.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !store.ledger.presets.isEmpty { QuickBar(onAsk: { editor.start(from: $0) }) }
+            Composer(state: editor, amountSize: 30, showSaveTitle: !store.hasRecordedEntries, onMore: {
+                let draft = editor.draft
+                editor.reset()
+                onEdit(EditTarget(kind: .new(draft)))
+            })
+            if let error = editor.error {
+                Text(error).font(.callout).foregroundStyle(Palette.negative).padding(.horizontal, 4)
+            }
+            if store.receipt != nil { EntryReceiptView { store.windowRequest = $0 }.padding(.horizontal, 4) }
+        }
     }
 }
 

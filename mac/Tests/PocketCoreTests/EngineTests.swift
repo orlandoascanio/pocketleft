@@ -243,4 +243,68 @@ final class EngineTests: XCTestCase {
         let dealt = (0..<pool.count).map { _ in lines.line("poke") }
         XCTAssertEqual(Set(dealt).count, pool.count)
     }
+
+    func testDayPureIntegerMathMatchesGregorianCalendar() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+
+        // Century & leap-year boundaries
+        XCTAssertNil(Day(iso: "1900-02-29"))
+        XCTAssertNotNil(Day(iso: "2000-02-29"))
+        XCTAssertNotNil(Day(iso: "2024-02-29"))
+        XCTAssertNil(Day(iso: "2100-02-29"))
+
+        let samples = ["1900-02-28", "1969-12-31", "1970-01-01", "2000-02-29", "2024-01-31", "2026-12-25", "2028-02-29"]
+        for iso in samples {
+            let d = day(iso)
+            XCTAssertEqual(d.iso, iso)
+            let anchor = utc.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: 12))!
+            XCTAssertEqual(d.weekday, utc.component(.weekday, from: anchor), "weekday mismatch for \(iso)")
+            for delta in [-400, -31, -1, 0, 1, 7, 31, 366] {
+                let expected = Day(utc.date(byAdding: .day, value: delta, to: anchor)!, calendar: utc)
+                XCTAssertEqual(d.adding(days: delta), expected, "\(iso) + \(delta)d")
+                XCTAssertEqual(d.days(until: expected), delta, "\(iso) days until \(expected.iso)")
+            }
+            for mDelta in [-25, -13, -1, 0, 1, 2, 12, 25] {
+                let expected = Day(utc.date(byAdding: .month, value: mDelta, to: anchor)!, calendar: utc)
+                XCTAssertEqual(d.adding(months: mDelta), expected, "\(iso) + \(mDelta)m")
+            }
+            let nextMonthFirst = d.yearMonth.adding(1).first
+            XCTAssertEqual(d.yearMonth.last, nextMonthFirst.adding(days: -1))
+        }
+    }
+
+    func testPreparedQueryMatchesAccentsAmountsAndCategories() {
+        let entries = [
+            Entry(cents: -650, label: "Café Latte", day: day("2026-12-20"), category: "food"),
+            Entry(cents: -1299, label: "Steam Store", day: day("2026-12-21"), category: "games"),
+            Entry(cents: 50_000, label: "Paycheck", day: day("2026-12-22"), category: "pay"),
+        ]
+        for query in [
+            EntryQuery(text: "cafe 6.50"),
+            EntryQuery(text: "GAMES 12.99"),
+            EntryQuery(text: "steam"),
+            EntryQuery(text: "   "),
+            EntryQuery(text: "food", kind: .spending, category: "food"),
+        ] {
+            let prepared = query.prepared()
+            for e in entries {
+                XCTAssertEqual(prepared.matches(e), query.matches(e))
+            }
+        }
+        XCTAssertTrue(EntryQuery(text: "cafe 6.50").prepared().matches(entries[0]))
+        XCTAssertFalse(EntryQuery(text: "cafe 9.99").prepared().matches(entries[0]))
+    }
+
+    func testSpentInMonthMatchesSummarySpent() {
+        let dec = YearMonth(year: 2026, month: 12)
+        var l = Ledger()
+        l.add(Entry(cents: 100_000, label: "Start", day: day("2026-12-01"), category: Categories.start))
+        l.add(Entry(cents: -1_500, label: "Lunch", day: day("2026-12-05"), category: "food"))
+        l.add(Entry(cents: -2_500, label: "Game", day: day("2026-12-15"), category: "games"))
+        l.add(Entry(cents: 20_000, label: "Pay", day: day("2026-12-20"), category: "pay"))
+        l.add(Entry(cents: -9_999, label: "Nov bill", day: day("2026-11-28"), category: "bills"))
+        XCTAssertEqual(l.spent(in: dec), l.summary(dec).spent)
+        XCTAssertEqual(l.spent(in: dec), 4_000)
+    }
 }

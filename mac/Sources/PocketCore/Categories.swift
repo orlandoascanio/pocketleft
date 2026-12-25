@@ -31,8 +31,11 @@ public enum Categories {
     ]
 
     public static let all = spending + income + [.init(id: start, name: "Starting balance", symbol: "banknote")]
+    public static let spendingIDs: Set<String> = Set(spending.map(\.id))
+    public static let incomeIDs: Set<String> = Set(income.map(\.id))
+    private static let byID: [String: Category] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
-    public static func find(_ id: String?) -> Category? { all.first { $0.id == id } }
+    public static func find(_ id: String?) -> Category? { id.flatMap { byID[$0] } }
     /// Group entries with no assigned category without changing the stored entry.
     public static func key(_ id: String?) -> String { id ?? uncategorized }
     public static func name(_ id: String?) -> String { find(id)?.name ?? "Uncategorized" }

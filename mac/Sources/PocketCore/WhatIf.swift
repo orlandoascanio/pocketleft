@@ -112,7 +112,7 @@ public enum PurchaseParser {
         var strictlyAfter = false
         if w.first == "next" { strictlyAfter = true; w.removeFirst() }
         if w.count == 1, let match = weekdays.first(where: { $0.names.contains(w[0]) }) {
-            let current = Day.utc.component(.weekday, from: today.anchorDate)
+            let current = today.weekday
             var ahead = (match.weekday - current + 7) % 7
             if ahead == 0 && strictlyAfter { ahead = 7 }
             return today.adding(days: ahead)
@@ -142,16 +142,24 @@ public enum PurchaseParser {
         }
 
         // "the 15th": this month, or next month once it's passed.
-        if w.count == 1, w[0].range(of: #"^\d{1,2}(st|nd|rd|th)$"#, options: .regularExpression) != nil, let d = ordinal(w[0]) {
+        if w.count == 1, isOrdinalToken(w[0]), let d = ordinal(w[0]) {
             var month = today.yearMonth
             for _ in 0..<2 {
-                if let candidate = Day(iso: String(format: "%04d-%02d-%02d", month.year, month.month, d)), candidate >= today {
+                if let candidate = Day.validated(year: month.year, month: month.month, day: d), candidate >= today {
                     return candidate
                 }
                 month = month.adding(1)
             }
         }
         return nil
+    }
+
+    private static func isOrdinalToken(_ t: String) -> Bool {
+        for suffix in ["st", "nd", "rd", "th"] where t.hasSuffix(suffix) {
+            let digits = t.dropLast(2)
+            return (1...2).contains(digits.count) && digits.allSatisfy(\.isNumber)
+        }
+        return false
     }
 
     private static func numericDate(_ t: String) -> (Int, Int, Int?)? {
@@ -164,11 +172,11 @@ public enum PurchaseParser {
     }
 
     private static func day(year: Int?, month: Int, day: Int, today: Day) -> Day? {
-        if let year { return Day(iso: String(format: "%04d-%02d-%02d", year, month, day)) }
-        guard let thisYear = Day(iso: String(format: "%04d-%02d-%02d", today.year, month, day)) else {
-            return Day(iso: String(format: "%04d-%02d-%02d", today.year + 1, month, day))
+        if let year { return Day.validated(year: year, month: month, day: day) }
+        guard let thisYear = Day.validated(year: today.year, month: month, day: day) else {
+            return Day.validated(year: today.year + 1, month: month, day: day)
         }
-        return thisYear >= today ? thisYear : Day(iso: String(format: "%04d-%02d-%02d", today.year + 1, month, day))
+        return thisYear >= today ? thisYear : Day.validated(year: today.year + 1, month: month, day: day)
     }
 }
 

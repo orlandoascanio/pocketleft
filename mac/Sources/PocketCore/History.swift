@@ -57,7 +57,10 @@ public struct EntryQuery: Equatable, Sendable {
         self.init(category: category, from: month?.first, to: month?.last)
     }
 
-    public var isEmpty: Bool { words.isEmpty && kind == .all && category == nil && from == nil && to == nil }
+    public var isEmpty: Bool {
+        kind == .all && category == nil && from == nil && to == nil
+            && text.allSatisfy(\.isWhitespace)
+    }
 
     /// The quick range this matches exactly, if any.
     public func period(today: Day) -> Period? {
@@ -66,43 +69,99 @@ public struct EntryQuery: Equatable, Sendable {
 
     /// The single month this covers exactly, if any.
     public var month: YearMonth? {
-        guard let from, let to, from.day == 1, to == from.yearMonth.adding(1).first.adding(days: -1) else { return nil }
+        guard let from, let to, from.day == 1, to == from.yearMonth.last else { return nil }
         return from.yearMonth
     }
 
-    private var words: [String] { Self.fold(text).split(whereSeparator: \.isWhitespace).map(String.init) }
+    /// Pre-folded query state so scanning a large ledger folds and splits the search terms once.
+    public struct Prepared: Sendable {
+        let kind: Kind
+        let category: String?
+        let from: Day?
+        let to: Day?
+        let words: [String]
+
+        private static let foldedCategories: [String: String] = Dictionary(
+            uniqueKeysWithValues: Categories.all.map { ($0.id, EntryQuery.fold($0.name)) }
+        )
+
+        public var isEmpty: Bool { words.isEmpty && kind == .all && category == nil && from == nil && to == nil }
+
+        public func matches(_ e: Entry) -> Bool {
+            if let from, e.day < from { return false }
+            if let to, e.day > to { return false }
+            switch kind {
+            case .all: break
+            case .spending: if e.cents > 0 || e.category == Categories.start { return false }
+            case .income: if e.cents <= 0 || e.category == Categories.start { return false }
+            }
+            if let category, Categories.key(e.category) != category { return false }
+            guard !words.isEmpty else { return true }
+            let label = EntryQuery.fold(e.label)
+            let catName: String? = e.category.map { Self.foldedCategories[$0] ?? EntryQuery.fold(Categories.name($0)) }
+            var amount: String?
+            for word in words {
+                if label.contains(word) { continue }
+                if let catName, catName.contains(word) { continue }
+                let formatted = amount ?? {
+                    let s = Money.edit(e.cents)
+                    amount = s
+                    return s
+                }()
+                if !formatted.contains(word) { return false }
+            }
+            return true
+        }
+    }
+
+    public func prepared() -> Prepared {
+        let words = text.allSatisfy(\.isWhitespace) ? [] : Self.fold(text).split(whereSeparator: \.isWhitespace).map(String.init)
+        return Prepared(kind: kind, category: category, from: from, to: to, words: words)
+    }
 
     private static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        let utf8 = s.utf8
+        var hasNonASCII = false
+        var hasUpperASCII = false
+        for b in utf8 {
+            if b >= 128 { hasNonASCII = true; break }
+            if b >= 65 && b <= 90 { hasUpperASCII = true }
+        }
+        if !hasNonASCII {
+            guard hasUpperASCII else { return s }
+            return String(unsafeUninitializedCapacity: utf8.count) { buf in
+                var i = 0
+                for b in utf8 {
+                    buf[i] = (b >= 65 && b <= 90) ? (b &+ 32) : b
+                    i += 1
+                }
+                return i
+            }
+        }
+        return s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     /// Every word has to appear in the label, the category's name or the amount ("9.99").
     public func matches(_ e: Entry) -> Bool {
-        if let from, e.day < from { return false }
-        if let to, e.day > to { return false }
-        switch kind {
-        case .all: break
-        case .spending: if e.cents > 0 || e.category == Categories.start { return false }
-        case .income: if e.cents <= 0 || e.category == Categories.start { return false }
-        }
-        if let category, Categories.key(e.category) != category { return false }
-        let words = words
-        guard !words.isEmpty else { return true }
-        let haystack = Self.fold([e.label, e.category == nil ? "" : Categories.name(e.category), Money.edit(e.cents)].joined(separator: " "))
-        return words.allSatisfy { haystack.contains($0) }
+        prepared().matches(e)
     }
 }
 
 extension Ledger {
     /// History that matches, newest first.
-    public func search(_ query: EntryQuery) -> [Entry] { sortedEntries.filter(query.matches) }
+    public func search(_ query: EntryQuery) -> [Entry] {
+        let prepared = query.prepared()
+        return prepared.isEmpty ? sortedEntries : sortedEntries.filter(prepared.matches)
+    }
 }
 
 /// Entries as a spreadsheet file.
 public enum CSV {
     /// Oldest first, one row per entry. Amounts are plain numbers (negative = spent) so spreadsheets can add them up.
     public static func entries(_ entries: [Entry], currency: String) -> String {
-        var rows = ["Date,Description,Category,Amount,Currency,Type,Scheduled"]
+        var rows: [String] = []
+        rows.reserveCapacity(entries.count + 1)
+        rows.append("Date,Description,Category,Amount,Currency,Type,Scheduled")
         for e in entries.sorted(by: { ($0.day, $0.created) < ($1.day, $1.created) }) {
             let type = e.category == Categories.start ? "Starting balance" : e.cents < 0 ? "Spent" : "Money in"
             rows.append([e.day.iso, text(e.label), text(e.category == nil ? "" : Categories.name(e.category)),
@@ -113,7 +172,11 @@ public enum CSV {
     }
 
     static func amount(_ cents: Cents) -> String {
-        (cents < 0 ? "-" : "") + "\(abs(cents) / 100)." + String(format: "%02d", abs(cents) % 100)
+        let mag = cents.magnitude
+        let units = mag / 100
+        let rem = mag % 100
+        let prefix = cents < 0 ? "-" : ""
+        return rem < 10 ? "\(prefix)\(units).0\(rem)" : "\(prefix)\(units).\(rem)"
     }
 
     /// Quotes a value when it needs it, and keeps spreadsheets from running text as a formula.

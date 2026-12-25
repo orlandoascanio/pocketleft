@@ -3,25 +3,35 @@ import PocketCore
 import SwiftUI
 
 extension Categories {
-    /// One hue per category, shared with Pocket Sync and the web app. Red stays reserved for "below zero".
-    static func tint(_ id: String?, cents: Cents) -> Color {
-        let color: NSColor
-        switch id {
-        case "games": color = .systemPurple
-        case "subscriptions": color = .systemBlue
-        case "bills", "fun": color = .systemOrange
-        case "apps": color = .systemIndigo
-        case "food": color = .systemBrown
-        case "shopping": color = .systemPink
-        case "transport": color = .systemTeal
-        case "pay", "gift", "refund", "start", "otherin": return Palette.accent
-        default: return cents > 0 ? Palette.accent : Color.secondary
-        }
+    private static func adaptiveTint(_ color: NSColor) -> Color {
         // Slightly deeper in light mode so the glyph keeps its contrast on the tinted tile.
-        return Color(nsColor: NSColor(name: nil) { appearance in
+        Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                 ? color : color.blended(withFraction: 0.22, of: .black) ?? color
         })
+    }
+
+    private static let purpleTint = adaptiveTint(.systemPurple)
+    private static let blueTint = adaptiveTint(.systemBlue)
+    private static let orangeTint = adaptiveTint(.systemOrange)
+    private static let indigoTint = adaptiveTint(.systemIndigo)
+    private static let brownTint = adaptiveTint(.systemBrown)
+    private static let pinkTint = adaptiveTint(.systemPink)
+    private static let tealTint = adaptiveTint(.systemTeal)
+
+    /// One hue per category, shared with Pocket Sync and the web app. Red stays reserved for "below zero".
+    static func tint(_ id: String?, cents: Cents) -> Color {
+        switch id {
+        case "games": return purpleTint
+        case "subscriptions": return blueTint
+        case "bills", "fun": return orangeTint
+        case "apps": return indigoTint
+        case "food": return brownTint
+        case "shopping": return pinkTint
+        case "transport": return tealTint
+        case "pay", "gift", "refund", "start", "otherin": return Palette.accent
+        default: return cents > 0 ? Palette.accent : Color.secondary
+        }
     }
 }
 

@@ -52,7 +52,7 @@ struct InsightsView: View {
 
     private var summary: some View {
         let last = store.today.yearMonth
-        let first = min(store.ledger.firstMonth, last)
+        let first = min(store.firstMonth, last)
         let selected = min(max(month, first), last)
         let monthToDate = !allTime && selected == last
         let period = allTime ? nil : selected.first...(monthToDate ? store.today : selected.last)

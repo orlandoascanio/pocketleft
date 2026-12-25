@@ -74,8 +74,8 @@ struct EntryReceipt {
 /// With an account, this Mac keeps a full copy in its own file and syncs it (see AccountSync.swift).
 @MainActor
 final class Store: ObservableObject {
-    @Published private(set) var ledger: Ledger
-    @Published private(set) var today = Day.today
+    @Published private(set) var ledger: Ledger { didSet { invalidateDerived() } }
+    @Published private(set) var today = Day.today { didSet { invalidateDerived() } }
     @Published private(set) var change: BalanceChange?
     @Published private(set) var speech: Speech?
     @Published var windowRequest: WindowRequest?
@@ -83,9 +83,20 @@ final class Store: ObservableObject {
     @Published private(set) var loadError: String?
     @Published private(set) var receipt: EntryReceipt?
     @Published var onboarded: Bool { didSet { defaults.set(onboarded, forKey: "onboarded") } }
-    @Published var range: Int { didSet { defaults.set(range, forKey: "range") } }
+    @Published var range: Int {
+        didSet {
+            defaults.set(range, forKey: "range")
+            invalidateProjections()
+        }
+    }
     /// Whether the forecast counts everyday spending, not only scheduled payments.
-    @Published var includeEveryday: Bool { didSet { defaults.set(includeEveryday, forKey: "includeEveryday") } }
+    @Published var includeEveryday: Bool {
+        didSet {
+            defaults.set(includeEveryday, forKey: "includeEveryday")
+            cachedRunway = nil
+            invalidateProjections()
+        }
+    }
     @Published var hideDesktopBalance: Bool { didSet { defaults.set(hideDesktopBalance, forKey: "hideDesktopBalance") } }
     @Published var paydayCushion: Cents { didSet { defaults.set(paydayCushion, forKey: "paydayCushion") } }
     @Published var paydayDate: String { didSet { defaults.set(paydayDate, forKey: "paydayDate") } }
@@ -164,15 +175,68 @@ final class Store: ObservableObject {
         }
     }
 
+    // Cached derived ledger values invalidated whenever `ledger`, `today`, `includeEveryday`, or `range` changes.
+    private var cachedBalance: Cents?
+    private var cachedWaiting: [Occurrence]?
+    private var cachedEveryday: EverydaySpending??
+    private var cachedSpentThisMonth: Cents?
+    private var cachedHasRecordedEntries: Bool?
+    private var cachedRunway: Projection.Runway??
+    private var cachedRecentEntries: [Entry]?
+    private var cachedLiveRules: [Rule]?
+    private var cachedFirstMonth: YearMonth?
+    private var cachedSuggestedPayday: Day??
+    private var cachedProjectionWithOverdue: Projection?
+    private var cachedProjectionWithoutOverdue: Projection?
+
+    private func invalidateDerived() {
+        cachedBalance = nil
+        cachedWaiting = nil
+        cachedEveryday = nil
+        cachedSpentThisMonth = nil
+        cachedHasRecordedEntries = nil
+        cachedRunway = nil
+        cachedRecentEntries = nil
+        cachedLiveRules = nil
+        cachedFirstMonth = nil
+        cachedSuggestedPayday = nil
+        invalidateProjections()
+    }
+
+    private func invalidateProjections() {
+        cachedProjectionWithOverdue = nil
+        cachedProjectionWithoutOverdue = nil
+    }
+
     var money: Money { Money(currency: ledger.currency) }
-    var balance: Cents { ledger.balance }
-    var waiting: [Occurrence] { ledger.waiting(today: today) }
+    var balance: Cents {
+        if let cachedBalance { return cachedBalance }
+        let value = ledger.balance
+        cachedBalance = value
+        return value
+    }
+    var waiting: [Occurrence] {
+        if let cachedWaiting { return cachedWaiting }
+        let value = ledger.waiting(today: today)
+        cachedWaiting = value
+        return value
+    }
     /// What's usually spent on unscheduled things, from recent weeks of history.
-    var everyday: EverydaySpending? { ledger.everydaySpending(today: today) }
+    var everyday: EverydaySpending? {
+        if let cachedEveryday { return cachedEveryday }
+        let value = ledger.everydaySpending(today: today)
+        cachedEveryday = .some(value)
+        return value
+    }
     /// Everyday spending the forecast counts, in cents a day.
     var forecastEveryday: Cents { includeEveryday ? everyday?.perDay ?? 0 : 0 }
     func projection(includeOverdueIncome: Bool = true) -> Projection {
-        ledger.project(today: today, days: range, everyday: forecastEveryday, includeOverdueIncome: includeOverdueIncome)
+        if includeOverdueIncome, let cached = cachedProjectionWithOverdue { return cached }
+        if !includeOverdueIncome, let cached = cachedProjectionWithoutOverdue { return cached }
+        let value = ledger.project(today: today, days: range, everyday: forecastEveryday, includeOverdueIncome: includeOverdueIncome)
+        if includeOverdueIncome { cachedProjectionWithOverdue = value }
+        else { cachedProjectionWithoutOverdue = value }
+        return value
     }
     var monthsLeft: Double? { ledger.monthsLeft(everyday: forecastEveryday) }
     var menuTitle: String {
@@ -181,14 +245,60 @@ final class Store: ObservableObject {
         return money.string(balance) + (syncState == .badKey ? " ⚠︎" : "")
     }
 
-    var spentThisMonth: Cents { ledger.summary(today.yearMonth).spent }
-    var hasRecordedEntries: Bool { ledger.entries.contains { $0.category != Categories.start } }
+    var spentThisMonth: Cents {
+        if let cachedSpentThisMonth { return cachedSpentThisMonth }
+        let value = ledger.spent(in: today.yearMonth)
+        cachedSpentThisMonth = value
+        return value
+    }
+    var hasRecordedEntries: Bool {
+        if let cachedHasRecordedEntries { return cachedHasRecordedEntries }
+        let value = ledger.entries.contains { $0.category != Categories.start }
+        cachedHasRecordedEntries = value
+        return value
+    }
+    var liveRules: [Rule] {
+        if let cachedLiveRules { return cachedLiveRules }
+        let value = ledger.liveRules
+        cachedLiveRules = value
+        return value
+    }
+    var firstMonth: YearMonth {
+        if let cachedFirstMonth { return cachedFirstMonth }
+        let value = ledger.firstMonth
+        cachedFirstMonth = value
+        return value
+    }
+    /// Top 3 newest entries without sorting the entire ledger.
+    var recentEntries: [Entry] {
+        if let cachedRecentEntries { return cachedRecentEntries }
+        var top: [Entry] = []
+        top.reserveCapacity(4)
+        for e in ledger.entries {
+            if top.count == 3 && (e.day, e.created) <= (top[2].day, top[2].created) { continue }
+            var pos = top.count
+            while pos > 0 && (e.day, e.created) > (top[pos - 1].day, top[pos - 1].created) { pos -= 1 }
+            top.insert(e, at: pos)
+            if top.count > 3 { top.removeLast() }
+        }
+        cachedRecentEntries = top
+        return top
+    }
+    /// The next scheduled income after today, used until someone picks a payday.
+    var suggestedPayday: Day? {
+        if let cachedSuggestedPayday { return cachedSuggestedPayday }
+        let value = ledger.upcoming(today: today, days: 365).first { $0.cents > 0 && $0.day > today }?.day
+        cachedSuggestedPayday = .some(value)
+        return value
+    }
 
     var runway: Projection.Runway? {
+        if let cachedRunway { return cachedRunway }
         let everyday = forecastEveryday
-        let p = ledger.project(today: today, days: 91, everyday: everyday)
-        if p.steps.isEmpty && everyday == 0 && balance >= 0 { return nil }
-        return p.runway
+        let p = range == 91 ? projection(includeOverdueIncome: true) : ledger.project(today: today, days: 91, everyday: everyday)
+        let value: Projection.Runway? = (p.steps.isEmpty && everyday == 0 && balance >= 0) ? nil : p.runway
+        cachedRunway = .some(value)
+        return value
     }
 
     init(directory: URL? = nil, defaults suppliedDefaults: UserDefaults? = nil, servicesEnabled: Bool = true,
@@ -1104,9 +1214,7 @@ final class Store: ObservableObject {
         guard let code = obj?["code"] as? String, code.count == 6, code.allSatisfy(\.isNumber) else {
             throw APIError(badKey: false, message: "Couldn't make a code.")
         }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let expires = (obj?["expires_at"] as? String).flatMap { f.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+        let expires = ServerState.parseISO8601(obj?["expires_at"] as? String)
         return (code, expires ?? Date().addingTimeInterval(600))
     }
 
@@ -1226,9 +1334,11 @@ final class Store: ObservableObject {
                     continue
                 }
                 var failed = false
+                let pendingByID = Dictionary(pending.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
+                var requestedChanged = false
                 for plan in plans {
                     if self.reminderRefreshNeeded { break }
-                    let existing = pending.first { $0.identifier == plan.identifier }
+                    let existing = pendingByID[plan.identifier]
                     let trigger: UNNotificationTrigger
                     if plan.date <= now {
                         if !plan.catchUp { continue }
@@ -1246,12 +1356,14 @@ final class Store: ObservableObject {
                     do {
                         try await client.add(UNNotificationRequest(identifier: plan.identifier,
                                                                   content: plan.content, trigger: trigger))
-                        requested.insert(plan.identifier)
-                        self.defaults.set(requested.sorted(), forKey: "reminderRequestedOccurrences")
+                        if requested.insert(plan.identifier).inserted { requestedChanged = true }
                     } catch {
                         failed = true
                         self.reminderMessage = "Couldn't schedule a payment reminder: \(error.localizedDescription)"
                     }
+                }
+                if requestedChanged {
+                    self.defaults.set(requested.sorted(), forKey: "reminderRequestedOccurrences")
                 }
                 if !failed && !self.reminderRefreshNeeded,
                    let message = self.reminderMessage,

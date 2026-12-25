@@ -32,23 +32,28 @@ enum PDFStatement {
             }
 
             let date = fields[columns.date].joined(separator: " ")
-            guard date.range(of: PDFStatement.datePattern, options: .regularExpression) != nil else { return nil }
+            guard PDFStatement.matches(PDFStatement.dateRegex, date) else { return nil }
             let description = columns.description.map { fields[$0].joined(separator: " ") } ?? ""
-            guard description.range(of: PDFStatement.balancePattern, options: [.regularExpression, .caseInsensitive]) == nil
+            guard !PDFStatement.matches(PDFStatement.balanceRegex, description)
             else { return nil }
 
             func amount(_ index: Int?) -> String {
                 guard let index else { return "" }
                 let value = fields[index].joined(separator: " ")
-                return value.range(of: PDFStatement.amountPattern, options: [.regularExpression, .caseInsensitive]) == nil ? "" : value
+                return PDFStatement.matches(PDFStatement.amountRegex, value) ? value : ""
             }
             return [date, description, amount(columns.amount), amount(columns.debit), amount(columns.credit)]
         }
     }
 
-    private static let datePattern = #"^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{2}|\d{4})|\d{1,2}[ -][A-Za-z]{3,9}[ -](?:\d{2}|\d{4})|[A-Za-z]{3,9} \d{1,2},? \d{4})$"#
-    private static let balancePattern = #"^(?:(?:beginning|ending|opening|closing|previous|new|running|starting) balance|balance (?:brought|carried) forward|saldo (?:anterior|inicial|final))\b"#
-    private static let amountPattern = #"^\(?[+\-−]?\s*(?:[A-Z]{3}\s*)?\p{Sc}?\s*[+\-−]?(?:\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?|\d[\d.,]*)\s*\p{Sc}?\s*(?:[A-Z]{3}|CR|DR)?\s*-?\)?$"#
+    private static let dateRegex = try! NSRegularExpression(pattern: #"^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{2}|\d{4})|\d{1,2}[ -][A-Za-z]{3,9}[ -](?:\d{2}|\d{4})|[A-Za-z]{3,9} \d{1,2},? \d{4})$"#)
+    private static let balanceRegex = try! NSRegularExpression(pattern: #"^(?:(?:beginning|ending|opening|closing|previous|new|running|starting) balance|balance (?:brought|carried) forward|saldo (?:anterior|inicial|final))\b"#, options: .caseInsensitive)
+    private static let amountRegex = try! NSRegularExpression(pattern: #"^\(?[+\-−]?\s*(?:[A-Z]{3}\s*)?\p{Sc}?\s*[+\-−]?(?:\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?|\d[\d.,]*)\s*\p{Sc}?\s*(?:[A-Z]{3}|CR|DR)?\s*-?\)?$"#, options: .caseInsensitive)
+
+    private static func matches(_ regex: NSRegularExpression, _ value: String) -> Bool {
+        let range = NSRange(value.startIndex..<value.endIndex, in: value)
+        return regex.firstMatch(in: value, options: [], range: range) != nil
+    }
 
     static func rows(from data: Data) throws -> [[String]] {
         guard let document = PDFDocument(data: data) else {

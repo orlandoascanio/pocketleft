@@ -209,6 +209,7 @@ struct PocketFront: View {
 struct PocketStage: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.controlActiveState) private var activeState
 
     var width: CGFloat = 104
     /// Fixed face (onboarding, empty states); nil = react to the balance.
@@ -225,10 +226,13 @@ struct PocketStage: View {
     @State private var floatPositive = true
     @State private var bubbleTask: Task<Void, Never>?
     @State private var faceTask: Task<Void, Never>?
+    @State private var floatTask: Task<Void, Never>?
+    @State private var squishTask: Task<Void, Never>?
 
     private var base: Face { store.balance < 0 ? .worried : .happy }
     private var face: Face { fixedFace ?? transient ?? base }
     private var unit: CGFloat { width / 104 }
+    private var shouldBlink: Bool { !reduceMotion && fixedFace == nil && activeState != .inactive }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -331,7 +335,10 @@ struct PocketStage: View {
         .accessibilityHidden(true)
         .onChange(of: store.change) { _, c in if let c, fixedFace == nil { react(c) } }
         .onChange(of: store.speech) { _, s in if let s, fixedFace == nil { setFace(s.face, for: 1.6); say(s.text) } }
-        .task(id: reduceMotion) { await blinkLoop() }
+        .task(id: shouldBlink) {
+            guard shouldBlink else { blink = false; return }
+            await blinkLoop()
+        }
     }
 
     /// Poke it: the coin flips and it giggles.
@@ -345,7 +352,12 @@ struct PocketStage: View {
         if !reduceMotion {
             if c.diff > 0 {
                 drops += 1
-                Task { try? await Task.sleep(for: .milliseconds(600)); squishes += 1 }
+                squishTask?.cancel()
+                squishTask = Task {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard !Task.isCancelled else { return }
+                    squishes += 1
+                }
             } else {
                 squishes += 1
                 pops += 1
@@ -359,10 +371,12 @@ struct PocketStage: View {
     }
 
     private func showFloat(_ text: String, positive: Bool) {
+        floatTask?.cancel()
         floatPositive = positive
         withAnimation(.easeOut(duration: 0.25)) { floatText = text }
-        Task {
+        floatTask = Task {
             try? await Task.sleep(for: .milliseconds(1100))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.5)) { floatText = nil }
         }
     }

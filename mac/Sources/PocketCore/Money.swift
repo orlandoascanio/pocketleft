@@ -133,23 +133,32 @@ public struct Money: Sendable {
     }
 
     /// Cents as an editable string ("9.99").
-    public static func edit(_ cents: Cents) -> String { String(format: "%.2f", Double(abs(cents)) / 100) }
+    public static func edit(_ cents: Cents) -> String {
+        let mag = cents.magnitude
+        let units = mag / 100
+        let rem = mag % 100
+        return rem < 10 ? "\(units).0\(rem)" : "\(units).\(rem)"
+    }
 }
 
 /// A bounded cache shared by Money values. No formatter escapes the lock or changes mode after creation.
 private final class CurrencyFormatters: @unchecked Sendable {
-    enum Mode: String { case standard, fractional, compact, whole }
+    enum Mode: UInt8, Hashable { case standard, fractional, compact, whole }
+    private struct Key: Hashable {
+        let localeID: String
+        let currency: String
+        let mode: Mode
+    }
     private let lock = NSLock()
-    private let cache = NSCache<NSString, NumberFormatter>()
-
-    init() { cache.countLimit = 64 }
+    private var cache: [Key: NumberFormatter] = [:]
+    private let limit = 64
 
     func use<T>(currency: String, locale: Locale, mode: Mode, _ body: (NumberFormatter) -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
-        let key = "\(locale.identifier)|\(currency)|\(mode.rawValue)" as NSString
+        let key = Key(localeID: locale.identifier, currency: currency, mode: mode)
         let formatter: NumberFormatter
-        if let existing = cache.object(forKey: key) {
+        if let existing = cache[key] {
             formatter = existing
         } else {
             formatter = NumberFormatter()
@@ -166,7 +175,8 @@ private final class CurrencyFormatters: @unchecked Sendable {
                 formatter.maximumFractionDigits = 0
                 formatter.minimumFractionDigits = 0
             }
-            cache.setObject(formatter, forKey: key)
+            if cache.count >= limit { cache.removeAll(keepingCapacity: true) }
+            cache[key] = formatter
         }
         return body(formatter)
     }

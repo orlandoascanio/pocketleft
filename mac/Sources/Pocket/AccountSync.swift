@@ -183,15 +183,99 @@ struct ServerState: Decodable {
 
     static func cents(_ amount: Double) -> Cents { Int((amount * 100).rounded()) }
 
-    private static func date(_ text: String?) -> Date? {
-        guard let text else { return nil }
+    private static let fallbackLock = NSLock()
+    private static let fallbackFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: text) { return d }
-        // Postgres sends microseconds; drop the fraction if the formatter won't take it.
+        return f
+    }()
+    private static let fallbackPlain = ISO8601DateFormatter()
+
+    static func parseISO8601(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        let utf8 = text.utf8
+        let count = utf8.count
+        if count >= 20 {
+            var idx = utf8.startIndex
+            let end = utf8.endIndex
+            @inline(__always) func digit() -> Int? {
+                guard idx < end else { return nil }
+                let b = utf8[idx]
+                guard b >= 48 && b <= 57 else { return nil }
+                utf8.formIndex(after: &idx)
+                return Int(b - 48)
+            }
+            @inline(__always) func byte(_ expected: UInt8) -> Bool {
+                guard idx < end && utf8[idx] == expected else { return false }
+                utf8.formIndex(after: &idx)
+                return true
+            }
+            @inline(__always) func twoDigits() -> Int? {
+                guard let a = digit(), let b = digit() else { return nil }
+                return a * 10 + b
+            }
+            if let y0 = digit(), let y1 = digit(), let y2 = digit(), let y3 = digit(),
+               byte(45), let month = twoDigits(), byte(45), let dayNum = twoDigits(),
+               idx < end && (utf8[idx] == 84 || utf8[idx] == 116 || utf8[idx] == 32) {
+                utf8.formIndex(after: &idx)
+                guard let day = Day.validated(year: y0 * 1000 + y1 * 100 + y2 * 10 + y3, month: month, day: dayNum) else {
+                    return nil
+                }
+                if let hour = twoDigits(), byte(58), let minute = twoDigits(), byte(58), let second = twoDigits(),
+                   hour <= 23, minute <= 59, second <= 60 {
+                    var fraction = 0.0
+                    var validFraction = true
+                    if idx < end && utf8[idx] == 46 { // '.'
+                        utf8.formIndex(after: &idx)
+                        var digits = 0
+                        var scale = 0.1
+                        while idx < end {
+                            let b = utf8[idx]
+                            guard b >= 48 && b <= 57 else { break }
+                            if digits < 9 {
+                                fraction += Double(b - 48) * scale
+                                scale *= 0.1
+                            }
+                            digits += 1
+                            utf8.formIndex(after: &idx)
+                        }
+                        validFraction = digits > 0
+                    }
+                    if validFraction && idx < end {
+                        let tz = utf8[idx]
+                        utf8.formIndex(after: &idx)
+                        var offsetSeconds: Int?
+                        if (tz == 90 || tz == 122) && idx == end { // 'Z' or 'z'
+                            offsetSeconds = 0
+                        } else if tz == 43 || tz == 45 { // '+' or '-'
+                            let sign = tz == 43 ? 1 : -1
+                            if let tzH = twoDigits(), tzH <= 23 {
+                                if idx == end {
+                                    offsetSeconds = sign * tzH * 3600
+                                } else {
+                                    if utf8[idx] == 58 { utf8.formIndex(after: &idx) }
+                                    if let tzM = twoDigits(), tzM <= 59, idx == end {
+                                        offsetSeconds = sign * (tzH * 3600 + tzM * 60)
+                                    }
+                                }
+                            }
+                        }
+                        if let offsetSeconds {
+                            let whole = day.unixDayStart + Double(hour * 3600 + minute * 60 + second - offsetSeconds)
+                            return Date(timeIntervalSince1970: whole + fraction)
+                        }
+                    }
+                }
+            }
+        }
+        fallbackLock.lock()
+        defer { fallbackLock.unlock() }
+        if let d = fallbackFractional.date(from: text) { return d }
         let trimmed = text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
-        return ISO8601DateFormatter().date(from: trimmed)
+        return fallbackPlain.date(from: trimmed)
     }
+
+    private static func date(_ text: String?) -> Date? { parseISO8601(text) }
 
     /// Repeating payments come as "next date + payments left", which is exactly a rule anchored at its next payment.
     func ledger(currency: String) -> Ledger {

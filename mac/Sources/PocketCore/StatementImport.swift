@@ -140,7 +140,10 @@ public enum StatementImport {
 
         let order = dateOrder(body.map { field($0.element, columns.date) })
         let useDayFirst = dayFirst ?? order.dayFirst ?? localeDayFirst
+        let maxDay = today.adding(days: 1)
+        var guesser = CategoryGuesser(ledger: ledger)
         var rows: [StatementRow] = []
+        rows.reserveCapacity(body.count)
         var skipped: [SkippedLine] = []
         for (index, cells) in body {
             let line = index + 1
@@ -165,7 +168,7 @@ public enum StatementImport {
                 skipped.append(SkippedLine(line: line, reason: "Amount too large"))
                 continue
             }
-            if day > today.adding(days: 1) {
+            if day > maxDay {
                 skipped.append(SkippedLine(line: line, reason: "Dated in the future"))
                 continue
             }
@@ -174,7 +177,7 @@ public enum StatementImport {
             if label.isEmpty { label = amount < 0 ? "Card purchase" : "Deposit" }
             if label.count > maxLabel { label = String(label.prefix(maxLabel)) }
             rows.append(StatementRow(line: line, day: day, label: label, cents: amount,
-                                     category: guessCategory(label, income: amount > 0, ledger: ledger)))
+                                     category: guesser.guess(label, income: amount > 0)))
         }
         markDuplicates(&rows, ledger: ledger)
         return StatementPreview(columns: columns, rows: rows, skipped: skipped,
@@ -282,7 +285,7 @@ public enum StatementImport {
             func make(_ y: String, _ m: String, _ d: String) -> Day? {
                 guard var year = Int(y), let month = Int(m), let day = Int(d) else { return nil }
                 if y.count == 2 { year += 2000 }
-                return Day(iso: String(format: "%04d-%02d-%02d", year, month, day))
+                return Day.validated(year: year, month: month, day: day)
             }
             if parts[0].count == 4 { return make(parts[0], parts[1], parts[2]) }
             guard parts[2].count == 4 || parts[2].count == 2 else { return nil }
@@ -298,7 +301,7 @@ public enum StatementImport {
             if w.count == 4 { year = n } else if day == nil { day = n } else { year = 2000 + n }
         }
         guard let month, let day, let year else { return nil }
-        return Day(iso: String(format: "%04d-%02d-%02d", year, month, day))
+        return Day.validated(year: year, month: month, day: day)
     }
 
     // MARK: amounts
@@ -318,18 +321,82 @@ public enum StatementImport {
         return negative ? -cents : cents
     }
 
+    /// Precomputed category lookup index built once per statement preview instead of sorting the ledger per row.
+    private struct CategoryGuesser {
+        private struct Candidate {
+            let lower: String
+            let key: String
+            let category: String
+        }
+        private struct CacheKey: Hashable {
+            let income: Bool
+            let label: String
+        }
+
+        private let spendingPresets: [Candidate]
+        private let incomePresets: [Candidate]
+        private let spendingEntries: [Candidate]
+        private let incomeEntries: [Candidate]
+        private var cache: [CacheKey: String?] = [:]
+
+        init(ledger: Ledger) {
+            var spPresets: [Candidate] = []
+            var inPresets: [Candidate] = []
+            for p in ledger.presets {
+                guard let c = p.category else { continue }
+                let lower = p.label.lowercased()
+                let cand = Candidate(lower: lower, key: StatementImport.key(lower), category: c)
+                if Categories.spendingIDs.contains(c) { spPresets.append(cand) }
+                if Categories.incomeIDs.contains(c) { inPresets.append(cand) }
+            }
+            spendingPresets = spPresets
+            incomePresets = inPresets
+
+            var spEntries: [Candidate] = []
+            var inEntries: [Candidate] = []
+            var seenSpending: Set<String> = []
+            var seenIncome: Set<String> = []
+            for e in ledger.sortedEntries {
+                guard let c = e.category else { continue }
+                let lower = e.label.lowercased()
+                if Categories.spendingIDs.contains(c), seenSpending.insert(lower).inserted {
+                    spEntries.append(Candidate(lower: lower, key: StatementImport.key(lower), category: c))
+                } else if Categories.incomeIDs.contains(c), seenIncome.insert(lower).inserted {
+                    inEntries.append(Candidate(lower: lower, key: StatementImport.key(lower), category: c))
+                }
+            }
+            spendingEntries = spEntries
+            incomeEntries = inEntries
+        }
+
+        mutating func guess(_ label: String, income: Bool) -> String? {
+            let cacheKey = CacheKey(income: income, label: label)
+            if let cached = cache[cacheKey] { return cached }
+            let result = compute(label, income: income)
+            cache[cacheKey] = result
+            return result
+        }
+
+        private func compute(_ label: String, income: Bool) -> String? {
+            let presets = income ? incomePresets : spendingPresets
+            let entries = income ? incomeEntries : spendingEntries
+            let q = label.trimmingCharacters(in: .whitespaces).lowercased()
+            if q.count >= 3 {
+                if let p = presets.first(where: { $0.lower.hasPrefix(q) }) { return p.category }
+                if let e = entries.first(where: { $0.lower.hasPrefix(q) }) { return e.category }
+            }
+            let k = StatementImport.key(q)
+            guard k.count >= 3 else { return nil }
+            func similar(_ o: String) -> Bool { o.count >= 3 && (k.hasPrefix(o) || o.hasPrefix(k)) }
+            if let p = presets.first(where: { similar($0.key) }) { return p.category }
+            return entries.first(where: { similar($0.key) })?.category
+        }
+    }
+
     /// A category from a recorded entry or button with a similar name ("Coffee" for "COFFEE SHOP #12").
     static func guessCategory(_ label: String, income: Bool, ledger: Ledger) -> String? {
-        if let c = ledger.guessCategory(for: label, income: income) { return c }
-        let k = key(label)
-        guard k.count >= 3 else { return nil }
-        let allowed = Set((income ? Categories.income : Categories.spending).map(\.id))
-        func similar(_ other: String) -> Bool {
-            let o = key(other)
-            return o.count >= 3 && (k.hasPrefix(o) || o.hasPrefix(k))
-        }
-        if let p = ledger.presets.first(where: { ($0.category.map(allowed.contains) ?? false) && similar($0.label) }) { return p.category }
-        return ledger.sortedEntries.first { ($0.category.map(allowed.contains) ?? false) && similar($0.label) }?.category
+        var guesser = CategoryGuesser(ledger: ledger)
+        return guesser.guess(label, income: income)
     }
 
     // MARK: duplicates
@@ -340,22 +407,43 @@ public enum StatementImport {
 
     /// Each recorded entry can explain at most one row: the closest day with the same amount.
     static func markDuplicates(_ rows: inout [StatementRow], ledger: Ledger) {
-        var pool = ledger.entries.filter { $0.category != Categories.start }
+        var byCents: [Cents: [Entry]] = [:]
+        for e in ledger.entries where e.category != Categories.start {
+            byCents[e.cents, default: []].append(e)
+        }
         var seen: [String: Int] = [:]
         let byDay = rows.indices.sorted { (rows[$0].day, rows[$0].line) < (rows[$1].day, rows[$1].line) }
         for i in byDay {
             let row = rows[i]
-            let candidates = pool.indices.filter {
-                pool[$0].cents == row.cents && abs(pool[$0].day.days(until: row.day)) <= duplicateWindow
-            }
-            if let best = candidates.min(by: { a, b in
-                let da = abs(pool[a].day.days(until: row.day)), db = abs(pool[b].day.days(until: row.day))
-                if da != db { return da < db }
-                return (key(pool[a].label) == key(row.label) ? 0 : 1) < (key(pool[b].label) == key(row.label) ? 0 : 1)
-            }) {
-                rows[i].duplicate = .recorded(pool[best])
-                pool.remove(at: best)
-                continue
+            if let bucket = byCents[row.cents], !bucket.isEmpty {
+                var bestIndex: Int?
+                var bestDist = Int.max
+                var bestNameRank = 2
+                var rowKey: String?
+                for idx in bucket.indices {
+                    let dist = abs(bucket[idx].day.days(until: row.day))
+                    guard dist <= duplicateWindow else { continue }
+                    if dist < bestDist {
+                        bestDist = dist
+                        bestIndex = idx
+                        bestNameRank = 2
+                    } else if dist == bestDist, let currentBest = bestIndex {
+                        let rk = rowKey ?? { let k = key(row.label); rowKey = k; return k }()
+                        if bestNameRank == 2 {
+                            bestNameRank = key(bucket[currentBest].label) == rk ? 0 : 1
+                        }
+                        let candRank = key(bucket[idx].label) == rk ? 0 : 1
+                        if candRank < bestNameRank {
+                            bestNameRank = candRank
+                            bestIndex = idx
+                        }
+                    }
+                }
+                if let best = bestIndex {
+                    rows[i].duplicate = .recorded(bucket[best])
+                    byCents[row.cents]?.remove(at: best)
+                    continue
+                }
             }
             let k = "\(row.day.iso)|\(row.cents)|\(key(row.label))"
             if let first = seen[k] { rows[i].duplicate = .repeated(line: first) } else { seen[k] = row.line }

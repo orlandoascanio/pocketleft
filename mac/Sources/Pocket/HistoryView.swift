@@ -37,7 +37,8 @@ struct HistoryView: View {
         let all = historySnapshot.entries
         let after = historySnapshot.balanceAfter
         let shown = historySnapshot.matching
-        let groups = Dictionary(grouping: Array(shown.prefix(historyLimit)), by: \.day).sorted { $0.key > $1.key }
+        let groups = historySnapshot.grouped(limit: historyLimit)
+        let yesterday = store.today.adding(days: -1)
 
         return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "History", meta: query.isEmpty ? nil : resultsMeta(shown)).padding(.top, 6)
@@ -67,10 +68,10 @@ struct HistoryView: View {
                 Text(all.isEmpty ? "Nothing here yet. Add your first entry to get started." : "Nothing matches. Try other words or clear the filters.")
                     .foregroundStyle(.secondary).padding(.vertical, 20).frame(maxWidth: .infinity)
             }
-            ForEach(groups, id: \.key) { day, entries in
+            ForEach(groups, id: \.day) { day, entries in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(day == store.today ? "Today" : day == store.today.adding(days: -1) ? "Yesterday"
+                        Text(day == store.today ? "Today" : day == yesterday ? "Yesterday"
                              : day.localDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                             .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                         Spacer()
