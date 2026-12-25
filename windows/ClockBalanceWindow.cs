@@ -100,7 +100,9 @@ internal sealed class ClockBalanceWindow : Form
         int radius = Math.Min(Width, Height) / 2;
         using var outline = new GraphicsPath();
         outline.AddRoundedRectangle(ClientRectangle, new Size(radius, radius));
+        var previousRegion = Region;
         Region = new Region(outline);
+        previousRegion?.Dispose();
     }
 
     protected override void OnMouseEnter(EventArgs e)

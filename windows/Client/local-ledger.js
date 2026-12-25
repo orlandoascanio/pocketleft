@@ -80,7 +80,7 @@ export async function rpc(name, args) {
   const parameters = ["k => $1", ...entries.map(([param], index) => `${param} => $${index + 2}`)];
   const db = await database();
   return db.transaction(async (tx) => {
-    await backupToday(tx);
+    if (name !== "pocket_state") await backupToday(tx);
     const { rows } = await tx.query(`select to_json(public.${name}(${parameters.join(", ")})) as result`,
       [localKey, ...entries.map(([, value]) => value)]);
     return rows[0].result;
@@ -115,13 +115,17 @@ async function snapshot(tx) {
   };
 }
 
+let lastBackupDay = "";
+
 async function backupToday(tx) {
   const now = new Date();
   const day = new Date(now - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  if (lastBackupDay === day) return;
   const { rows } = await tx.query("select 1 from pocket_windows.backups where day = $1::date", [day]);
-  if (rows.length) return;
+  if (rows.length) { lastBackupDay = day; return; }
   await tx.query("insert into pocket_windows.backups values ($1::date, $2::jsonb)", [day, JSON.stringify(await snapshot(tx))]);
   await tx.exec("delete from pocket_windows.backups where day not in (select day from pocket_windows.backups order by day desc limit 7)");
+  lastBackupDay = day;
 }
 
 export async function exportLedger() {

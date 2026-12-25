@@ -99,11 +99,13 @@
     },
     filterHistory: (entries) => {
       const normalize = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-      const words = normalize(history.text.trim()).split(/\s+/).filter(Boolean);
+      const words = history.text.trim() ? normalize(history.text.trim()).split(/\s+/).filter(Boolean) : [];
+      if (!words.length && !history.from && !history.to && !history.category && !history.direction) return entries;
       return entries.filter((entry) => {
         if (history.from && entry.occurred_on < history.from || history.to && entry.occurred_on > history.to) return false;
         if (history.category && (entry.category || "uncategorized") !== history.category) return false;
         if (history.direction && (entry.category === "start" || Math.sign(Number(entry.amount)) !== Number(history.direction))) return false;
+        if (!words.length) return true;
         const text = normalize(`${entry.label} ${catName(entry.category)} ${Number(entry.amount).toFixed(2)}`);
         return words.every((word) => text.includes(word));
       });
@@ -119,13 +121,16 @@
     includeEveryday: localStorage.getItem("pocket.windows.projectSpending") !== "no",
     everyday: (entries, today) => {
       if (!entries.length) return 0;
-      const daysSince = (day) => Math.round((asDate(today) - asDate(day)) / 86400000);
+      const todayMs = asDate(today).getTime();
+      const daysSince = (day) => Math.round((todayMs - asDate(day).getTime()) / 86400000);
       const weeks = Math.min(12, Math.floor(daysSince(entries.at(-1).occurred_on) / 7));
       if (weeks < 2) return 0;
+      const maxDays = weeks * 7;
       const totals = Array(weeks).fill(0);
       for (const entry of entries) {
+        if (entry.amount >= 0 || entry.recurring_id || entry.category === "start") continue;
         const days = daysSince(entry.occurred_on);
-        if (entry.amount < 0 && !entry.recurring_id && entry.category !== "start" && days > 0 && days <= weeks * 7) {
+        if (days > 0 && days <= maxDays) {
           totals[Math.floor((days - 1) / 7)] -= Math.round(Number(entry.amount) * 100);
         }
       }
