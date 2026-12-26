@@ -57,6 +57,7 @@ const englishJsonLd = [
       "Hide the balance in the menu bar and Quick Entry",
       "Weekly, every-two-weeks, monthly, quarterly and yearly repeating payments",
       "Subscription renewal countdowns and custom macOS reminders",
+      "Subscription costs compared by month or year, with a preview of the savings from dropping one",
       "Expected payments that wait for confirmation",
       "Balance forecast for the next 1, 3, 6 or 12 months, including usual everyday spending",
       "Estimate what you can spend before payday after setting a minimum balance",
@@ -104,7 +105,7 @@ export function HomePage({ locale }: { locale: Locale }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaGraph(jsonLd)) }} />
       <SiteNav locale={locale} />
 
-      <main>
+      <main className="home">
         <section className="hero hero-dimensional wrap">
           <div className="hero-copy">
             <HeroAnnounce>
@@ -124,8 +125,8 @@ export function HomePage({ locale }: { locale: Locale }) {
           <div className="hero-details"><HeroDownloadDetails locale={locale} /></div>
         </section>
 
-        <section className="section wrap" id="tour">
-          <div className="tour-intro">
+        <section className="wrap home-section" id="tour">
+          <div className="home-split">
             <div className="story-copy" id="waiting">
               <h2>{copy.tourHeading}</h2>
               <p>{copy.tourIntro}</p>
@@ -146,8 +147,9 @@ export function HomePage({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <div className="wrap product-stories">
-          <section className="product-story" id="quick-add">
+        {/* Looking back: record a purchase, then see where the month went. */}
+        <div className="wrap home-section home-pair">
+          <section id="quick-add">
             <div className="story-copy">
               <h2>{copy.quickHeading}</h2>
               <p>{copy.quickIntro}</p>
@@ -156,31 +158,7 @@ export function HomePage({ locale }: { locale: Locale }) {
             </div>
             <QuickEntryPreview locale={locale} />
           </section>
-
-          <section className="product-story story-reverse" id="plan">
-            <div className="story-copy">
-              <h2>{copy.planHeading}</h2>
-              <p>{copy.planIntro}</p>
-              <p>{copy.planDetails}</p>
-              <a className="feature-guide" href="/guides/freelance-income/#before-payday">{copy.planGuide} <span aria-hidden="true">→</span></a>
-            </div>
-            <picture className="story-screen">
-              <source media="(prefers-color-scheme: dark)" srcSet="/media/plan-1-5-5-dark.webp" />
-              <img src="/media/plan-1-5-5-light.webp" width={1640} height={1270} loading="lazy" alt={copy.planImage} />
-            </picture>
-          </section>
-
-          <section className="product-story" id="subscriptions">
-            <div className="story-copy">
-              <h2>{copy.renewalHeading}</h2>
-              <p>{copy.renewalIntro}</p>
-              <p>{copy.renewalDetails}</p>
-              <a className="feature-guide" href="/guides/track-subscriptions/">{copy.renewalGuide} <span aria-hidden="true">→</span></a>
-            </div>
-            <RenewalPreview locale={locale} />
-          </section>
-
-          <section className="product-story story-reverse" id="categories">
+          <section id="categories">
             <div className="story-copy">
               <h2>{copy.categoriesHeading}</h2>
               <p>{copy.categoriesIntro}</p>
@@ -193,22 +171,68 @@ export function HomePage({ locale }: { locale: Locale }) {
           </section>
         </div>
 
-        <section className="section wrap home-help" aria-label={copy.helpLabel}>
-          <div id="private">
-            <h2>{copy.privacyHeading}</h2>
-            <p>{copy.privacyBody}</p>
-            <a className="feature-guide" href={SELF_HOSTING_GUIDE_URL}>{copy.pairingGuide}</a>
+        {/* Looking ahead: the balance before payday, then what renews. */}
+        <section className="wrap home-section home-split" id="plan">
+          <div className="story-copy">
+            <h2>{copy.planHeading}</h2>
+            <p>{copy.planIntro}</p>
+            <p>{copy.planDetails}</p>
+            <a className="feature-guide" href="/guides/freelance-income/#before-payday">{copy.planGuide} <span aria-hidden="true">→</span></a>
           </div>
-          <div id="guides">
-            <h2>{copy.helpHeading}</h2>
-            <p>{copy.helpBody}</p>
-            <a className="feature-guide" href="/guides/getting-started/">{copy.startGuide}</a>
-            <a className="feature-guide" href="/guides/">{copy.allGuides}</a>
-            <div id="faq"><Faq items={faq} /></div>
+          <picture className="story-screen">
+            <source media="(prefers-color-scheme: dark)" srcSet="/media/plan-1-5-5-dark.webp" />
+            <img src="/media/plan-1-5-5-light.webp" width={1640} height={1270} loading="lazy" alt={copy.planImage} />
+          </picture>
+        </section>
+
+        <section className="home-section home-band" id="subscriptions">
+          <div className="wrap">
+            <div className="home-head">
+              <h2>{copy.renewalHeading}</h2>
+              <div className="story-copy">
+                <p>{copy.renewalDetails}</p>
+                <a className="feature-guide" href="/guides/track-subscriptions/">{copy.renewalGuide} <span aria-hidden="true">→</span></a>
+              </div>
+            </div>
+            <figure className="pocket-film" id="subscriptions-video">
+              <video controls muted playsInline preload="none" width={1660} height={1080}
+                poster="/media/subscriptions-demo.webp" aria-label={copy.renewalVideoLabel}>
+                <source src="/media/subscriptions-demo.mp4" type="video/mp4" />
+                <a href="/media/subscriptions-demo.mp4">{copy.renewalVideoLink}</a>
+              </video>
+            </figure>
+            <div className="home-split">
+              <div className="story-copy">
+                <h3>{copy.renewalWindowHeading}</h3>
+                <p>{copy.renewalIntro}</p>
+              </div>
+              <RenewalPreview locale={locale} />
+            </div>
           </div>
         </section>
 
-        <section className="wrap home-platforms" id="downloads" aria-labelledby="downloads-heading">
+        <section className="wrap home-section home-pair home-help" aria-label={copy.helpLabel}>
+          <div className="story-copy" id="private">
+            <h2>{copy.privacyHeading}</h2>
+            <p>{copy.privacyBody}</p>
+            <a className="feature-guide" href={SELF_HOSTING_GUIDE_URL}>{copy.pairingGuide} <span aria-hidden="true">→</span></a>
+          </div>
+          <div className="story-copy" id="guides">
+            <h2>{copy.helpHeading}</h2>
+            <p>{copy.helpBody}</p>
+            <div className="home-links">
+              <a className="feature-guide" href="/guides/getting-started/">{copy.startGuide} <span aria-hidden="true">→</span></a>
+              <a className="feature-guide" href="/guides/">{copy.allGuides} <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </section>
+
+        <section className="wrap home-section home-faq" id="faq" aria-labelledby="faq-heading">
+          <h2 id="faq-heading">{copy.faqHeading}</h2>
+          <Faq items={faq} />
+        </section>
+
+        <section className="wrap home-section home-platforms" id="downloads" aria-labelledby="downloads-heading">
           <div className="download-invitation">
             <div>
               <h2 id="downloads-heading">{copy.downloadHeading}</h2>

@@ -1,15 +1,15 @@
 /* Pocket's sculptural landing page. Scoped so the changelog retains its layout. */
 .hero-dimensional {
-  max-width: 1190px;
+  max-width: 1128px;
   overflow: clip;
   display: grid;
   grid-template-columns: .95fr 1.05fr;
   gap: 0 24px;
   align-items: center;
   text-align: left;
-  padding: clamp(40px, 5vw, 76px) 40px 52px;
+  padding: clamp(40px, 5vw, 76px) 24px 0;
 }
-.hero-dimensional h1 { font-size: clamp(66px, 6.8vw, 96px); line-height: .97; font-weight: 750; margin: 27px 0 0; letter-spacing: -.04em; text-wrap: balance; }
+.hero-dimensional h1 { font-size: clamp(66px, 6.4vw, 92px); line-height: .97; font-weight: 750; margin: 27px 0 0; letter-spacing: -.04em; text-wrap: balance; }
 .hero-dimensional h1 > span { color: var(--accent); font: italic 1.09em/.92 Georgia, serif; letter-spacing: -.06em; }
 .hero-dimensional .lead { max-width: 37ch; margin: 25px 0 28px; font-size: 18px; line-height: 1.6; }
 .hero-dimensional .cta, .hero-dimensional .meta { justify-content: flex-start; }
@@ -35,15 +35,37 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-#tour { padding-top: clamp(24px, 3vw, 44px); }
-.tour-intro {
-  border-top: 1px solid var(--line-strong);
-  padding-top: clamp(32px, 5vw, 66px);
+/* Section rhythm. The space sits outside each section, so its anchor lands on the heading
+   (html's scroll-padding already clears the nav), and content lines up with the nav's edges. */
+.home { --section-gap: clamp(80px, 10vw, 144px); --block-gap: clamp(32px, 4.5vw, 56px); }
+.home > .wrap, .home-band > .wrap { max-width: 1128px; }
+.home-section { margin-top: var(--section-gap); }
+.home-split, .home-head { display: grid; gap: var(--block-gap); }
+.home-pair { display: grid; gap: var(--section-gap) var(--block-gap); }
+.home-pair > section { display: grid; gap: var(--block-gap); min-width: 0; }
+.home-split > *, .home-head > *, .home-pair > section > *, .home-faq > * { min-width: 0; }
+.home-band { padding-block: clamp(56px, 8vw, 112px); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
+.home-band .pocket-film { margin-block: var(--block-gap); }
+.home-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.home h2 { margin: 0; }
+.home-pair h2 { font-size: clamp(30px, 3.4vw, 42px); }
+.home .story-copy h3 { margin: 0; font: 650 clamp(24px, 3vw, 36px)/1.15 var(--display); letter-spacing: -.03em; text-wrap: balance; }
+.home-faq { display: grid; gap: 24px var(--block-gap); }
+.home-faq .faq { margin-top: 0; }
+.home ~ .foot .foot-grid { max-width: 1128px; }
+.home ~ .foot .foot-base { width: min(100% - 48px, 1080px); padding-inline: 0; }
+@media (min-width: 741px) {
+  .home-split { grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); align-items: center; }
+  .home-head { grid-template-columns: minmax(0, 1.22fr) minmax(0, .78fr); align-items: start; }
+  .home-pair { grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); }
+  .home-help { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Copy lengths differ; sharing rows keeps both previews starting and ending together. */
+  .home-pair > section { grid-row: span 2; grid-template-rows: subgrid; }
+  .home-faq { grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); align-items: start; }
 }
-.tour-gallery { margin-top: clamp(36px, 6vw, 76px); }
+.tour-gallery { margin-top: var(--block-gap); }
 .tour-gallery > h3 { margin: 0; font: 650 clamp(24px, 3vw, 36px)/1.15 var(--display); letter-spacing: -.03em; }
 #tour .tour-gallery .tour { margin-top: 16px; }
-#tour h2 { max-width: 650px; font-size: clamp(38px, 5vw, 60px); }
 @media (max-width: 480px) {
   .tour-tabs { max-width: 100%; }
   .tour-tabs button { padding: 8px 9px; font-size: 12px; }
@@ -52,7 +74,7 @@
   html[lang="es"] .hero-dimensional h1 { font-size: 54px; }
 }
 #tour .tour-stage { background: #dce6d6; border-radius: 16px; }
-.pocket-film { margin: 26px 0 32px; scroll-margin-top: 108px; }
+.pocket-film { margin: 0; }
 .pocket-film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #163d2e; border-radius: 16px; }
 .pocket-film video:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #tour .tour-behind { transform: rotate(-5deg); top: 17%; left: 5%; }
@@ -85,29 +107,15 @@
   background: transparent; color: var(--muted); font: 600 14px var(--display); cursor: pointer;
 }
 .entry-preview-options button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
-.product-stories { margin-top: clamp(48px, 8vw, 100px); }
-.product-story, .tour-intro {
-  display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
-  gap: clamp(32px, 6vw, 80px); align-items: center;
-}
-.product-story { border-top: 1px solid var(--line); padding-block: clamp(40px, 6vw, 84px); }
-.product-story:last-child { padding-bottom: 0; }
-.story-reverse { grid-template-columns: minmax(0, 1.22fr) minmax(0, .78fr); }
-.story-reverse .story-copy { grid-column: 2; grid-row: 1; }
-.story-reverse .story-screen { grid-column: 1; grid-row: 1; }
-.story-copy p, .home-help p, .home-platforms p { color: var(--muted); line-height: 1.6; margin: 12px 0 0; }
+.story-copy p, .home-platforms p { color: var(--muted); line-height: 1.6; margin: 12px 0 0; }
 .story-screen {
-  display: block; padding: clamp(12px, 2vw, 26px); background: var(--surface-2);
+  display: grid; align-items: center; padding: clamp(12px, 2vw, 26px); background: var(--surface-2);
   border: 1px solid var(--line); border-radius: 18px;
 }
+.story-screen source { display: none; }
 .story-screen img { display: block; width: 100%; height: auto; border-radius: 8px; }
-.tour-intro .pocket-film { margin: 0; }
-.product-story, #waiting, #faq, .home-help > div, .home-platform-links > a { scroll-margin-top: 104px; }
-.home-help { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 52px; }
-.home-help > div { border-top: 1px solid var(--line); padding-top: 20px; }
-.home-help h2 { font-size: clamp(25px, 4vw, 38px); }
-.home-help .feature-guide { display: flex; width: fit-content; }
-.home-platforms { padding-block: clamp(48px, 7vw, 96px); }
+#subscriptions-video video { aspect-ratio: 1660 / 1080; }
+.home-platforms { padding-bottom: clamp(48px, 7vw, 96px); }
 .download-invitation {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
   gap: 24px; padding: clamp(28px, 5vw, 64px); border-radius: 24px;
@@ -122,10 +130,6 @@
   .download-invitation { grid-template-columns: 1fr; }
   .download-invitation img { grid-row: 1; width: 84px; }
 }
-@media (max-width: 740px) {
-  .product-story, .tour-intro, .home-help { grid-template-columns: 1fr; }
-  .story-reverse .story-copy, .story-reverse .story-screen { grid-column: auto; grid-row: auto; }
-}
 .feature-guide { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 10px; font-size: 15px; font-weight: 550; color: var(--accent); text-decoration: none; }
 .feature-guide span { transition: translate .2s ease; }
 .feature-guide:hover { text-decoration: underline; }
@@ -135,24 +139,23 @@
   .entry-preview-stage { background: repeating-radial-gradient(ellipse at 110% 125%, transparent 0 23px, #77987b30 24px, transparent 25px), linear-gradient(140deg, #334c3d, #203627); }
 }
 @media (max-width: 1100px) and (min-width: 821px) {
-  .hero-dimensional { padding-inline: 28px; gap: 14px; }
+  .hero-dimensional { gap: 14px; }
   .hero-dimensional h1 { font-size: 66px; }
   .hero-dimensional .announce b, .hero-dimensional .announce-tag { display: none; }
   .hero-dimensional .pill { padding-inline: 17px; font-size: 14px; }
 }
 @media (max-width: 820px) {
-  .hero-dimensional { grid-template-columns: 1fr; text-align: center; padding: 42px 24px 24px; gap: 28px; }
+  .hero-dimensional { grid-template-columns: 1fr; text-align: center; padding: 42px 24px 0; gap: 28px; }
   .hero-dimensional .pocket-scene { grid-column: auto; grid-row: auto; max-width: 540px; justify-self: center; }
   .hero-details .meta { margin-top: 0; }
   .hero-dimensional h1 { font-size: clamp(62px, 9vw, 76px); }
   .hero-dimensional .lead { margin-inline: auto; }
   .hero-dimensional .cta, .hero-dimensional .meta { justify-content: center; }
   .hero-dimensional .meta { margin-inline: auto; }
-  #tour { padding-top: 28px; }
   #tour .tour-panel { transform: none; }
 }
 @media (max-width: 480px) {
-  .hero-dimensional { padding-inline: 22px; padding-top: 38px; }
+  .hero-dimensional { padding-top: 38px; }
   .hero-dimensional h1 { font-size: clamp(58px, 14vw, 70px); }
   .hero-dimensional .announce b, .hero-dimensional .announce-tag { display: none; }
   .hero-dimensional .announce-text { display: inline; }
@@ -160,7 +163,6 @@
   .hero-dimensional .pill { font-size: 14px; padding-inline: 17px; height: 48px; }
   .hero-dimensional .cta { gap: 8px; }
 }
-#try-pocket { scroll-margin-top: 96px; }
 
 /* A receipt emerging from a small desktop printer. The controls stay on a flat
    surface while the hardware and its paper share the same perspective. */
@@ -276,8 +278,6 @@
 }
 @keyframes paper-feed { from { transform: rotateX(-24deg) scaleY(.89); } }
 
-.renewal-layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(28px, 6vw, 80px); align-items: center; }
-#subscriptions .cta { justify-content: flex-start; }
 .renewal-preview { padding: clamp(18px, 3vw, 32px); min-height: 330px; background: #1b4133; color: #fffbed; border-radius: 18px; box-shadow: 0 4px #123326, 0 8px #b3c4aa, 0 20px 36px -23px #203924a1; }
 .renewal-label { color: #c8dfbe; }
 .renewal-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 16px; }
@@ -291,7 +291,6 @@
 .renewal-preview small { display: block; font-size: 12px; color: #c8dfbe; }
 .renewal-preview li b { font: 500 14px/1 ui-monospace, monospace; }
 @media (max-width: 820px) {
-  .renewal-layout { grid-template-columns: 1fr; }
   .printer-stage { height: 420px; }
 }
 @media (max-width: 480px) {
