@@ -6,49 +6,13 @@ final class WhatIfTests: XCTestCase {
     // A Monday.
     private let today = Day(iso: "2026-11-23")!
 
-    private func parse(_ text: String, dayFirst: Bool = false) -> PurchaseIdea? {
-        try? PurchaseParser.parse(text, today: today, dayFirst: dayFirst).get()
-    }
-
-    func testReadsAnAmountAndADay() {
-        XCTAssertEqual(parse("$200 on Wednesday"), PurchaseIdea(cents: 20_000, day: day("2026-11-25")))
-        XCTAssertEqual(parse("200 wed"), PurchaseIdea(cents: 20_000, day: day("2026-11-25")))
-        XCTAssertEqual(parse("$45.50 tomorrow"), PurchaseIdea(cents: 4_550, day: day("2026-11-24")))
-        XCTAssertEqual(parse("80"), PurchaseIdea(cents: 8_000, day: today), "No day means today")
-        XCTAssertEqual(parse("$ 1,200 on Dec 3 for a new laptop"),
-                       PurchaseIdea(cents: 120_000, day: day("2026-12-03"), label: "a new laptop"))
-        XCTAssertEqual(parse("60 dollars in 2 weeks")?.day, day("2026-12-07"))
-        XCTAssertEqual(parse("30 in a month")?.day, day("2026-12-23"))
-        XCTAssertEqual(parse("12 on the 15th")?.day, day("2026-12-15"), "The 15th has passed, so it's next month's")
-        XCTAssertEqual(parse("12 on the 30th")?.day, day("2026-11-30"))
-        XCTAssertEqual(parse("75 on 3rd December")?.day, day("2026-12-03"))
-        XCTAssertEqual(parse("75 on 12/3")?.day, day("2026-12-03"))
-        XCTAssertEqual(parse("75 on 3/12", dayFirst: true)?.day, day("2026-12-03"))
-        XCTAssertEqual(parse("75 on 2026-12-03")?.day, day("2026-12-03"))
-        XCTAssertEqual(parse("75 on Jan 5")?.day, day("2027-01-05"), "A date already gone this year means next year")
-        XCTAssertEqual(parse("Spend 20 on Friday for Groceries")?.label, "Groceries", "The name keeps its capitals")
-    }
-
-    func testWeekdaysCountTodayUnlessNextIsSaid() {
-        XCTAssertEqual(parse("10 monday")?.day, today)
-        XCTAssertEqual(parse("10 next monday")?.day, day("2026-11-30"))
-        XCTAssertEqual(parse("10 on sunday")?.day, day("2026-11-29"))
-    }
-
-    func testExplainsWhatItCouldNotRead() {
-        XCTAssertEqual(PurchaseParser.parse("on Wednesday", today: today), .failure(.noAmount))
-        XCTAssertEqual(PurchaseParser.parse("200 someday", today: today), .failure(.unknownDay("someday")))
-        XCTAssertEqual(PurchaseParser.parse("200 on 2026-11-01", today: today), .failure(.pastDay))
-        XCTAssertEqual(PurchaseParser.parse("200 on 2028-01-01", today: today), .failure(.tooFar))
-    }
-
     /// Rent Thursday and pay Friday: a $200 purchase Wednesday moves the low point and what's left until payday,
     /// without changing the ledger.
-    func testPurchaseCheckComparesTheForecastWithoutSavingAnything() throws {
+    func testPurchaseCheckComparesTheForecastWithoutSavingAnything() {
         var ledger = Ledger(entries: [Entry(cents: 100_000, label: "Opening balance", day: today)])
         ledger.addRule(Rule(cents: -80_000, label: "Rent", cadence: .monthly, anchor: day("2026-11-26")), today: today)
         ledger.addRule(Rule(cents: 150_000, label: "Paycheck", cadence: .biweekly, anchor: day("2026-11-27")), today: today)
-        let idea = try PurchaseParser.parse("$200 on Wednesday", today: today).get()
+        let idea = PurchaseIdea(cents: 20_000, day: day("2026-11-25"))
 
         let check = ledger.checkPurchase(idea, today: today, days: 30, everyday: 0, payday: day("2026-11-27"))
         XCTAssertEqual(check.before.lowBalance, 20_000)
@@ -73,5 +37,81 @@ final class WhatIfTests: XCTestCase {
         let check = ledger.checkPurchase(PurchaseIdea(cents: 2_000, day: today.adding(days: 100)), today: today, days: 30, everyday: 0)
         XCTAssertEqual(check.after.end, today.adding(days: 114))
         XCTAssertEqual(check.after.endBalance, 8_000)
+    }
+
+    /// Plan can leave out overdue income, and the purchase has to be checked against the same forecast.
+    func testPurchaseCheckCanLeaveOutOverdueIncome() {
+        let today = Day(iso: "2026-12-26")!
+        var l = Ledger()
+        l.add(Entry(cents: 10_000, label: "Starting balance", day: today, category: Categories.start))
+        l.addRule(Rule(cents: 50_000, label: "Client", cadence: .monthly, anchor: Day(iso: "2026-12-20")!, total: 1, auto: false), today: today)
+        let idea = PurchaseIdea(cents: 20_000, day: today.adding(days: 2))
+        XCTAssertFalse(l.checkPurchase(idea, today: today, days: 30, everyday: 0).causesShortfall)
+        let without = l.checkPurchase(idea, today: today, days: 30, everyday: 0, includeOverdueIncome: false)
+        XCTAssertTrue(without.causesShortfall)
+        XCTAssertEqual(without.after.lowBalance, -10_000)
+    }
+
+    // MARK: - The answer
+
+    /// $1,763.71, rent and small bills of $1,480.47, payday on Jan 4, and about $24 a day: the numbers someone asked about.
+    private let dec26 = Day(iso: "2026-12-26")!
+    private let usual = EverydaySpending(weekly: 16_660, low: 12_700, high: 23_900, history: Array(repeating: 16_660, count: 10))
+    private func household(late: Bool = false) -> Ledger {
+        var l = Ledger(entries: [Entry(cents: 176_371, label: "Starting balance", day: dec26, category: Categories.start)])
+        l.addRule(Rule(cents: -148_047, label: "Rent", cadence: .monthly, anchor: day("2026-12-31")), today: dec26)
+        l.addRule(Rule(cents: 145_000, label: "Paycheck", cadence: .biweekly, anchor: day("2027-01-04")), today: dec26)
+        if late { l.addRule(Rule(cents: 45_000, label: "Client", cadence: .monthly, anchor: day("2026-12-23"), total: 1, auto: false), today: dec26) }
+        return l
+    }
+    private func ask(_ l: Ledger, _ cents: Cents, _ on: String, days: Int = 30, cushion: Cents = 0, spending: EverydaySpending?? = nil,
+                     late: Bool = true) -> PurchaseVerdict {
+        let spending = spending ?? usual
+        return l.purchaseVerdict(PurchaseIdea(cents: cents, day: day(on)), today: dec26, days: days, everyday: spending?.perDay ?? 0,
+                                 spending: spending, payday: day("2027-01-04"), cushion: cushion, includeOverdueIncome: late)
+    }
+
+    func testTheAnswerGoesFromYesToNoAsThePriceGrows() {
+        let l = household()
+        XCTAssertEqual(ask(l, 500, "2026-12-26"), .yes(.untilPayday(27_824)))
+        // $283.24 after rent, less $50 and eight days of $23.80. The forecast starts counting everyday spending tomorrow.
+        XCTAssertEqual(ask(l, 5_000, "2026-12-26"), .tight(lowest: 4_284, on: day("2027-01-03")))
+        XCTAssertEqual(ask(l, 20_000, "2026-12-28"), .spendLess(left: 8_324, usual: 21_420))
+        XCTAssertEqual(ask(l, 30_000, "2026-12-28"), .missesBill(short: 1_676, on: day("2026-12-31"), bill: "Rent"))
+        XCTAssertEqual(ask(l, 200_000, "2026-12-28"), .notEnough(have: 176_371, on: day("2026-12-28")))
+    }
+
+    /// $1 in February was called tight because of a low point in January.
+    func testALowPointBeforeThePurchaseIsNotHeldAgainstIt() {
+        for days in [30, 91, 182, 365] {
+            XCTAssertEqual(ask(household(), 100, "2027-02-18", days: days), .yes(nil), "\(days) days")
+        }
+        var l = household()
+        l.addRule(Rule(cents: -40_000, label: "Car", cadence: .monthly, anchor: day("2027-01-02"), total: 1), today: dec26)
+        XCTAssertEqual(ask(l, 100, "2027-02-18"), .yes(.shortBefore(day("2027-01-02"))), "It's still worth saying")
+        XCTAssertEqual(ask(l, 100, "2026-12-26"), .alreadyShort(day("2027-01-02")))
+    }
+
+    /// Someone who'd run out in the autumn can still buy a coffee today, but something big makes it come sooner.
+    func testAShortfallFarAwayOnlyCountsWhenThePurchaseMovesIt() {
+        let l = Ledger(entries: [Entry(cents: 600_000, label: "Starting balance", day: dec26, category: Categories.start)])
+        func ask(_ cents: Cents) -> PurchaseVerdict {
+            l.purchaseVerdict(PurchaseIdea(cents: cents, day: dec26), today: dec26, days: 365, everyday: 2_380, spending: usual)
+        }
+        let runsOut = dec26.adding(days: 600_000 / 2_380 + 1)
+        XCTAssertEqual(ask(500), .yes(.shortAnyway(runsOut)))
+        XCTAssertEqual(ask(200_000), .spendLessBy(dec26.adding(days: 400_000 / 2_380 + 1), insteadOf: runsOut))
+    }
+
+    func testTheAnswerCanDependOnLateIncomeOrTheCushion() {
+        XCTAssertEqual(ask(household(late: true), 30_000, "2026-12-28"), .needsIncome(45_000))
+        XCTAssertEqual(ask(household(late: true), 30_000, "2026-12-28", late: false), .missesBill(short: 1_676, on: day("2026-12-31"), bill: "Rent"))
+        XCTAssertEqual(ask(household(late: true), 500, "2026-12-28"), .yes(.untilPayday(27_824)))
+        XCTAssertEqual(ask(household(), 20_000, "2026-12-28", cushion: 10_000), .usesCushion(1_676))
+    }
+
+    func testWithoutHistoryOnlyTheBillsDecide() {
+        XCTAssertEqual(ask(household(), 28_324, "2026-12-28", spending: .some(nil)), .yes(.untilPayday(0)))
+        XCTAssertEqual(ask(household(), 28_325, "2026-12-28", spending: .some(nil)), .missesBill(short: 1, on: day("2026-12-31"), bill: "Rent"))
     }
 }

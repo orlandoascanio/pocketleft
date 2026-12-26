@@ -147,40 +147,64 @@ extension Ledger {
     // MARK: forecast
 
     /// What you usually spend on things nobody scheduled (food, shopping, games…), so the forecast isn't only bills.
-    /// It's the median of the last full weeks (up to `maxWeeks`, ending yesterday), so one big purchase doesn't
-    /// skew it. Needs two full weeks since the first entry; nil until then, or when nothing unscheduled was spent.
-    public func everydaySpending(today: Day, maxWeeks: Int = 12) -> EverydaySpending? {
-        guard let first = firstDay else { return nil }
-        let weeks = min(maxWeeks, first.days(until: today) / 7)
-        guard weeks >= 2 else { return nil }
-        let start = today.adding(days: -7 * weeks)
+    /// It's the average of the last full weeks (up to `maxWeeks`, ending yesterday), with the unusual ones at both ends
+    /// pulled in to the nearest usual one, so one big purchase doesn't skew it. Needs two full weeks since the first entry; nil until then, or when nothing unscheduled was spent.
+    /// `excluding` leaves out whole categories, by `Categories.key`.
+    public func everydaySpending(today: Day, maxWeeks: Int = 12, excluding: Set<String> = []) -> EverydaySpending? {
+        guard let weeks = everydayWeeks(today: today, maxWeeks: maxWeeks) else { return nil }
         let todayEpoch = today.epochDay
         var totals = Array(repeating: 0, count: weeks)
-        for e in entries where e.cents < 0 && e.ruleID == nil && e.category != Categories.start && e.day >= start && e.day < today {
+        for e in everydayEntries(today: today, weeks: weeks) where !excluding.contains(Categories.key(e.category)) {
             totals[(todayEpoch - e.day.epochDay - 1) / 7] -= e.cents
         }
-        totals.sort()
-        let mid = totals.count / 2
-        let median = totals.count % 2 == 1 ? totals[mid] : (totals[mid - 1] + totals[mid]) / 2
-        guard median > 0 else { return nil }
-        return EverydaySpending(weekly: median, weeks: weeks)
+        let sorted = totals.sorted()
+        // About one week in ten at each end, and always one once there are enough to tell.
+        let unusual = weeks < 3 ? 0 : max(1, Int((Double(weeks) * 0.1).rounded()))
+        let low = sorted[unusual], high = sorted[weeks - 1 - unusual]
+        let average = Int((Double(sorted.reduce(0) { $0 + min(max($1, low), high) }) / Double(weeks)).rounded())
+        guard average > 0 else { return nil }
+        return EverydaySpending(weekly: average, low: low, high: high, history: totals.reversed())
+    }
+
+    /// The purchases behind `everydaySpending`, by category, biggest first. nil until there are two full weeks.
+    public func everydaySources(today: Day, maxWeeks: Int = 12) -> EverydaySources? {
+        guard let weeks = everydayWeeks(today: today, maxWeeks: maxWeeks) else { return nil }
+        var shares: [String: EverydaySources.Share] = [:]
+        for e in everydayEntries(today: today, weeks: weeks) {
+            let key = Categories.key(e.category)
+            shares[key, default: .init(category: key, cents: 0, count: 0)].cents -= e.cents
+            shares[key]?.count += 1
+        }
+        return EverydaySources(weeks: weeks, shares: shares.values.sorted { ($1.cents, $0.category) < ($0.cents, $1.category) })
+    }
+
+    private func everydayWeeks(today: Day, maxWeeks: Int) -> Int? {
+        guard let first = firstDay else { return nil }
+        let weeks = min(maxWeeks, first.days(until: today) / 7)
+        return weeks >= 2 ? weeks : nil
+    }
+
+    private func everydayEntries(today: Day, weeks: Int) -> [Entry] {
+        let start = today.adding(days: -7 * weeks)
+        return entries.filter { $0.isEverydaySpending && $0.day >= start && $0.day < today }
     }
 
     /// The balance from today to `today + days`: scheduled payments land on their day, and `everyday` (cents a day)
     /// goes out every day after today.
     public func project(today: Day, days: Int, everyday: Cents = 0, includeOverdueIncome: Bool = true) -> Projection {
-        project(today: today, days: days, everyday: everyday, includeOverdueIncome: includeOverdueIncome, beforePayday: false)
+        project(today: today, days: days, everyday: everyday, includeOverdueIncome: includeOverdueIncome, beforePayday: false, excluding: [])
     }
 
-    private func project(today: Day, days: Int, everyday: Cents, includeOverdueIncome: Bool, beforePayday: Bool) -> Projection {
+    private func project(today: Day, days: Int, everyday: Cents, includeOverdueIncome: Bool, beforePayday: Bool,
+                         excluding: Set<String>) -> Projection {
         let end = today.adding(days: days)
         let unconfirmedIncome = Set(rules.lazy.filter { !$0.auto && $0.cents > 0 }.map(\.id))
-        var overdueIncome: Cents = 0
+        var lateIncome: [Occurrence] = []
         var events: [Occurrence] = []
         for var occurrence in upcoming(today: today, days: days) {
             if unconfirmedIncome.contains(occurrence.ruleID) {
                 if occurrence.day < today {
-                    overdueIncome += occurrence.cents
+                    lateIncome.append(occurrence)
                     if !includeOverdueIncome { continue }
                 }
                 if beforePayday { continue }
@@ -195,7 +219,7 @@ extension Ledger {
         let start = balance
         // An extra purchase today still has to leave room for today's usual spending.
         let spentToday = beforePayday ? entries.lazy
-            .filter { $0.day == today && $0.cents < 0 && $0.ruleID == nil && $0.category != Categories.start }
+            .filter { $0.day == today && $0.isEverydaySpending && !excluding.contains(Categories.key($0.category)) }
             .reduce(0) { $0 - $1.cents } : 0
         var bal = beforePayday ? start - max(0, everyday - spentToday) : start
         var spentThrough = today
@@ -232,13 +256,14 @@ extension Ledger {
         }
         spend(through: end)
         return Projection(today: today, end: end, days: days, everyday: everyday, start: start, endBalance: bal, points: points,
-                          steps: steps, overdueIncome: overdueIncome, hitZero: hitZero, backAbove: backAbove, lowDay: low.day, lowBalance: low.balance)
+                          steps: steps, lateIncome: lateIncome, hitZero: hitZero, backAbove: backAbove, lowDay: low.day, lowBalance: low.balance)
     }
 
-    public func projectBeforePayday(today: Day, payday: Day, everyday: Cents) -> Projection? {
+    /// `excluding`: the categories `everyday` leaves out, so buying one of those today doesn't use up the day's usual spending.
+    public func projectBeforePayday(today: Day, payday: Day, everyday: Cents, excluding: Set<String> = []) -> Projection? {
         guard payday > today else { return nil }
         return project(today: today, days: today.days(until: payday) - 1, everyday: everyday,
-                       includeOverdueIncome: false, beforePayday: true)
+                       includeOverdueIncome: false, beforePayday: true, excluding: excluding)
     }
 
     /// Roughly how many months the balance lasts at the usual pace: `everyday` spending plus repeating money
@@ -376,8 +401,8 @@ public struct Projection: Sendable {
     public var endBalance: Cents
     public var points: [Point]
     public var steps: [Step]
-    /// Unconfirmed income due strictly before today, even when excluded from the preview.
-    public var overdueIncome: Cents
+    /// Unconfirmed income due strictly before today, on the days it was due, even when excluded from the preview.
+    public var lateIncome: [Occurrence]
     public var hitZero: Day?
     public var backAbove: Occurrence?
     public var lowDay: Day
@@ -408,12 +433,126 @@ public struct Projection: Sendable {
     }
 }
 
+// How today's balance becomes the last one: start + moneyIn - moneyOut - everydayTotal == endBalance.
+extension Projection {
+    public var overdueIncome: Cents { lateIncome.reduce(0) { $0 + $1.cents } }
+    public var moneyIn: Cents { steps.reduce(0) { $0 + max(0, $1.occurrence.cents) } }
+    /// Scheduled payments, as a positive amount.
+    public var moneyOut: Cents { steps.reduce(0) { $0 - min(0, $1.occurrence.cents) } }
+    public var everydayTotal: Cents { everyday * days }
+
+    /// What takes today's balance down to its lowest point: start + income - bills - everyday == lowBalance.
+    public var toLowest: (income: Cents, bills: Cents, everyday: Cents) {
+        // The low point is either right after a payment, or everyday spending reaching a day before its payments land.
+        let counted = steps.firstIndex { $0.occurrence.day == lowDay && $0.after == lowBalance }.map { Array(steps[...$0]) }
+            ?? steps.filter { $0.occurrence.day < lowDay }
+        let income = counted.reduce(0) { $0 + max(0, $1.occurrence.cents) }
+        let bills = counted.reduce(0) { $0 - min(0, $1.occurrence.cents) }
+        return (income, bills, start + income - bills - lowBalance)
+    }
+
+    /// The balance at the end of any day in the range, between payments too.
+    public func balance(on day: Day) -> Cents {
+        guard let point = points.last(where: { $0.day <= day }) else { return start }
+        return point.balance - everyday * point.day.days(until: min(day, end))
+    }
+}
+
+/// Unscheduled spending, week by week. No two weeks are alike, so it's an expected amount and how far from it they land.
 public struct EverydaySpending: Equatable, Sendable {
-    /// A typical week of unscheduled spending.
+    /// What to expect in a week.
     public var weekly: Cents
+    /// Most weeks land between these two.
+    public var low: Cents
+    public var high: Cents
+    /// What each week came to, oldest first.
+    public var history: [Cents]
+
+    public init(weekly: Cents, low: Cents, high: Cents, history: [Cents]) {
+        self.weekly = weekly
+        self.low = low
+        self.high = high
+        self.history = history
+    }
+
     /// How many full weeks it's based on.
-    public var weeks: Int
+    public var weeks: Int { history.count }
+    /// `weekly` spread evenly, for a forecast that moves day by day. Not what any one day costs.
     public var perDay: Cents { Int((Double(weekly) / 7).rounded()) }
+    /// Fewer weeks than this say nothing about how much they vary.
+    public var knowsRange: Bool { weeks >= 5 && high > low }
+
+    /// How far under and over the expected amount the spending of the next `days` is likely to be.
+    /// Good and bad weeks partly cancel out, so it grows slower than the total; the second part is for the average itself being off.
+    /// The width was set by simulation: about 8 totals in 10 land inside with ten weeks of history, and fewer weeks widen it.
+    public func swing(days: Int) -> (under: Cents, over: Cents) {
+        guard knowsRange, days > 0 else { return (0, 0) }
+        let ahead = Double(days) / 7
+        let width = 16 / Double(min(weeks, 10)) * (ahead + ahead * ahead / Double(weeks)).squareRoot()
+        return (min(Int(Double(weekly - low) * width), perDay * days), Int(Double(high - weekly) * width))
+    }
+}
+
+/// The likely balances of a day, on either side of its payments.
+public struct LikelyRange: Identifiable, Equatable, Sendable {
+    public var day: Day
+    public var afterPayments: Bool
+    public var low: Cents
+    public var high: Cents
+    public var id: String { day.iso + (afterPayments ? "+" : "-") }
+}
+
+extension Projection {
+    /// Where the balance is likely to be each day, given how much everyday spending varies. As narrow as the line when it isn't counted.
+    public func likely(_ spending: EverydaySpending) -> [LikelyRange] {
+        var out: [LikelyRange] = []
+        var next = 0, balance = start, from = today
+        // Enough for a smooth edge; the days with payments are always there.
+        let every = max(1, days / 90)
+        for ahead in 0...days {
+            let day = today.adding(days: ahead)
+            let swing = everyday > 0 ? spending.swing(days: ahead) : (under: 0, over: 0)
+            func add(_ value: Cents, _ after: Bool) {
+                out.append(LikelyRange(day: day, afterPayments: after, low: value - swing.over, high: value + swing.under))
+            }
+            let before = balance - everyday * from.days(until: day)
+            var lands = false
+            while next < points.count, points[next].day <= day {
+                balance = points[next].balance
+                from = day
+                next += 1
+                lands = true
+            }
+            if ahead == 0 {
+                add(start, false)
+                add(balance, true)
+            } else if lands {
+                add(before, false)
+                add(balance, true)
+            } else if ahead % every == 0 || ahead == days {
+                add(before, true)
+            }
+        }
+        return out
+    }
+}
+
+/// Where the everyday estimate comes from: every unscheduled purchase of the weeks it looks at.
+public struct EverydaySources: Equatable, Sendable {
+    public struct Share: Identifiable, Equatable, Sendable {
+        /// A `Categories.key`.
+        public var category: String
+        public var cents: Cents
+        public var count: Int
+        public var id: String { category }
+    }
+    public var weeks: Int
+    public var shares: [Share]
+}
+
+extension Entry {
+    /// Spending nobody scheduled.
+    var isEverydaySpending: Bool { cents < 0 && ruleID == nil && category != Categories.start }
 }
 
 public struct CategoryTotal: Identifiable, Equatable, Sendable {

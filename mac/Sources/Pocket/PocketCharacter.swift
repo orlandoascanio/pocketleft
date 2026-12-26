@@ -16,6 +16,8 @@ enum Palette {
                                dark: NSColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1))
     static let line = adaptive(light: NSColor(red: 0.894, green: 0.886, blue: 0.863, alpha: 1),
                                dark: NSColor(red: 0.173, green: 0.173, blue: 0.169, alpha: 1))
+    /// Main text on a solid background in a popover, where `Color.primary` is washed out to suit the system's gray material.
+    static let ink = adaptive(light: NSColor(white: 0.13, alpha: 1), dark: NSColor(white: 0.93, alpha: 1))
     /// Secondary text calibrated for >= 4.5:1 contrast on both `bg` and `surface`.
     static let muted = adaptive(light: NSColor(red: 0.36, green: 0.35, blue: 0.33, alpha: 1),
                                 dark: NSColor(red: 0.72, green: 0.71, blue: 0.69, alpha: 1))
@@ -33,6 +35,12 @@ enum Palette {
     static let negativeNS = adaptiveNS(light: NSColor(red: 0.76, green: 0.21, blue: 0.17, alpha: 1),
                                        dark: NSColor(red: 1, green: 0.42, blue: 0.37, alpha: 1))
     static let negative = Color(nsColor: negativeNS)
+    /// Between fine and not. >= 4.5:1 on `bg` and `surface`.
+    static let caution = adaptive(light: NSColor(red: 0.60, green: 0.36, blue: 0.02, alpha: 1),
+                                  dark: NSColor(red: 0.95, green: 0.70, blue: 0.33, alpha: 1))
+    /// `caution` for icons, which only need 3:1. As text it would be too light, and as an icon the darker one looks brown.
+    static let cautionIcon = adaptive(light: NSColor(red: 0.80, green: 0.47, blue: 0, alpha: 1),
+                                      dark: NSColor(red: 0.95, green: 0.70, blue: 0.33, alpha: 1))
 }
 
 extension Font {

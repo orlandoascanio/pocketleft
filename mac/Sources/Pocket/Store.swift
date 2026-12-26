@@ -97,6 +97,15 @@ final class Store: ObservableObject {
             invalidateProjections()
         }
     }
+    /// Categories left out of the everyday estimate, by `Categories.key`.
+    @Published var everydayExcluded: Set<String> {
+        didSet {
+            defaults.set(everydayExcluded.sorted(), forKey: "everydayExcluded")
+            cachedEveryday = nil
+            cachedRunway = nil
+            invalidateProjections()
+        }
+    }
     @Published var hideDesktopBalance: Bool { didSet { defaults.set(hideDesktopBalance, forKey: "hideDesktopBalance") } }
     @Published var hideDockIcon: Bool { didSet { defaults.set(hideDockIcon, forKey: "hideDockIcon") } }
     /// Suggestions someone hid, with the payment they hid them at. A newer payment brings one back.
@@ -183,6 +192,7 @@ final class Store: ObservableObject {
     private var cachedBalance: Cents?
     private var cachedWaiting: [Occurrence]?
     private var cachedEveryday: EverydaySpending??
+    private var cachedEverydaySources: EverydaySources??
     private var cachedSpentThisMonth: Cents?
     private var cachedHasRecordedEntries: Bool?
     private var cachedRunway: Projection.Runway??
@@ -197,6 +207,7 @@ final class Store: ObservableObject {
         cachedBalance = nil
         cachedWaiting = nil
         cachedEveryday = nil
+        cachedEverydaySources = nil
         cachedSpentThisMonth = nil
         cachedHasRecordedEntries = nil
         cachedRunway = nil
@@ -228,8 +239,15 @@ final class Store: ObservableObject {
     /// What's usually spent on unscheduled things, from recent weeks of history.
     var everyday: EverydaySpending? {
         if let cachedEveryday { return cachedEveryday }
-        let value = ledger.everydaySpending(today: today)
+        let value = ledger.everydaySpending(today: today, excluding: everydayExcluded)
         cachedEveryday = .some(value)
+        return value
+    }
+    /// The purchases that estimate comes from, including the categories left out. nil until there's enough history.
+    var everydaySources: EverydaySources? {
+        if let cachedEverydaySources { return cachedEverydaySources }
+        let value = ledger.everydaySources(today: today).flatMap { $0.shares.isEmpty ? nil : $0 }
+        cachedEverydaySources = .some(value)
         return value
     }
     /// Everyday spending the forecast counts, in cents a day.
@@ -362,6 +380,7 @@ final class Store: ObservableObject {
         let r = defaults.integer(forKey: "range")
         range = [30, 91, 182, 365].contains(r) ? r : 91
         includeEveryday = defaults.object(forKey: "includeEveryday") as? Bool ?? true
+        everydayExcluded = Set(defaults.stringArray(forKey: "everydayExcluded") ?? [])
         hideDesktopBalance = defaults.bool(forKey: "hideDesktopBalance")
         hideDockIcon = defaults.bool(forKey: "hideDockIcon")
         hiddenSuggestions = defaults.dictionary(forKey: "hiddenSubscriptionSuggestions") as? [String: String] ?? [:]
@@ -637,6 +656,14 @@ final class Store: ObservableObject {
         }
         return addRule(Rule(cents: -idea.cents, label: label, cadence: .monthly, anchor: idea.day, total: 1, auto: true,
                             category: category))
+    }
+
+    /// Changes only the category of a planned or repeating payment. Payments already logged keep theirs.
+    @discardableResult
+    func setCategory(_ category: String?, ofRule id: UUID) -> Bool {
+        guard let r = ledger.rules.first(where: { $0.id == id }) else { return false }
+        guard r.category != category else { return true }
+        return updateRule(id, cents: r.cents, label: r.label, cadence: r.cadence, next: r.next, left: r.remaining, category: category, auto: r.auto)
     }
 
     @discardableResult
@@ -1008,18 +1035,21 @@ final class Store: ObservableObject {
         syncTimer = next
     }
 
+    /// What was saved here gets another ID from the account. nil when it still has its own.
+    private func synced(_ target: WindowRequest) -> WindowRequest? {
+        switch target {
+        case .editEntry(let id): journal.ids[id].map { .editEntry($0) }
+        case .editRule(let id): journal.ids[id].map { .editRule($0) }
+        default: nil
+        }
+    }
+
     /// Takes the account's ledger as this Mac's copy, so edits from the phone show up (and the pocket reacts).
     private func adopt(_ next: Ledger) -> Bool {
         let before = ledger.balance
         if next == ledger && loadError == nil { return true }
         guard persist(next) else { return false }
-        if let r = receipt {
-            switch r.target {
-            case .editEntry(let id): if let mapped = journal.ids[id] { receipt = EntryReceipt(text: r.text, target: .editEntry(mapped)) }
-            case .editRule(let id): if let mapped = journal.ids[id] { receipt = EntryReceipt(text: r.text, target: .editRule(mapped)) }
-            default: break
-            }
-        }
+        if let r = receipt, let target = synced(r.target) { receipt = EntryReceipt(text: r.text, target: target) }
         ledger = next
         if next.balance != before {
             announce(diff: next.balance - before, before: before, category: nil, deleted: false)

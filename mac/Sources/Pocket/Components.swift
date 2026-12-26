@@ -41,6 +41,22 @@ extension Categories {
     }
 }
 
+/// The categories for spending or income, with "None" first. Goes inside a menu or a form.
+struct CategoryPicker: View {
+    let income: Bool
+    let category: String?
+    let onPick: (String?) -> Void
+
+    var body: some View {
+        Picker("Category", selection: Binding(get: { category }, set: onPick)) {
+            Text("None").tag(String?.none)
+            Divider()
+            ForEach(income ? Categories.income : Categories.spending) { Label($0.name, systemImage: $0.symbol).tag(Optional($0.id)) }
+        }
+        .labelsHidden()
+    }
+}
+
 /// A category glyph on a tile of its own hue.
 struct CategoryIcon: View {
     var category: String?
@@ -127,6 +143,69 @@ struct Card<Content: View>: View {
             .padding(6)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line))
+    }
+}
+
+extension View {
+    /// The surface of a card that holds figures rather than rows. Same as the cash-flow card in Categories.
+    func panel() -> some View {
+        padding(.horizontal, 18).padding(.vertical, 16)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.line))
+    }
+}
+
+/// A segmented control quieter than the system's, so the numbers it changes stay the loudest thing on screen.
+struct QuietSwitch<Value: Hashable>: View {
+    let label: String
+    let options: [(title: String, spoken: String, value: Value)]
+    @Binding var selection: Value
+    var optionWidth: CGFloat = 46
+    @FocusState private var focused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var index: Int { options.firstIndex { $0.value == selection } ?? 0 }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options.indices, id: \.self) { i in
+                Text(options[i].title)
+                    .font(.system(size: 13, weight: i == index ? .semibold : .medium))
+                    .foregroundStyle(i == index ? Color.primary : Palette.muted)
+                    .frame(width: optionWidth, height: 26)
+            }
+        }
+        .background(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(colorScheme == .dark ? Color.white.opacity(0.18) : .white)
+                .shadow(color: .black.opacity(0.11), radius: 1, y: 1)
+                .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
+                .frame(width: optionWidth)
+                .offset(x: optionWidth * CGFloat(index))
+        }
+        // Changes on the press, and follows a press that slides to another option.
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { choose(Int(($0.location.x / optionWidth).rounded(.down))) })
+        .padding(2)
+        // Concentric: inner thumb cornerRadius 7 + padding 2 = outer 9.
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .focusable(interactions: .activate).focused($focused)
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { choose(index + ($0.key == .rightArrow ? 1 : -1)); return .handled }
+        .fixedSize()
+        .accessibilityRepresentation {
+            Picker(label, selection: $selection) {
+                ForEach(options.indices, id: \.self) { Text(options[$0].spoken).tag(options[$0].value) }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private func choose(_ i: Int) {
+        let i = min(max(i, 0), options.count - 1)
+        guard i != index else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) { selection = options[i].value }
     }
 }
 
@@ -411,6 +490,43 @@ extension View {
             let filtered = AmountInput.filter(newValue, allowsSign: allowsSign)
             if filtered != newValue { text.wrappedValue = filtered }
         }
+    }
+}
+
+/// A month to pick a day from. SwiftUI's graphical DatePicker is the same control, stuck with a gray box behind it.
+struct DayCalendar: NSViewRepresentable {
+    let label: String
+    @Binding var date: Date
+    var from: Date? = nil
+    var to: Date? = nil
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .clockAndCalendar
+        picker.datePickerElements = .yearMonthDay
+        picker.isBordered = false
+        picker.drawsBackground = false
+        picker.setAccessibilityLabel(label)
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.pick(_:))
+        picker.setContentHuggingPriority(.required, for: .horizontal)
+        picker.setContentHuggingPriority(.required, for: .vertical)
+        return picker
+    }
+
+    func updateNSView(_ picker: NSDatePicker, context: Context) {
+        context.coordinator.parent = self
+        picker.minDate = from
+        picker.maxDate = to
+        if picker.dateValue != date { picker.dateValue = date }
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var parent: DayCalendar
+        init(_ parent: DayCalendar) { self.parent = parent }
+        @objc func pick(_ picker: NSDatePicker) { parent.date = picker.dateValue }
     }
 }
 

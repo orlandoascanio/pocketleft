@@ -5,6 +5,51 @@ import XCTest
 final class ForecastAndHistoryTests: XCTestCase {
     private func day(_ s: String) -> Day { Day(iso: s)! }
 
+    /// What Plan shows as "today's balance, money in, planned payments, everyday spending" adds up to the last balance.
+    func testForecastBreakdownAddsUpToTheLastBalance() {
+        let today = day("2026-12-26")
+        var l = Ledger()
+        l.add(Entry(cents: 50_000, label: "Starting balance", day: today, category: Categories.start))
+        l.addRule(Rule(cents: -2_000, label: "Vercel", cadence: .monthly, anchor: day("2027-01-23")), today: today)
+        l.addRule(Rule(cents: 90_000, label: "Pay", cadence: .biweekly, anchor: day("2027-01-02")), today: today)
+        l.addRule(Rule(cents: 4_500, label: "Client", cadence: .monthly, anchor: day("2026-12-20"), auto: false), today: today)
+        for overdue in [true, false] {
+            let p = l.project(today: today, days: 91, everyday: 279, includeOverdueIncome: overdue)
+            XCTAssertEqual(p.start + p.moneyIn - p.moneyOut - p.everydayTotal, p.endBalance)
+            XCTAssertEqual(p.balance(on: p.end), p.endBalance)
+            for step in p.steps where step.id == p.steps.last(where: { $0.occurrence.day == step.occurrence.day })?.id {
+                XCTAssertEqual(p.balance(on: step.occurrence.day), step.after)
+            }
+        }
+        let p = l.project(today: today, days: 91, everyday: 279, includeOverdueIncome: false)
+        XCTAssertEqual(p.balance(on: today), 50_000)
+        XCTAssertEqual(p.balance(on: day("2026-12-29")), 50_000 - 3 * 279, "between payments, only everyday spending counts")
+        XCTAssertEqual(p.balance(on: day("2030-01-01")), p.endBalance, "stops at the end of the range")
+    }
+
+    /// The payday card shows this sum, so it has to land on the lowest balance wherever that is.
+    func testWhatTakesTheBalanceToItsLowestPointAddsUp() throws {
+        let today = day("2026-12-26")
+        var l = Ledger()
+        l.add(Entry(cents: 176_371, label: "Starting balance", day: today, category: Categories.start))
+        l.addRule(Rule(cents: -145_000, label: "Rent", cadence: .monthly, anchor: day("2026-12-31")), today: today)
+        let last = try XCTUnwrap(l.projectBeforePayday(today: today, payday: day("2027-01-04"), everyday: 2_942))
+        XCTAssertEqual(last.toLowest.bills, 145_000)
+        XCTAssertEqual(last.toLowest.everyday, 9 * 2_942, "today's usual spending counts too")
+        XCTAssertEqual(last.lowBalance, 176_371 - 145_000 - 9 * 2_942)
+
+        // Income after rent: the low point is right after rent, and what comes later isn't part of it.
+        l.addRule(Rule(cents: 80_000, label: "Refund", cadence: .monthly, anchor: day("2027-01-01"), total: 1), today: today)
+        l.addRule(Rule(cents: -1_000, label: "Later", cadence: .monthly, anchor: day("2027-01-02")), today: today)
+        let early = try XCTUnwrap(l.projectBeforePayday(today: today, payday: day("2027-01-04"), everyday: 2_942))
+        for p in [last, early] {
+            let parts = p.toLowest
+            XCTAssertEqual(p.start + parts.income - parts.bills - parts.everyday, p.lowBalance)
+        }
+        XCTAssertEqual(early.toLowest.income, 0)
+        XCTAssertGreaterThanOrEqual(early.toLowest.everyday, 6 * 2_942)
+    }
+
     func testQuarterlyCountsThreeMonthsFromTheAnchor() {
         let nov30 = day("2025-11-30")
         XCTAssertEqual(Cadence.quarterly.step(from: nov30, 1), day("2026-02-28"))
@@ -19,7 +64,7 @@ final class ForecastAndHistoryTests: XCTestCase {
 
     /// The median of six full weeks: the laptop doesn't count as a usual week, and scheduled money, income,
     /// today and days before the window are left out.
-    func testEverydaySpendingIsTheMedianWeekOfUnscheduledSpending() {
+    func testEverydaySpendingIsTheAverageWeekWithoutTheUnusualOnes() {
         var l = Ledger()
         l.add(Entry(cents: 100_000, label: "Starting balance", day: day("2026-09-01"), category: Categories.start))
         l.add(Entry(cents: -10_000, label: "Before the window", day: day("2026-09-02")))
@@ -31,12 +76,70 @@ final class ForecastAndHistoryTests: XCTestCase {
         l.add(Entry(cents: 50_000, label: "Pay", day: day("2026-10-01"), category: "pay"))
         l.add(Entry(cents: -700, label: "Today", day: day("2026-10-15")))
         let e = l.everydaySpending(today: day("2026-10-15"))
-        XCTAssertEqual(e, EverydaySpending(weekly: 3_350, weeks: 6))
-        XCTAssertEqual(e?.perDay, 479)
+        XCTAssertEqual(e, EverydaySpending(weekly: 3_450, low: 3_000, high: 4_000, history: [3_200, 2_500, 4_000, 150_000, 3_000, 3_500]))
+        XCTAssertEqual(e?.perDay, 493)
+        XCTAssertEqual(l.everydaySources(today: day("2026-10-15")),
+                       EverydaySources(weeks: 6, shares: [.init(category: "food", cents: 166_200, count: 7)]),
+                       "no rent, pay, starting balance, today or days before the window")
+        l.add(Entry(cents: -9_900, label: "Shoes", day: day("2026-10-13"), category: nil))
+        XCTAssertEqual(l.everydaySources(today: day("2026-10-15"))?.shares.map(\.category), ["food", Categories.uncategorized])
+        XCTAssertEqual(l.everydaySpending(today: day("2026-10-15"), excluding: [Categories.uncategorized]), e, "leaving a category out ignores its purchases")
+        XCTAssertNil(l.everydaySpending(today: day("2026-10-15"), excluding: ["food", Categories.uncategorized]))
 
         var fresh = Ledger()
         fresh.add(Entry(cents: -500, label: "Snack", day: day("2026-10-05")))
         XCTAssertNil(fresh.everydaySpending(today: day("2026-10-15")), "needs two full weeks")
+    }
+
+    func testTheLikelyRangeFollowsTheLineAndWidensSlowerThanTheTotal() throws {
+        let spending = EverydaySpending(weekly: 3_500, low: 700, high: 9_600, history: [14_100, 0, 700, 500, 9_600, 6_000, 1_500, 4_100, 2_400, 800])
+        XCTAssertEqual(spending.swing(days: 0).over, 0)
+        XCTAssertLessThanOrEqual(spending.swing(days: 1).under, spending.perDay, "never less than nothing spent")
+        XCTAssertGreaterThan(spending.swing(days: 28).over, spending.swing(days: 7).over)
+        XCTAssertLessThan(spending.swing(days: 28).over, 4 * spending.swing(days: 7).over)
+        XCTAssertEqual([spending.swing(days: 30).under, spending.swing(days: 30).over], [11_085, 24_149], "the same numbers as the phone app")
+        XCTAssertEqual(EverydaySpending(weekly: 3_500, low: 700, high: 9_600, history: [700, 700, 9_600, 9_600]).swing(days: 30).over, 0, "too few weeks to tell")
+
+        let today = day("2026-10-01")
+        var l = Ledger()
+        l.add(Entry(cents: 50_000, label: "Cash", day: today))
+        l.addRule(Rule(cents: -20_000, label: "Bill", cadence: .monthly, anchor: day("2026-10-05")), today: today)
+        let p = l.project(today: today, days: 30, everyday: spending.perDay), range = p.likely(spending)
+        XCTAssertEqual(Set(range.map(\.id)).count, range.count)
+        for r in range where r.afterPayments {
+            XCTAssertLessThanOrEqual(r.low, p.balance(on: r.day))
+            XCTAssertGreaterThanOrEqual(r.high, p.balance(on: r.day))
+        }
+        let last = try XCTUnwrap(range.last), swing = spending.swing(days: 30)
+        XCTAssertEqual([last.low, last.high], [p.endBalance - swing.over, p.endBalance + swing.under])
+        let paid = range.filter { $0.day == day("2026-10-05") }
+        XCTAssertEqual(paid.map(\.afterPayments), [false, true])
+        XCTAssertEqual(paid[0].low - paid[1].low, 20_000)
+        XCTAssertTrue(l.project(today: today, days: 365).likely(spending).allSatisfy { $0.low == $0.high }, "nothing to vary when it isn't counted")
+    }
+
+    /// Late means due before today, so looking further ahead never changes it.
+    func testLateIncomeIsEveryMissedPaymentWhateverTheRange() {
+        let today = day("2026-12-26")
+        var l = Ledger()
+        l.add(Entry(cents: 100_000, label: "Cash", day: day("2026-08-01")))
+        func income(_ label: String, _ cents: Cents, _ from: String, _ cadence: Cadence = .monthly, total: Int? = nil, auto: Bool = false, active: Bool = true) {
+            l.rules.append(Rule(cents: cents, label: label, cadence: cadence, anchor: day(from), total: total, active: active, auto: auto))
+        }
+        income("Client", 45_000, "2026-10-23")
+        income("Invoice", 30_000, "2025-11-30", total: 1)
+        income("Due today", 1_000, "2026-12-26")
+        income("Tomorrow", 2_000, "2026-12-27")
+        income("Paused", 9_000, "2026-11-01", active: false)
+        l.rules.append(Rule(cents: -5_000, label: "Late bill", cadence: .monthly, anchor: day("2026-12-20"), auto: false))
+        for days in [30, 91, 182, 365] {
+            let p = l.project(today: today, days: days), without = l.project(today: today, days: days, includeOverdueIncome: false)
+            XCTAssertEqual(p.lateIncome.map(\.label), ["Invoice", "Client", "Client", "Client"], "oldest first, \(days) days")
+            XCTAssertEqual(p.overdueIncome, 165_000)
+            XCTAssertEqual(p.endBalance - without.endBalance, 165_000)
+            XCTAssertTrue(without.steps.contains { $0.occurrence.label == "Due today" }, "not late until tomorrow")
+            XCTAssertTrue(without.steps.contains { $0.occurrence.label == "Late bill" }, "a late bill still has to be paid")
+        }
     }
 
     func testEverydaySpendingSlopesTheForecastAndMovesTheRunway() {
@@ -79,6 +182,7 @@ final class ForecastAndHistoryTests: XCTestCase {
         let preview = ledger.project(today: today, days: 8, everyday: 100, includeOverdueIncome: false)
         XCTAssertEqual(full.overdueIncome, 120_000)
         XCTAssertEqual(preview.overdueIncome, full.overdueIncome)
+        XCTAssertEqual(full.lateIncome.map(\.day), [day("2026-10-16"), day("2026-10-23")], "on the days it was due")
         XCTAssertEqual(preview.endBalance, full.endBalance - 120_000)
         XCTAssertEqual(preview.steps.filter { $0.occurrence.label == "Retainer" }.map(\.occurrence.day),
                        [today, day("2026-11-06")])
