@@ -60,16 +60,16 @@ export async function writeLedger(l: Ledger, day: string): Promise<void> {
   const tmp = new File(dir(), "ledger.json.tmp");
   if (tmp.exists) tmp.delete();
   tmp.create();
-  await tmp.write(text);
-  if (f.exists) f.delete();
-  tmp.move(f);
+  // The plain write, move and copy finish later. Without a pause in here, two saves at once can't trip over each other.
+  tmp.writeSync(text);
+  tmp.moveSync(f, { overwrite: true });
 }
 
 /** An unreadable file is set aside rather than overwritten. */
 export function setAsideUnreadable(): void {
   if (!native) return;
   const f = ledgerFile();
-  if (f.exists) f.move(new File(dir(), `ledger-unreadable-${Date.now()}.json`));
+  if (f.exists) f.moveSync(new File(dir(), `ledger-unreadable-${Date.now()}.json`));
 }
 
 function backupOncePerDay(current: File, day: string) {
@@ -77,7 +77,7 @@ function backupOncePerDay(current: File, day: string) {
     const b = backupsDir();
     const target = new File(b, `ledger-${day}.json`);
     if (target.exists) return;
-    current.copy(target);
+    current.copySync(target);
     const old = b.list()
       .filter((x): x is File => x instanceof File && /^ledger-\d{4}-\d{2}-\d{2}\.json$/.test(x.name))
       .sort((a, c) => (a.name < c.name ? 1 : -1))
