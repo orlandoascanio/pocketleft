@@ -2,35 +2,22 @@
 // They ship inside the apps, so no service ever learns what someone subscribes to.
 //
 //   npm pack simple-icons@16.41.0 && mkdir simple-icons && tar xzf simple-icons-16.41.0.tgz -C simple-icons --strip-components=1
-//   npm pack simple-icons@11.15.0 && mkdir simple-icons-11 && tar xzf simple-icons-11.15.0.tgz -C simple-icons-11 --strip-components=1
-//   node web/scripts/build-brands.mjs simple-icons simple-icons-11
-//
-// The second package is only for ASK_FIRST: companies whose rules ask for permission to show their logo, which newer
-// versions of Simple Icons left out for that reason. To drop them all, empty that list and run this again.
+//   node web/scripts/build-brands.mjs simple-icons
 //
 // Logos come from Simple Icons (CC0). They remain trademarks of their owners and only identify the service.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [source, older] = process.argv.slice(2);
-if (!source || !older) throw new Error("Pass the folders of both unpacked simple-icons packages.");
+const source = process.argv[2];
+if (!source) throw new Error("Pass the folder of an unpacked simple-icons package.");
 
 // slug | names people type, longest match wins | options
 // "exact": an everyday word too, so it only counts as the whole name (plan words like "Premium" aside).
 // A service can have two lines, one of them exact.
 // "bg/fg": the colors of the service's own app icon, where they aren't the logo on its brand color. A third is the color of its tile,
 // when that isn't its brand color: Netflix takes the black of its icon, since so many other brands are red.
-const ASK_FIRST = `
-adobe | adobe, photoshop, lightroom, acrobat
-adobecreativecloud | adobe creative cloud, creative cloud
-openai | chatgpt, chat gpt, openai | FFFFFF/000000/000000
-disneyplus | disney, disney plus | 0B1B4D/FFFFFF/113CCF
-amazon | amazon, amazon prime, amazon music, prime video, kindle unlimited | FF9900/000000
-amazon | prime | exact
-microsoft | microsoft, microsoft 365, office 365, onedrive, copilot pro | 0078D4/FFFFFF/0078D4
-xbox | xbox, game pass
-canva | canva
-slack | slack
-`;
+//
+// Left out until their owners give permission, as their rules ask: Adobe, Microsoft, Xbox, OpenAI (ChatGPT), Slack, Canva and
+// Amazon. Disney+ too, whose rules aren't clear. Commit 58b9423 has their lines and artwork.
 const BRANDS = `
 netflix | netflix | 000000/E50914/000000
 spotify | spotify
@@ -180,14 +167,11 @@ vodafone | vodafone
 movistar | movistar
 o2 | o2 | exact
 orange | orange | exact
-`;
-const parse = (list) => list.trim().split("\n").filter(Boolean).map((line) => line.split("|").map((part) => part.trim()));
+`.trim().split("\n").map((line) => line.split("|").map((part) => part.trim()));
 
 const icons = JSON.parse(readFileSync(`${source}/data/simple-icons.json`, "utf8"));
 const slugOf = (icon) => icon.slug ?? icon.title.toLowerCase().replaceAll("+", "plus").replaceAll(".", "dot").replaceAll("&", "and").normalize("NFD").replace(/[^a-z\d]/g, "");
 const bySlug = new Map(icons.map((icon) => [slugOf(icon), icon]));
-const olderIcons = JSON.parse(readFileSync(`${older}/_data/simple-icons.json`, "utf8"));
-const olderBySlug = new Map((olderIcons.icons ?? olderIcons).map((icon) => [slugOf(icon), icon]));
 
 const luminance = (hex) => {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -219,15 +203,11 @@ const lookalike = (hex) => {
   return Math.min(...gaps) <= 25 ? gaps.indexOf(Math.min(...gaps)) : -1;
 };
 
-const all = [...parse(BRANDS).map((brand) => [...brand, bySlug, source]), ...parse(ASK_FIRST).map((brand) => [...brand, olderBySlug, older])];
-const brands = all.map((entry) => {
-  const folder = entry.pop(), known = entry.pop(), [slug, names, option = ""] = entry;
-  // Disney+ was never in Simple Icons.
-  const file = slug === "disneyplus" ? new URL("disneyplus.svg", import.meta.url) : `${folder}/icons/${slug}.svg`;
-  const icon = slug === "disneyplus" ? { hex: "113CCF" } : known.get(slug);
+const brands = BRANDS.map(([slug, names, option = ""]) => {
+  const icon = bySlug.get(slug);
   if (!icon) throw new Error(`simple-icons has no "${slug}"`);
   if (icon.license) throw new Error(`"${slug}" has its own license (${icon.license.type}): check it before shipping`);
-  const path = spaceArcs(readFileSync(file, "utf8").match(/<path d="([^"]+)"/)[1]);
+  const path = spaceArcs(readFileSync(`${source}/icons/${slug}.svg`, "utf8").match(/<path d="([^"]+)"/)[1]);
   const own = option.match(/^([0-9A-F]{6})\/([0-9A-F]{6})(?:\/([0-9A-F]{6}))?$/), hex = own?.[3] ?? icon.hex.toUpperCase();
   const light = own ? [own[1], own[2]] : [hex, 1.05 / (luminance(hex) + 0.05) >= 2 ? "FFFFFF" : "000000"];
   // A near-black logo would vanish on a dark background, so there it turns white, as those services do themselves.

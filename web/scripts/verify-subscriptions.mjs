@@ -134,18 +134,10 @@ for (const [label, slug] of [
   ["Gym", undefined],
   ["", undefined],
   ["Domain renewal", undefined],
-  ["Adobe Creative Cloud", "adobecreativecloud"],
-  ["Adobe Photoshop", "adobe"],
-  ["ChatGPT Plus", "openai"],
-  ["Disney+", "disneyplus"],
-  ["Amazon Prime", "amazon"],
-  ["Prime", "amazon"],
-  ["Prime rib club", undefined],
-  ["Microsoft 365 Family", "microsoft"],
-  ["Xbox Game Pass", "xbox"],
-  ["Canva Pro", "canva"],
-  ["Slack", "slack"],
+  ["Adobe Creative Cloud", undefined],
 ]) assert.equal(context.PocketBrands.named(label)?.slug, slug, `Logo for "${label}"`);
+// Netflix keeps its black icon on a gray tile, apart from the many red brands.
+{ const { bg, fg, tint } = context.PocketBrands.named("Netflix"); assert.deepEqual([bg, fg, tint], ["000000", "E50914", "5E5E5E"]); }
 // Both apps carry the same logos: run build-brands.mjs again if only one changed.
 const macLogos = new URL("../../mac/Sources/PocketCore/BrandData.swift", import.meta.url);
 if (existsSync(macLogos)) {
