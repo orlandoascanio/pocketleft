@@ -103,7 +103,7 @@ final class SubscriptionTests: XCTestCase {
         // Spotify's green looks like none of them, but iCloud's logo is blue: nothing without a logo is blue next to it.
         let mixed = SubscriptionSummary(ledger: Ledger(rules: Array(rules[2...])), today: today)
         let beside = mixed.colors(of: 7) { Brand.named($0.label) }
-        XCTAssertEqual(Set(beside.keys), Set([rules[4].id, rules[5].id, rules[7].id]))
+        XCTAssertEqual(Set(beside.keys), Set([rules[5].id, rules[7].id]))
         XCTAssertFalse(beside.values.contains(0))
     }
 
@@ -160,7 +160,17 @@ final class SubscriptionTests: XCTestCase {
             ("Gym", nil),
             ("", nil),
             ("Domain renewal", nil),
-            ("Adobe Creative Cloud", nil),
+            ("Adobe Creative Cloud", "adobecreativecloud"),
+            ("Adobe Photoshop", "adobe"),
+            ("ChatGPT Plus", "openai"),
+            ("Disney+", "disneyplus"),
+            ("Amazon Prime", "amazon"),
+            ("Prime", "amazon"),
+            ("Prime rib club", nil),
+            ("Microsoft 365 Family", "microsoft"),
+            ("Xbox Game Pass", "xbox"),
+            ("Canva Pro", "canva"),
+            ("Slack", "slack"),
         ]
         for (label, slug) in cases { XCTAssertEqual(Brand.named(label)?.slug, slug, label) }
     }

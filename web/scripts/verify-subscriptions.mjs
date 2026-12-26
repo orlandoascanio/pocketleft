@@ -134,7 +134,17 @@ for (const [label, slug] of [
   ["Gym", undefined],
   ["", undefined],
   ["Domain renewal", undefined],
-  ["Adobe Creative Cloud", undefined],
+  ["Adobe Creative Cloud", "adobecreativecloud"],
+  ["Adobe Photoshop", "adobe"],
+  ["ChatGPT Plus", "openai"],
+  ["Disney+", "disneyplus"],
+  ["Amazon Prime", "amazon"],
+  ["Prime", "amazon"],
+  ["Prime rib club", undefined],
+  ["Microsoft 365 Family", "microsoft"],
+  ["Xbox Game Pass", "xbox"],
+  ["Canva Pro", "canva"],
+  ["Slack", "slack"],
 ]) assert.equal(context.PocketBrands.named(label)?.slug, slug, `Logo for "${label}"`);
 // Both apps carry the same logos: run build-brands.mjs again if only one changed.
 const macLogos = new URL("../../mac/Sources/PocketCore/BrandData.swift", import.meta.url);
