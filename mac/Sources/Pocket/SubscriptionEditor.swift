@@ -6,6 +6,7 @@ struct SubscriptionEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var state: EditorState
     let existing: Rule?
+    var suggestion: SubscriptionSuggestion? = nil
     @State private var showOptions = false
     @FocusState private var nameFocused: Bool
 
@@ -57,6 +58,10 @@ struct SubscriptionEditor: View {
                 }
                 .padding(8)
             }
+            if let suggestion {
+                Text(suggestionNote(suggestion)).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             DisclosureGroup("More Options", isExpanded: $showOptions) {
                 options.padding(.top, 10)
             }
@@ -87,10 +92,16 @@ struct SubscriptionEditor: View {
         .tint(Palette.accent)
         .onAppear {
             state.store = store
-            state.startSubscription(existing)
+            if let suggestion { state.startSubscription(from: suggestion, today: store.today) } else { state.startSubscription(existing) }
             showOptions = !state.times.isEmpty || (existing != nil && state.category != "subscriptions")
-            nameFocused = existing == nil
+            nameFocused = existing == nil && suggestion == nil
         }
+    }
+
+    private func suggestionNote(_ suggestion: SubscriptionSuggestion) -> String {
+        let paid = "Filled in from your payment on \(suggestion.lastPaid.localDate.formatted(.dateTime.month(.abbreviated).day()))."
+        guard let months = suggestion.unmatchedMonths else { return paid + " Check the billing cycle before you add it." }
+        return paid + " It covered \(months) months, so \(store.money.string(abs(suggestion.centsPerRenewal))) is the price for one."
     }
 
     @ViewBuilder private var savingNotice: some View {

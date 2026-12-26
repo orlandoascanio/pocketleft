@@ -98,7 +98,7 @@ struct SyncSection: View {
         } message: {
             Text(store.outbox.isEmpty
                  ? "Your entries stay on this Mac as a local copy, but stop syncing with your phone."
-                 : "Your entries stay on this Mac, but \(store.outbox.count) change\(store.outbox.count == 1 ? "" : "s") not synced yet will be dropped.")
+                 : "Your entries stay on this Mac, including \(store.outbox.count) change\(store.outbox.count == 1 ? "" : "s") that never synced. Those won't reach your other devices.")
         }
         .alert("Remove this device?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {

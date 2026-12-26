@@ -13,6 +13,9 @@ struct SubscriptionsView: View {
 
     var body: some View {
         let summary = SubscriptionSummary(ledger: store.ledger, today: store.today)
+        let suggestions = store.subscriptionSuggestions
+        let suggestedRules = Set(suggestions.compactMap { $0.rule?.id })
+        let otherRepeating = summary.otherRepeating.filter { !suggestedRules.contains($0.id) }
         // A subscription can be paused or deleted while it's crossed off.
         let without = crossedOff.intersection(summary.active.map(\.id))
         let picked = summary.colors(of: Categories.subscriptionTints.count) { BrandLogo.brand(for: $0.label) }
@@ -27,8 +30,9 @@ struct SubscriptionsView: View {
                 }
                 SaveFailureView()
                 if summary.active.isEmpty && summary.paused.isEmpty {
-                    SubscriptionsEmptyView(canInclude: !summary.otherRepeating.isEmpty)
+                    SubscriptionsEmptyView(canInclude: !summary.otherRepeating.isEmpty || !suggestions.isEmpty)
                 }
+                if !suggestions.isEmpty { found(suggestions) }
                 if !summary.active.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         SubscriptionCostHeader(summary: summary, without: without, period: $period,
@@ -46,10 +50,10 @@ struct SubscriptionsView: View {
                     }
                 }
                 reminders
-                if !summary.otherRepeating.isEmpty {
+                if !otherRepeating.isEmpty {
                     DisclosureGroup {
                         Card {
-                            ForEach(summary.otherRepeating) { rule in
+                            ForEach(otherRepeating) { rule in
                                 HStack {
                                     MoneyRow(category: rule.category, title: rule.label, note: rule.cadence.name,
                                              cents: rule.cents, dimmed: !rule.active)
@@ -61,7 +65,7 @@ struct SubscriptionsView: View {
                             }
                         }.padding(.top, 8)
                     } label: {
-                        Text("Add from repeating payments (\(summary.otherRepeating.count))")
+                        Text("Add from repeating payments (\(otherRepeating.count))")
                             .font(.callout.weight(.medium))
                     }
                 }
@@ -114,6 +118,48 @@ struct SubscriptionsView: View {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
             if on { crossedOff.formUnion(ids) } else { crossedOff.subtract(ids) }
         }
+    }
+
+    /// Payments already filed under Subscriptions, one step away from being tracked.
+    private func found(_ suggestions: [SubscriptionSuggestion]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title: "Found in your payments", meta: "not tracked yet", inset: 0)
+            Card {
+                ForEach(suggestions) { suggestion in
+                    HStack(spacing: 8) {
+                        SubscriptionBadge(label: suggestion.label, color: BrandLogo.brand(for: suggestion.label)?.tint ?? Palette.muted)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(suggestion.label).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                            Text(note(suggestion)).font(.callout).foregroundStyle(Palette.muted).lineLimit(1)
+                        }
+                        .padding(.leading, 4)
+                        Spacer(minLength: 8)
+                        store.money.quietCents(-suggestion.cents, size: 15).monospacedDigit()
+                        Button {
+                            if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
+                            else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
+                        } label: {
+                            Text(suggestion.rule == nil ? "Add…" : "Include").frame(minWidth: 48)
+                        }
+                        .accessibilityLabel("\(suggestion.rule == nil ? "Add" : "Include") \(suggestion.label) in Subscriptions")
+                        .disabled(store.loadError != nil)
+                        Button { store.hideSuggestion(suggestion) } label: {
+                            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                        .help("Hide until you pay for it again")
+                        .accessibilityLabel("Hide \(suggestion.label)")
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                }
+            }
+        }
+    }
+
+    private func note(_ suggestion: SubscriptionSuggestion) -> String {
+        let paid = "Paid \(suggestion.lastPaid.localDate.formatted(.dateTime.month(.abbreviated).day()))"
+        if let rule = suggestion.rule { return "\(rule.cadence.name) · \(paid)" }
+        return suggestion.unmatchedMonths.map { "\(paid) for \($0) months" } ?? paid
     }
 
     private func renewals(_ summary: SubscriptionSummary, without: Set<UUID>, colors: [UUID: Color]) -> some View {

@@ -98,6 +98,8 @@ final class Store: ObservableObject {
         }
     }
     @Published var hideDesktopBalance: Bool { didSet { defaults.set(hideDesktopBalance, forKey: "hideDesktopBalance") } }
+    /// Suggestions someone hid, with the payment they hid them at. A newer payment brings one back.
+    @Published private(set) var hiddenSuggestions: [String: String] { didSet { defaults.set(hiddenSuggestions, forKey: "hiddenSubscriptionSuggestions") } }
     @Published var paydayCushion: Cents { didSet { defaults.set(paydayCushion, forKey: "paydayCushion") } }
     @Published var paydayDate: String { didSet { defaults.set(paydayDate, forKey: "paydayDate") } }
     /// Newest first. Entries keep these ids until the account answers with its own (see `flush`).
@@ -165,7 +167,8 @@ final class Store: ObservableObject {
     private var syncInFlight = false
     private var sendingOpID: UUID?
     private var syncAgain = false
-    private var subscriptionSyncAvailable = false
+    /// Whether the server stores subscription membership. Nil until it answers for the first time since launch.
+    private var subscriptionSyncAvailable: Bool?
     var connected: Bool { accountKey != nil }
     /// Changes still on their way to the account, and ones that need a look before retrying.
     var outbox: [PendingOp] { journal.outbox }
@@ -354,6 +357,7 @@ final class Store: ObservableObject {
         range = [30, 91, 182, 365].contains(r) ? r : 91
         includeEveryday = defaults.object(forKey: "includeEveryday") as? Bool ?? true
         hideDesktopBalance = defaults.bool(forKey: "hideDesktopBalance")
+        hiddenSuggestions = defaults.dictionary(forKey: "hiddenSubscriptionSuggestions") as? [String: String] ?? [:]
         paydayCushion = defaults.integer(forKey: "paydayCushion")
         paydayDate = defaults.string(forKey: "paydayDate") ?? ""
         statementImports = defaults.data(forKey: "statementImports")
@@ -661,8 +665,18 @@ final class Store: ObservableObject {
         return true
     }
 
+    var subscriptionSuggestions: [SubscriptionSuggestion] {
+        ledger.subscriptionSuggestions(today: today).filter { suggestion in
+            guard let hidden = hiddenSuggestions[suggestion.id] else { return true }
+            return hidden < suggestion.lastPaid.iso
+        }
+    }
+
+    func hideSuggestion(_ suggestion: SubscriptionSuggestion) { hiddenSuggestions[suggestion.id] = suggestion.lastPaid.iso }
+
     private func canSaveSubscription(_ membership: Bool?) -> Bool {
-        guard connected && membership != nil && !subscriptionSyncAvailable else { return true }
+        // Until the server answers, the change waits in the outbox like any other made offline.
+        guard connected && membership != nil && subscriptionSyncAvailable == false else { return true }
         saveError = "This sync server needs the Subscriptions update before it can save subscription changes. Update its SQL, then sync again."
         return false
     }
@@ -1157,7 +1171,7 @@ final class Store: ObservableObject {
         await syncNow()
     }
 
-    /// Stops syncing. This Mac keeps everything as its local ledger; changes not yet sent are dropped.
+    /// Stops syncing. This Mac keeps everything as its local ledger, including changes that were never sent.
     @discardableResult
     func disconnect() -> Bool {
         guard connected else { return true }

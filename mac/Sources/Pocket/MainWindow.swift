@@ -15,7 +15,7 @@ extension FocusedValues {
 
 struct EditTarget: Identifiable {
     /// An existing entry or plan, or a new entry (optionally carrying what was typed in the menu).
-    enum Kind { case entry(Entry), rule(Rule), new(EntryDraft?), subscription(Rule?) }
+    enum Kind { case entry(Entry), rule(Rule), new(EntryDraft?), subscription(Rule?), subscriptionFrom(SubscriptionSuggestion) }
     let kind: Kind
     let id = UUID()
 }
@@ -247,6 +247,8 @@ struct EditSheet: View {
     var body: some View {
         if case let .subscription(rule) = target.kind {
             SubscriptionEditor(state: state, existing: rule)
+        } else if case let .subscriptionFrom(suggestion) = target.kind {
+            SubscriptionEditor(state: state, existing: nil, suggestion: suggestion)
         } else {
             entrySheet
         }
@@ -267,7 +269,7 @@ struct EditSheet: View {
                 case .rule(let r): state.load(r)
                 case .new(let draft?): state.load(draft)
                 case .new(nil): state.showDetails = true; state.focusAmount += 1
-                case .subscription: break
+                case .subscription, .subscriptionFrom: break
                 }
             }
             .onChange(of: state.saved) { _, _ in dismiss() }

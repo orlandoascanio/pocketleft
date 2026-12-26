@@ -98,6 +98,12 @@ struct HistoryView: View {
                                     if store.canSaveAsPreset(e) {
                                         Button("Save as Quick-Add Button") { store.saveAsPreset(e.id) }
                                     }
+                                    if let suggestion = store.ledger.subscriptionSuggestion(for: e, today: store.today) {
+                                        Button(suggestion.rule == nil ? "Add to Subscriptions…" : "Show in Subscriptions") {
+                                            if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
+                                            else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
+                                        }
+                                    }
                                     Divider()
                                     Button("Delete…", role: .destructive) { pendingDelete = e }
                                 }

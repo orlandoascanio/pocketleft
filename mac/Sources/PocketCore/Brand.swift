@@ -26,11 +26,7 @@ public struct Brand: Sendable {
 
     /// The service a subscription's name refers to: "Netflix Premium" is Netflix. The longest name wins, so "Apple Music" isn't Apple.
     public static func named(_ label: String) -> Brand? {
-        var letters = ""
-        for scalar in label.decomposedStringWithCanonicalMapping.lowercased().unicodeScalars where scalar.properties.generalCategory != .nonspacingMark {
-            letters.unicodeScalars.append(("a"..."z").contains(scalar) || ("0"..."9").contains(scalar) ? scalar : " ")
-        }
-        let text = letters.split(separator: " ").joined(separator: " ")
+        let text = words(label).joined(separator: " ")
         let padded = " \(text) "
         var best: (brand: Brand, length: Int)?
         for brand in all {
@@ -42,5 +38,21 @@ public struct Brand: Sendable {
             }
         }
         return best?.brand
+    }
+
+    /// A name without its plan, to match a service Pocket has no logo for: "ChatGPT Plus" is "chatgpt".
+    static func serviceName(_ label: String) -> String {
+        let all = words(label)
+        let service = all.filter { !planWords.contains($0) }
+        let result = (service.isEmpty ? all : service).joined(separator: " ")
+        return result.isEmpty ? label.lowercased() : result
+    }
+
+    private static func words(_ label: String) -> [Substring] {
+        var letters = ""
+        for scalar in label.decomposedStringWithCanonicalMapping.lowercased().unicodeScalars where scalar.properties.generalCategory != .nonspacingMark {
+            letters.unicodeScalars.append(("a"..."z").contains(scalar) || ("0"..."9").contains(scalar) ? scalar : " ")
+        }
+        return letters.split(separator: " ")
     }
 }

@@ -21,6 +21,39 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertFalse(once.isSubscription)
     }
 
+    func testSuggestionsComeFromPaymentsFiledUnderSubscriptions() throws {
+        let day = { Day(iso: $0)! }
+        let now = day("2026-12-26")
+        func paid(_ label: String, _ cents: Cents, _ iso: String, rule: UUID? = nil, category: String? = "subscriptions") -> Entry {
+            Entry(cents: -cents, label: label, day: day(iso), category: category, ruleID: rule)
+        }
+        let chat = Rule(cents: -2000, label: "CHATGPT plus", cadence: .monthly, anchor: day("2026-10-24"), posted: 3, category: "subscriptions")
+        let google = Rule(cents: -999, label: "Google AI Pro", cadence: .monthly, anchor: day("2026-12-06"), posted: 1)
+        let gym = Rule(cents: -3000, label: "Gym", cadence: .monthly, anchor: day("2027-01-02"), subscription: false)
+        let ledger = Ledger(entries: [
+            paid("ChatGPT · Sep", 2000, "2026-10-11"), paid("ChatGPT - Nov", 2000, "2026-12-01"),
+            paid("Google AI Pro", 999, "2026-12-06", rule: google.id), paid("Gym", 3000, "2026-12-02"),
+            paid("Spotify premium (2 months)", 699, "2026-12-02"),
+            paid("Twinby", 2202, "2026-10-11"), paid("Twinby (3 Months)", 2202, "2026-12-09"),
+            paid("Hosting", 500, "2026-11-20"), paid("Hosting", 500, "2026-12-20"),
+            paid("Ancient", 500, "2025-10-01"), paid("Lunch", 1200, "2026-12-20", category: "food"),
+        ], rules: [chat, google, gym])
+        let found = ledger.subscriptionSuggestions(today: now)
+        XCTAssertEqual(found.map(\.label), ["Hosting", "Twinby", "Google AI Pro", "Spotify premium"])
+        XCTAssertEqual(found[0].cadence, .monthly)
+        XCTAssertEqual(found[1].cadence, .quarterly)
+        XCTAssertEqual(found[1].nextRenewal(cadence: .quarterly, today: now), day("2027-03-09"))
+        XCTAssertEqual(found[2].rule?.id, google.id, "An existing schedule is included, never added twice")
+        XCTAssertEqual(found[3].unmatchedMonths, 2)
+        XCTAssertEqual(found[3].cadence, .monthly)
+        XCTAssertEqual(found[3].centsPerRenewal, Int((Double(found[3].cents) / 2).rounded()))
+        XCTAssertEqual(found[3].nextRenewal(cadence: .monthly, today: now), day("2027-02-02"))
+        XCTAssertEqual(found[3].nextRenewal(cadence: .yearly, today: now), day("2027-12-02"))
+
+        XCTAssertNil(ledger.subscriptionSuggestion(for: ledger.entries[0], today: now), "ChatGPT is already tracked")
+        XCTAssertEqual(ledger.subscriptionSuggestion(for: ledger.entries[10], today: now)?.label, "Lunch")
+    }
+
     func testTotalsNormalizeCadencesAndExcludePausedFinishedAndNonSubscriptions() {
         let rules = [
             Rule(cents: -100, label: "Weekly", cadence: .weekly, anchor: today, subscription: true),

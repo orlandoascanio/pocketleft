@@ -399,7 +399,27 @@ extension AccountSyncTests {
         XCTAssertFalse(store.addRule(rule))
         XCTAssertTrue(store.ledger.rules.isEmpty)
         XCTAssertTrue(store.outbox.isEmpty)
-        XCTAssertNotNil(store.saveError)
+        XCTAssertTrue(try XCTUnwrap(store.saveError).contains("Update its SQL"))
+    }
+
+    func testSubscriptionChangesQueueWhileServerIsUnreachableAndDisconnectKeepsThem() async throws {
+        MockAccount.reset(balance: 100)
+        MockAccount.failure = .cannotFindHost
+        let keys = AccountKeyStore.memory()
+        keys.save(MockAccount.key)
+        let store = try makeStore(keys)
+        await store.syncNow()
+        XCTAssertNotNil(store.addEntry(cents: -650, label: "Coffee", day: .today, category: "food"))
+        XCTAssertTrue(store.addRule(Rule(cents: -999, label: "Cloud", cadence: .monthly, anchor: Day.today.adding(days: 2))))
+        let id = try XCTUnwrap(store.ledger.rules.first).id
+
+        XCTAssertTrue(store.setSubscription(id, true))
+        XCTAssertNil(store.saveError)
+        XCTAssertTrue(store.outbox.contains { $0.function == "pocket_subscription_set" })
+
+        XCTAssertTrue(store.disconnect())
+        XCTAssertEqual(store.balance, -650)
+        XCTAssertTrue(try XCTUnwrap(store.ledger.rules.first).isSubscription)
     }
 
     func testSettingUpAnEmptyServerMovesThisMacsMoneyThereOnce() async throws {

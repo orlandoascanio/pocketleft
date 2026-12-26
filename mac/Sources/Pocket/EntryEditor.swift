@@ -40,7 +40,14 @@ final class EditorState: ObservableObject {
             if mode == .new && !confirmTouched { confirm = !spent }
         }
     }
-    @Published var frequency: Frequency = .once
+    @Published var frequency: Frequency = .once {
+        didSet {
+            // The suggested renewal follows the billing cycle until someone picks a date.
+            guard let suggestion, let suggestedDate, date == suggestedDate, frequency != oldValue, let cadence = frequency.cadence, let store else { return }
+            date = suggestion.nextRenewal(cadence: cadence, today: store.today).localDate
+            self.suggestedDate = date
+        }
+    }
     @Published var amount = "" {
         didSet {
             if let sign = amount.first, sign == "+" || sign == "-" {
@@ -76,6 +83,9 @@ final class EditorState: ObservableObject {
 
     weak var store: Store?
     private var subscriptionOnly = false
+    /// The past payment a new subscription is being filled in from.
+    private(set) var suggestion: SubscriptionSuggestion?
+    private var suggestedDate: Date?
 
     var day: Day { Day(date) }
     var isFuture: Bool { day > Day.today }
@@ -111,6 +121,8 @@ final class EditorState: ObservableObject {
     }
 
     func reset() {
+        suggestion = nil
+        suggestedDate = nil
         subscriptionOnly = false
         mode = .new
         spent = true
@@ -172,6 +184,18 @@ final class EditorState: ObservableObject {
         categoryTouched = true
         showDetails = true
         focusAmount += 1
+    }
+
+    /// Fill the form from a payment already in History. It starts at the next renewal, so that payment isn't logged again.
+    func startSubscription(from suggestion: SubscriptionSuggestion, today: Day) {
+        startSubscription()
+        label = suggestion.label
+        amount = Money.edit(suggestion.centsPerRenewal)
+        category = suggestion.category ?? "subscriptions"
+        frequency = Frequency(rawValue: suggestion.cadence.rawValue) ?? .monthly
+        date = suggestion.nextRenewal(cadence: suggestion.cadence, today: today).localDate
+        self.suggestion = suggestion
+        suggestedDate = date
     }
 
     /// Fill the form from a quick-add button that asks for the amount each time.

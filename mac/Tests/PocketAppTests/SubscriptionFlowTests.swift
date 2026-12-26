@@ -34,6 +34,33 @@ final class SubscriptionFlowTests: XCTestCase {
         XCTAssertEqual(store.ledger.rules[0].category, "apps")
     }
 
+    func testAddingFromAPastPaymentKeepsTheBalanceAndClearsTheSuggestion() throws {
+        let store = try store()
+        let paid = store.today.adding(days: -10)
+        XCTAssertNotNil(store.addEntry(cents: -699, label: "Spotify", day: paid, category: "subscriptions"))
+        let suggestion = try XCTUnwrap(store.subscriptionSuggestions.first)
+        let state = EditorState(); state.store = store
+        state.startSubscription(from: suggestion, today: store.today)
+        XCTAssertEqual(state.day, paid.adding(months: 1))
+        state.frequency = .yearly
+        XCTAssertEqual(state.day, paid.adding(years: 1), "The renewal follows the billing cycle")
+        XCTAssertTrue(state.subscriptionChargesOnSave.isEmpty)
+        XCTAssertTrue(state.save())
+        XCTAssertEqual(store.balance, -699)
+        XCTAssertEqual(store.ledger.entries.count, 1)
+        XCTAssertTrue(try XCTUnwrap(store.ledger.rules.first).isSubscription)
+        XCTAssertTrue(store.subscriptionSuggestions.isEmpty)
+    }
+
+    func testHiddenSuggestionReturnsWithANewerPayment() throws {
+        let store = try store()
+        XCTAssertNotNil(store.addEntry(cents: -1100, label: "Radio", day: store.today.adding(days: -40), category: "subscriptions"))
+        store.hideSuggestion(try XCTUnwrap(store.subscriptionSuggestions.first))
+        XCTAssertTrue(store.subscriptionSuggestions.isEmpty)
+        XCTAssertNotNil(store.addEntry(cents: -1100, label: "Radio", day: store.today.adding(days: -9), category: "subscriptions"))
+        XCTAssertEqual(store.subscriptionSuggestions.map(\.label), ["Radio"])
+    }
+
     func testNewSubscriptionUsesExistingEditorAndRoundTripsOnDisk() throws {
         let store = try store()
         let state = EditorState(); state.store = store
@@ -196,6 +223,22 @@ final class SubscriptionFlowTests: XCTestCase {
         }
         try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(many), size: NSSize(width: 800, height: 1500), path: path + "/subscriptions-many.png")
         try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(many), size: NSSize(width: 580, height: 1500), path: path + "/subscriptions-many-minimum.png")
+        let found = try self.store()
+        XCTAssertTrue(found.start(currency: "USD", cents: 240000, openAtLogin: false))
+        XCTAssertTrue(found.addRule(Rule(cents: -2000, label: "CHATGPT plus", cadence: .monthly, anchor: found.today.adding(days: 9), category: "subscriptions")))
+        XCTAssertTrue(found.addRule(Rule(cents: -1999, label: "Google AI Pro", cadence: .monthly, anchor: found.today.adding(days: 12))))
+        for (label, cents, days) in [("Google AI Pro", 1999, 18), ("Spotify premium (2 months)", 1100, 24), ("Twinby (3 Months)", 2400, 17), ("Proton VPN", 999, 70)] {
+            XCTAssertNotNil(found.addEntry(cents: -cents, label: label, day: found.today.adding(days: -days), category: "subscriptions"))
+        }
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(found), size: NSSize(width: 800, height: 1000), path: path + "/found-\(name).png")
+            try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(found), size: NSSize(width: 580, height: 800), path: path + "/found-minimum-\(name).png")
+            for suggestion in found.subscriptionSuggestions where suggestion.rule == nil {
+                try capture(EditSheet(target: EditTarget(kind: .subscriptionFrom(suggestion))).environmentObject(found),
+                            size: NSSize(width: 480, height: 640), path: path + "/found-editor-\(suggestion.label.prefix(6))-\(name).png")
+            }
+        }
         let empty = try self.store()
         NSApp.appearance = NSAppearance(named: .aqua)
         try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(empty), size: NSSize(width: 580, height: 560), path: path + "/subscriptions-empty.png")

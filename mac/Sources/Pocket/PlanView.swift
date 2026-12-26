@@ -388,6 +388,9 @@ extension PlanView {
             }
             .disabled(!r.active)
             Button(r.active ? "Pause" : "Resume") { store.setActive(r.id, !r.active) }
+            if r.cents < 0 && !r.isSubscription {
+                Button("Show in Subscriptions") { store.setSubscription(r.id, true) }
+            }
         }
         Divider()
         Button(r.isOnce ? "Remove…" : "Stop Repeating…", role: .destructive) { pendingStop = r }
