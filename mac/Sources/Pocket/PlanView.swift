@@ -258,7 +258,7 @@ private struct PaydayCard: View {
                    in: store.today.adding(days: 1).localDate...maxPayday.localDate, displayedComponents: .date)
         HStack(spacing: 6) {
             Text("Keep at least \(store.money.symbol)")
-            TextField("Cushion", text: $cushionText).frame(width: 95)
+            TextField("Cushion", text: $cushionText).frame(width: 95).amountInput($cushionText)
         }
         if !store.paydayDate.isEmpty, suggestedPayday != nil {
             Button("Use Next Scheduled Income") { store.paydayDate = "" }.buttonStyle(.link)
@@ -415,7 +415,7 @@ struct NextActions: View {
                     Text("Log it now with the real amount and date, or skip this one.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
-                        TextField("Amount", text: $amount).textFieldStyle(.roundedBorder).frame(width: 100)
+                        TextField("Amount", text: $amount).textFieldStyle(.roundedBorder).frame(width: 100).amountInput($amount)
                         DatePicker("Actual payment date", selection: $date, in: ...Date(), displayedComponents: .date).labelsHidden()
                     }
                     HStack {

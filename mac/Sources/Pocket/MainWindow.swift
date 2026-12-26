@@ -471,6 +471,7 @@ struct WaitingCard: View {
                     TextField("Amount", text: $amount, prompt: Text(store.money.placeholder))
                         .textFieldStyle(.roundedBorder).frame(width: 110).monospacedDigit()
                         .focused($amountFocused)
+                        .amountInput($amount)
                         .accessibilityLabel(income ? "Amount that arrived" : "Amount paid")
                         .onSubmit(confirm)
                     Text("on").foregroundStyle(.secondary)

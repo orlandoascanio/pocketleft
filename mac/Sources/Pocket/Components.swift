@@ -388,6 +388,32 @@ struct AccentLinkButtonStyle: ButtonStyle {
     }
 }
 
+enum AmountInput {
+    /// Keeps only characters valid in a typed or pasted amount: ASCII digits, `.` and `,`,
+    /// plus a single leading `+`, `-`, or `−` when `allowsSign` is true.
+    static func filter(_ text: String, allowsSign: Bool = false) -> String {
+        var result = ""
+        result.reserveCapacity(text.count)
+        for ch in text {
+            if ("0"..."9").contains(ch) || ch == "." || ch == "," {
+                result.append(ch)
+            } else if allowsSign && result.isEmpty && (ch == "+" || ch == "-" || ch == "−") {
+                result.append(ch)
+            }
+        }
+        return result
+    }
+}
+
+extension View {
+    func amountInput(_ text: Binding<String>, allowsSign: Bool = false) -> some View {
+        onChange(of: text.wrappedValue) { _, newValue in
+            let filtered = AmountInput.filter(newValue, allowsSign: allowsSign)
+            if filtered != newValue { text.wrappedValue = filtered }
+        }
+    }
+}
+
 /// The amount, typed large. SwiftUI's plain TextField can clip its field editor when a large-font
 /// value is cleared while focused, so this keeps the native control and its editor at the same size.
 struct AmountField: NSViewRepresentable {
@@ -399,6 +425,7 @@ struct AmountField: NSViewRepresentable {
     var placeholderColor: NSColor = Palette.placeholderNS
     var showFocusRing = true
     var tightHeight = false
+    var allowsSign = true
     var accessibilityLabel = "Amount"
     var accessibilityHelp = "Enter an amount with up to two decimal places. Return moves to the description or saves the entry."
     @Environment(\.isEnabled) private var enabled
@@ -479,7 +506,31 @@ struct AmountField: NSViewRepresentable {
         var parent: AmountField
         init(_ parent: AmountField) { self.parent = parent }
         func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSTextField { parent.text = field.stringValue }
+            guard let field = notification.object as? NSTextField else { return }
+            let raw = field.stringValue
+            let filtered = AmountInput.filter(raw, allowsSign: parent.allowsSign)
+            if filtered != raw {
+                let editor = field.currentEditor() as? NSTextView
+                let selection = editor?.selectedRange()
+                editor?.unmarkText()
+                field.stringValue = filtered
+                if let editor {
+                    editor.string = filtered
+                    editor.font = field.font
+                    editor.textColor = parent.textColor
+                    if let font = field.font {
+                        editor.typingAttributes = [.font: font, .foregroundColor: parent.textColor]
+                    }
+                    if let selection {
+                        let rawNS = raw as NSString
+                        let prefix = rawNS.substring(to: min(selection.location, rawNS.length))
+                        let newLocation = min((AmountInput.filter(prefix, allowsSign: parent.allowsSign) as NSString).length,
+                                              (filtered as NSString).length)
+                        editor.setSelectedRange(NSRange(location: newLocation, length: 0))
+                    }
+                }
+            }
+            if parent.text != filtered { parent.text = filtered }
         }
         func controlTextDidBeginEditing(_ notification: Notification) { parent.focused = true }
         func controlTextDidEndEditing(_ notification: Notification) { parent.focused = false }

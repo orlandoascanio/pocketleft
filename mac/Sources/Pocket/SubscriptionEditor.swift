@@ -37,6 +37,7 @@ struct SubscriptionEditor: View {
                                 TextField("Price per renewal", text: $state.amount, prompt: Text(store.money.placeholder))
                                     .labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
                                     .monospacedDigit()
+                                    .amountInput($state.amount)
                                 Text(store.ledger.currency).font(.caption).foregroundStyle(.secondary)
                             }
                         }

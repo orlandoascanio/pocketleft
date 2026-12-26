@@ -359,6 +359,7 @@ struct PresetRow: View {
                 TextField("Button amount", text: $editor.amount, prompt: Text("Ask each time"))
                     .textFieldStyle(.roundedBorder).labelsHidden()
                     .frame(width: 110).monospacedDigit()
+                    .amountInput($editor.amount)
                     .onSubmit { editor.save(in: store) }
                 Picker("Button category", selection: $editor.category) {
                     Text("No category").tag(String?.none)
