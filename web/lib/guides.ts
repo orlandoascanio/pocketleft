@@ -112,9 +112,9 @@ export const GUIDES: Guide[] = [
     category: "Upcoming payments",
     minutes: 4,
     published: "2026-11-22",
-    updated: "2026-11-22",
-    image: "/media/subscriptions-light-2026-11-18.png",
-    imageAlt: "Pocket for Mac Subscriptions tab showing upcoming renewals and cost totals",
+    updated: "2026-12-26",
+    image: "/media/subscriptions-light-2026-12-26.png",
+    imageAlt: "Pocket for Mac Subscriptions tab showing cost totals, tiles sized by cost, and upcoming renewals",
     imageWidth: 2000,
     imageHeight: 1560,
     related: ["getting-started", "manual-vs-bank-sync", "menu-bar-balance"],
@@ -146,7 +146,15 @@ export const GUIDES: Guide[] = [
         title: "Read the monthly cost and the next 30 days separately",
         paragraphs: [
           "A $12 monthly plan and a $60 yearly plan cost the equivalent of $17 per month and $204 per year. If both renew in the next 30 days, the upcoming total is $72. The monthly equivalent spreads the yearly charge across 12 months, while the upcoming total shows the charges actually scheduled in that window.",
-          "Use the 7- or 30-day menu to change the window. Select a subscription's renewal date or countdown to see when it is scheduled to charge.",
+          "Renewals lists every subscription by date, with the total for the next 30 days at the top. Below it, each group has its own total: the next 7 days, then month by month. The year ahead shows what you'll have paid by any day in the next year. Drag across the chart to change the day.",
+        ],
+      },
+      {
+        id: "try-without-one",
+        title: "See what you'd save without a subscription",
+        paragraphs: [
+          "Under What each one costs, every subscription is a tile, and bigger tiles cost more. Click a tile to cross it off. The totals drop, and Pocket shows what you'd save in a year without it. Click Put Back to restore everything.",
+          "This is only a preview. It doesn't pause the schedule in Pocket or cancel anything with the provider.",
         ],
       },
       {

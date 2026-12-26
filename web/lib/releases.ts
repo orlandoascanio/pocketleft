@@ -17,6 +17,27 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.0",
+    date: "2026-12-26",
+    title: "See what each subscription really costs.",
+    summary: "The redesigned Subscriptions tab in Pocket for Mac sizes every service by its cost, previews what you’d save without one, and adds up what you’ll pay over the next year.",
+    theme: "update",
+    highlights: [
+      { title: "Compare costs at a glance", description: "Each subscription is a tile, and bigger tiles cost more. Switch between monthly and yearly prices, with your totals above. Well-known services show their logo, matched by name on your device." },
+      { title: "Try dropping one", description: "Click a tile to cross it off and see what you’d save in a year without it. It’s only a preview, so nothing is paused or canceled. Choose Put Back to restore the total." },
+      { title: "Look a year ahead", description: "Drag across the chart to see what you’ll have paid by any day in the next year." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "Renewals are listed by date, with totals for the next 7 days and then for each month.",
+      "The Pocket web app has the same Subscriptions view.",
+      "Pocket has a new icon with the smiling pocket.",
+      "Performance improvements in forecasts, history search and statement import.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.0",
+    guideLinks: [{ title: "Track subscriptions on Mac", url: "/guides/track-subscriptions/" }],
+  },
+  {
     version: "1.7.0",
     date: "2026-12-24",
     title: "Import a PDF statement. Pair your phone with a scan.",

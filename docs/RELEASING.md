@@ -21,7 +21,7 @@ Keep the production signing identity and bundle ID compatible with the installed
 2. Build and test the disk image. The release script builds for Apple Silicon and Intel, signs the app and disk image, notarizes and staples both, then checks them with Gatekeeper.
 
    ```sh
-   pocket_version=1.7.0
+   pocket_version=1.8.0
    pocket_build=1
    VERSION="$pocket_version" BUILD_NUMBER="$pocket_build" \
      NOTARY_PROFILE=pocket-notary ./mac/build.sh --release
