@@ -5,7 +5,7 @@ import {
   type PressableProps, type StyleProp, type TextStyle, type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { categoryHue, categorySymbol } from "../core/categories";
+import { categoryHue, categorySymbol, type Category } from "../core/categories";
 import { Icon } from "./Icon";
 import { DISPLAY, radius, tint, useColors } from "./theme";
 
@@ -24,6 +24,24 @@ export function CategoryIcon({ category, cents, size = 36, symbol, dimmed }: {
     }}>
       <Icon name={symbol ?? categorySymbol(category, cents)} size={size * 0.48} color={color} />
     </View>
+  );
+}
+
+/** One category to pick. They're 88 wide, in a row that scrolls sideways. */
+export function CategoryTile({ category, selected, onPress }: { category: Category; selected: boolean; onPress: () => void }) {
+  const c = useColors();
+  const hue = c.hues[category.hue];
+  return (
+    <Pressable
+      onPress={() => { tap(); onPress(); }}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={category.name}
+      style={[styles.cat, { backgroundColor: selected ? tint(hue, 0.16) : c.surface, borderColor: selected ? hue : c.line }]}
+    >
+      <CategoryIcon category={category.id} cents={0} size={30} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: selected ? c.ink : c.muted, fontSize: 12, fontWeight: selected ? "700" : "500" }}>{category.name}</Text>
+    </Pressable>
   );
 }
 
@@ -249,6 +267,7 @@ const styles = StyleSheet.create({
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 50, borderRadius: 14, paddingHorizontal: 18 },
   buttonSmall: { minHeight: 34, borderRadius: 10, paddingHorizontal: 12 },
   buttonText: { fontSize: 17, fontWeight: "600", textAlign: "center", flexShrink: 1 },
+  cat: { alignItems: "center", gap: 6, borderRadius: 14, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 6, width: 88 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40 },
   seg: { flexDirection: "row", borderRadius: 11, padding: 3 },
   segItem: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", minHeight: 34, borderRadius: 8, paddingHorizontal: 4 },

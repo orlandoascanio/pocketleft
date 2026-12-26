@@ -91,6 +91,8 @@ export default function SettleSheet() {
         <Text style={{ color: c.muted, fontSize: 13, marginTop: 10, textAlign: "center", lineHeight: 18 }}>
           Skipping means this payment won’t happen.{rule.once ? "" : " The next one stays planned."}
         </Text>
+        <Button kind="plain" title={rule.once ? "Edit" : "Edit schedule"} style={{ marginTop: 10 }}
+          onPress={() => { leaving.current = true; router.replace({ pathname: "/entry", params: { rule: rule.id } }); }} />
       </ScrollView>
     </View>
   );

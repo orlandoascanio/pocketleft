@@ -106,6 +106,11 @@ export function shortDay(d: Day, now: Day = today()): string {
   return (d.slice(0, 4) === now.slice(0, 4) ? short : withYear).format(localDate(d));
 }
 
+/** "Jan 4", with the year only when it's far enough away to need it, so a date just past New Year stays short. */
+export function nearDay(d: Day, now: Day = today()): string {
+  return (Math.abs(daysBetween(now, d)) < 300 ? short : withYear).format(localDate(d));
+}
+
 /** "Thu, Oct 15". */
 export function weekdayDay(d: Day): string {
   return withWeekday.format(localDate(d));

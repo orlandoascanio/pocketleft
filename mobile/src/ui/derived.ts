@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { shortDay, yearMonth } from "../core/day";
-import { everydaySpending, monthsLeft, project, runway, runwayWarns, spentIn, type EverydaySpending, type Projection, type Runway } from "../core/engine";
+import { everydaySpending, likely, monthsLeft, project, runway, runwayWarns, spentIn, type EverydaySpending, type LikelyRange, type Projection, type Runway } from "../core/engine";
 import type { Money } from "../core/money";
 import { usePocket, type Range } from "../data/store";
 
@@ -31,6 +31,12 @@ export function useProjection(range?: Range): Projection {
   return useMemo(() => project(balance, upcoming, today, days, everyday), [balance, upcoming, today, days, everyday]);
 }
 
+/** Where the balance is likely to be each day. Empty when everyday spending isn't counted, or there's too little history. */
+export function useLikely(p: Projection): LikelyRange[] {
+  const everyday = useEveryday();
+  return useMemo(() => likely(p, everyday), [p, everyday]);
+}
+
 /** Roughly how many months the money lasts at the usual pace. */
 export function useMonthsLeft(): number | null {
   const balance = usePocket((s) => s.balance);
@@ -42,12 +48,11 @@ export function useMonthsLeft(): number | null {
   );
 }
 
-/** "About 7 months of money at your usual pace." */
+/** "Money for about 7 months" */
 export function monthsLeftText(months: number): string {
-  const pace = "of money at your usual pace";
-  if (months < 1) return `Less than a month ${pace}`;
-  if (months < 24) { const n = Math.round(months); return `About ${n} month${n === 1 ? "" : "s"} ${pace}`; }
-  return `About ${Math.floor(months / 12)} years ${pace}`;
+  if (months < 1) return "Money for less than a month";
+  if (months < 24) { const n = Math.round(months); return `Money for about ${n} month${n === 1 ? "" : "s"}`; }
+  return `Money for about ${Math.floor(months / 12)} years`;
 }
 
 export function runwayText(r: Runway, money: Money, range: Range): { lead: string; strong: string; warn: boolean } {

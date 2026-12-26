@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Platform, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 import { addMonths, daysBetween, localDate, shortDay, weekdayDay, yearMonth } from "../core/day";
-import type { Projection } from "../core/engine";
+import type { LikelyRange, Projection } from "../core/engine";
 import type { Money } from "../core/money";
 import { tap } from "./components";
 import { tint, useColors } from "./theme";
@@ -20,8 +20,11 @@ function niceTicks(lo: number, hi: number, n: number): number[] {
 
 const monthTick = new Intl.DateTimeFormat(undefined, { month: "short" });
 
-/** The projected balance: it jumps when a payment lands and slopes down with everyday spending. Drag to read any point. */
-export function ForecastChart({ p, money, range }: { p: Projection; money: Money; range: number }) {
+/**
+ * The projected balance: it jumps when a payment lands and slopes down with everyday spending. The shaded band is where
+ * the balance is likely to be. Drag to read any point.
+ */
+export function ForecastChart({ p, likely, money, range }: { p: Projection; likely: LikelyRange[]; money: Money; range: number }) {
   const c = useColors();
   const [W, setW] = useState(0);
   const H = 210;
@@ -32,7 +35,7 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
     if (!W) return null;
     const span = Math.max(1, daysBetween(p.today, p.end));
     const X = (d: string) => m.l + (daysBetween(p.today, d) / span) * (W - m.l - m.r);
-    const vals = p.points.flatMap((q) => [q.before, q.balance]).concat(p.endBalance, 0);
+    const vals = p.points.flatMap((q) => [q.before, q.balance]).concat(p.endBalance, 0, likely.flatMap((r) => [r.low, r.high]));
     const ticks = niceTicks(Math.min(...vals), Math.max(...vals), 4);
     const lo = ticks[0], hi = ticks[ticks.length - 1];
     const Y = (v: number) => m.t + ((hi - v) / (hi - lo)) * (H - m.t - m.b);
@@ -42,6 +45,9 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
     for (let i = 1; i < p.points.length; i++) d += `L${pointXs[i]},${Y(p.points[i].before)}V${Y(p.points[i].balance)}`;
     d += `L${X(p.end)},${Y(p.endBalance)}`;
     const wash = `${d}V${Y(Math.max(lo, 0))}H${pointXs[0]}Z`;
+    // Along the top of the band, then back along the bottom.
+    const edge = (side: "low" | "high") => likely.map((r) => `${X(r.day)},${Y(r[side])}`);
+    const band = likely.length ? `M${edge("high").concat(edge("low").reverse()).join("L")}Z` : null;
     const xs: { day: string; x: number; text: string; anchor: "start" | "middle" | "end" }[] = [{ day: p.today, x: pointXs[0], text: "Today", anchor: "start" }];
     if (range >= 91) {
       let mth = addMonths(yearMonth(p.today) + "-01", 1);
@@ -52,8 +58,8 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
       }
     }
     xs.push({ day: p.end, x: X(p.end), text: shortDay(p.end), anchor: "end" });
-    return { X, Y, pointXs, ticks, lo, d, wash, xs };
-  }, [W, p, range]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { X, Y, pointXs, ticks, lo, d, wash, band, xs };
+  }, [W, p, likely, range]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (x: number) => {
     if (!geo) return;
@@ -81,8 +87,11 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
   };
 
   const q = sel != null ? p.points[sel] : null;
-  const label = `Projected balance until ${weekdayDay(p.end)}, ending at ${money.string(p.endBalance)}.` +
-    (p.lowBalance < p.start ? ` Lowest ${money.string(p.lowBalance)} on ${shortDay(p.lowDay)}.` : "");
+  const span = q && q.day > p.today ? likely.find((r) => r.day === q.day && r.afterPayments) : undefined;
+  // Everyday spending makes later balances a guess, and cents would hide that.
+  const amount = (cents: number, day: string) => (p.everyday > 0 && day > p.today ? `About ${money.whole(cents)}` : money.string(cents));
+  const label = `Projected balance until ${weekdayDay(p.end)}, ending at ${amount(p.endBalance, p.end)}.` +
+    (p.lowBalance < p.start ? ` Lowest ${amount(p.lowBalance, p.lowDay)} on ${shortDay(p.lowDay)}.` : "");
 
   return (
     <View>
@@ -90,11 +99,12 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
         {q ? (
           <>
             <Text style={{ color: q.balance < 0 ? c.neg : c.ink, fontWeight: "700", fontSize: 15, fontVariant: ["tabular-nums"] }}>
-              {money.string(q.balance)}
+              {amount(q.balance, q.day)}
             </Text>
             <Text style={{ color: c.muted, fontSize: 14 }} numberOfLines={1}>
               {sel === 0 ? "Today" : weekdayDay(q.day)}
               {q.events.length ? " · " + q.events.map((e) => `${e.label} ${money.string(e.cents, true)}`).join(", ") : ""}
+              {span ? ` · likely ${money.whole(span.low)} to ${money.whole(span.high)}` : ""}
             </Text>
           </>
         ) : (
@@ -125,6 +135,7 @@ export function ForecastChart({ p, money, range }: { p: Projection; money: Money
               <SvgText key={"x" + x.day} x={x.x} y={H - 6} fontSize={11} fill={c.muted} textAnchor={x.anchor}>{x.text}</SvgText>
             ))}
             <Path d={geo.wash} fill={tint(c.accent, 0.1)} />
+            {geo.band ? <Path d={geo.band} fill={tint(c.accent, 0.2)} /> : null}
             <Path d={geo.d} fill="none" stroke={c.accent} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             {p.points.length <= 80 ? p.points.slice(1).map((pt, i) => (
               <Circle key={pt.day} cx={geo.pointXs[i + 1]} cy={geo.Y(pt.balance)} r={3.5} fill={pt.balance < 0 ? c.neg : c.accent} />
