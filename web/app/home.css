@@ -114,6 +114,8 @@
 }
 .story-screen source { display: none; }
 .story-screen img { display: block; width: 100%; height: auto; border-radius: 8px; }
+#categories-video { align-self: center; }
+#categories-video video,
 #subscriptions-video video { aspect-ratio: 1660 / 1080; }
 .home-platforms { padding-bottom: clamp(48px, 7vw, 96px); }
 .download-invitation {

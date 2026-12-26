@@ -164,10 +164,13 @@ export function HomePage({ locale }: { locale: Locale }) {
               <p>{copy.categoriesIntro}</p>
               <p>{copy.categoriesAction}</p>
             </div>
-            <picture className="story-screen">
-              <source media="(prefers-color-scheme: dark)" srcSet="/media/categories-1-5-3-dark.webp" />
-              <img src="/media/categories-1-5-3-light.webp" width={1640} height={910} loading="lazy" alt={copy.categoriesImage} />
-            </picture>
+            <figure className="pocket-film" id="categories-video">
+              <video controls muted playsInline preload="none" width={1660} height={1080}
+                poster="/media/categories-demo.webp" aria-label={copy.categoriesVideoLabel}>
+                <source src="/media/categories-demo.mp4" type="video/mp4" />
+                <a href="/media/categories-demo.mp4">{copy.categoriesVideoLink}</a>
+              </video>
+            </figure>
           </section>
         </div>
 
