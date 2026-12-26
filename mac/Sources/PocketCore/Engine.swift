@@ -263,25 +263,55 @@ extension Ledger {
     }
 
     public func summary(in range: ClosedRange<Day>?) -> Summary {
+        struct Bucket {
+            var cents: Cents = 0
+            var count: Int = 0
+            /// Keyed by folded label -> (display label with largest single/total contribution, total cents, count).
+            var labels: [String: (display: String, cents: Cents, count: Int)] = [:]
+        }
         var spent: Cents = 0
         var income: Cents = 0
-        var out: [String: (Cents, Int)] = [:]
-        var into: [String: (Cents, Int)] = [:]
+        var out: [String: Bucket] = [:]
+        var into: [String: Bucket] = [:]
         for e in entries where e.category != Categories.start && (range?.contains(e.day) ?? true) {
             let c = Categories.key(e.category)
+            let amount = abs(e.cents)
+            let trimmed = e.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            func record(into map: inout [String: Bucket]) {
+                var bucket = map[c] ?? Bucket()
+                bucket.cents += amount
+                bucket.count += 1
+                if !trimmed.isEmpty {
+                    let key = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                    var existing = bucket.labels[key] ?? (display: trimmed, cents: 0, count: 0)
+                    existing.cents += amount
+                    existing.count += 1
+                    bucket.labels[key] = existing
+                }
+                map[c] = bucket
+            }
             if e.cents > 0 {
                 income += e.cents
-                let cur = into[c] ?? (0, 0)
-                into[c] = (cur.0 + e.cents, cur.1 + 1)
+                record(into: &into)
             } else {
                 spent -= e.cents
-                let cur = out[c] ?? (0, 0)
-                out[c] = (cur.0 - e.cents, cur.1 + 1)
+                record(into: &out)
             }
         }
-        func rows(_ by: [String: (Cents, Int)]) -> [CategoryTotal] {
-            by.map { CategoryTotal(category: $0.key, cents: $0.value.0, count: $0.value.1) }
-                .sorted { ($0.cents, $1.category) > ($1.cents, $0.category) }
+        func rows(_ by: [String: Bucket]) -> [CategoryTotal] {
+            by.map { category, bucket in
+                let examples = bucket.labels.values
+                    .sorted {
+                        if $0.cents != $1.cents { return $0.cents > $1.cents }
+                        if $0.count != $1.count { return $0.count > $1.count }
+                        return $0.display.localizedCaseInsensitiveCompare($1.display) == .orderedAscending
+                    }
+                    .prefix(3)
+                    .map(\.display)
+                return CategoryTotal(category: category, cents: bucket.cents, count: bucket.count,
+                                     examples: Array(examples), distinctLabels: bucket.labels.count)
+            }
+            .sorted { ($0.cents, $1.category) > ($1.cents, $0.category) }
         }
         return Summary(spent: spent, income: income, byCategory: rows(out), incomeByCategory: rows(into))
     }
@@ -390,7 +420,19 @@ public struct CategoryTotal: Identifiable, Equatable, Sendable {
     public var category: String
     public var cents: Cents
     public var count: Int
+    /// Up to three top distinct entry labels in this category, biggest total first.
+    public var examples: [String]
+    /// Total number of distinct entry labels in this category.
+    public var distinctLabels: Int
     public var id: String { category }
+
+    public init(category: String, cents: Cents, count: Int, examples: [String] = [], distinctLabels: Int = 0) {
+        self.category = category
+        self.cents = cents
+        self.count = count
+        self.examples = examples
+        self.distinctLabels = max(distinctLabels, examples.count)
+    }
 }
 
 public struct Summary: Equatable, Sendable {
@@ -401,4 +443,11 @@ public struct Summary: Equatable, Sendable {
     /// Money in by category, biggest first.
     public var incomeByCategory: [CategoryTotal]
     public var net: Cents { income - spent }
+    public var spendingCount: Int { byCategory.reduce(0) { $0 + $1.count } }
+    public var incomeCount: Int { incomeByCategory.reduce(0) { $0 + $1.count } }
+    public var uncategorizedCount: Int {
+        let out = byCategory.first { $0.category == Categories.uncategorized }?.count ?? 0
+        let into = incomeByCategory.first { $0.category == Categories.uncategorized }?.count ?? 0
+        return out + into
+    }
 }
