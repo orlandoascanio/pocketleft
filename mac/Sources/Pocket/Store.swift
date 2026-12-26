@@ -98,6 +98,7 @@ final class Store: ObservableObject {
         }
     }
     @Published var hideDesktopBalance: Bool { didSet { defaults.set(hideDesktopBalance, forKey: "hideDesktopBalance") } }
+    @Published var hideDockIcon: Bool { didSet { defaults.set(hideDockIcon, forKey: "hideDockIcon") } }
     /// Suggestions someone hid, with the payment they hid them at. A newer payment brings one back.
     @Published private(set) var hiddenSuggestions: [String: String] { didSet { defaults.set(hiddenSuggestions, forKey: "hiddenSubscriptionSuggestions") } }
     @Published var paydayCushion: Cents { didSet { defaults.set(paydayCushion, forKey: "paydayCushion") } }
@@ -242,6 +243,11 @@ final class Store: ObservableObject {
         return value
     }
     var monthsLeft: Double? { ledger.monthsLeft(everyday: forecastEveryday) }
+    /// The activation policy Pocket should use given whether its main window is visible.
+    func dockActivationPolicy(mainWindowVisible: Bool) -> NSApplication.ActivationPolicy {
+        mainWindowVisible && !hideDockIcon ? .regular : .accessory
+    }
+
     var menuTitle: String {
         if loadError != nil { return "Pocket ⚠︎" }
         guard onboarded && !hideDesktopBalance else { return "Pocket" }
@@ -357,6 +363,7 @@ final class Store: ObservableObject {
         range = [30, 91, 182, 365].contains(r) ? r : 91
         includeEveryday = defaults.object(forKey: "includeEveryday") as? Bool ?? true
         hideDesktopBalance = defaults.bool(forKey: "hideDesktopBalance")
+        hideDockIcon = defaults.bool(forKey: "hideDockIcon")
         hiddenSuggestions = defaults.dictionary(forKey: "hiddenSubscriptionSuggestions") as? [String: String] ?? [:]
         paydayCushion = defaults.integer(forKey: "paydayCushion")
         paydayDate = defaults.string(forKey: "paydayDate") ?? ""

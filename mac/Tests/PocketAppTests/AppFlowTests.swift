@@ -497,6 +497,30 @@ final class AppFlowTests: XCTestCase {
         XCTAssertEqual(state.amount, "1,234.50")
     }
 
+    func testHideDockIconPersistsAndControlsActivationPolicy() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pocket-dock-\(UUID())")
+        let suite = "pocket-dock-tests-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(false, forKey: "reminders")
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+
+        let store = Store(directory: directory, defaults: defaults, servicesEnabled: false)
+        XCTAssertFalse(store.hideDockIcon)
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: true), .regular)
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: false), .accessory)
+
+        store.hideDockIcon = true
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: true), .accessory)
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: false), .accessory)
+
+        let reopened = Store(directory: directory, defaults: defaults, servicesEnabled: false)
+        XCTAssertTrue(reopened.hideDockIcon)
+        XCTAssertEqual(reopened.dockActivationPolicy(mainWindowVisible: true), .accessory)
+    }
+
     private func capture<V: View>(_ view: V, size: NSSize, path: String) throws {
         let dark = NSApp.appearance?.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let host = NSHostingView(rootView: view
