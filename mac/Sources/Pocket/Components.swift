@@ -3,11 +3,11 @@ import PocketCore
 import SwiftUI
 
 extension Categories {
-    private static func adaptiveTint(_ color: NSColor) -> Color {
+    private static func adaptiveTint(_ color: NSColor, light: NSColor? = nil) -> Color {
         // Slightly deeper in light mode so the glyph keeps its contrast on the tinted tile.
         Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? color : color.blended(withFraction: 0.22, of: .black) ?? color
+                ? color : light ?? color.blended(withFraction: 0.22, of: .black) ?? color
         })
     }
 
@@ -18,6 +18,12 @@ extension Categories {
     private static let brownTint = adaptiveTint(.systemBrown)
     private static let pinkTint = adaptiveTint(.systemPink)
     private static let tealTint = adaptiveTint(.systemTeal)
+
+    /// Tells subscriptions apart, in the order `SubscriptionSummary.colors(of:)` counts. The web app uses the same ones.
+    /// In light mode orange and teal are the web app's exact values: deep enough for a white initial, without turning brown.
+    static let subscriptionTints = [blueTint, adaptiveTint(.systemOrange, light: NSColor(srgbRed: 0.722, green: 0.373, blue: 0.047, alpha: 1)),
+                                    purpleTint, adaptiveTint(.systemTeal, light: NSColor(srgbRed: 0.071, green: 0.486, blue: 0.561, alpha: 1)),
+                                    pinkTint, indigoTint, brownTint]
 
     /// One hue per category, shared with Pocket Sync and the web app. Red stays reserved for "below zero".
     static func tint(_ id: String?, cents: Cents) -> Color {
@@ -69,7 +75,6 @@ struct MoneyRow: View {
     var rightNegative = false
     var selected = false
     var dimmed = false
-    var noteDisclosure = false
     @EnvironmentObject var store: Store
     @State private var hovering = false
 
@@ -87,15 +92,7 @@ struct MoneyRow: View {
                     }
                 }
                 if !note.isEmpty {
-                    HStack(spacing: 4) {
-                        Text(note).lineLimit(1)
-                        if noteDisclosure {
-                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(noteDisclosure ? Palette.accent : Color.secondary)
+                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .opacity(dimmed ? 0.55 : 1)
@@ -135,14 +132,18 @@ struct Card<Content: View>: View {
 
 struct SectionTitle: View {
     var title: String
+    /// Leads `meta`, and stands out from it.
+    var amount: String? = nil
     var meta: String? = nil
+    var inset: CGFloat = 4
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(title).font(.display(17, .semibold))
             Spacer()
-            if let meta { Text(meta).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+            if let amount { Text(amount).font(.callout.weight(.semibold)).monospacedDigit() }
+            if let meta { Text(meta).font(.callout).foregroundStyle(Palette.muted).monospacedDigit() }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, inset)
         .accessibilityAddTraits(.isHeader)
     }
 }

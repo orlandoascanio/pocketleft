@@ -82,11 +82,17 @@ Type a natural-language idea such as “200 on Wednesday.” Pocket compares the
 
 ## Subscriptions
 
-### 12. Track renewals and subscription cost
+### 12. See what subscriptions cost and when they renew
 
-The subscription list shows monthly-equivalent and annual costs, the next 30 days of renewals, each subscription's price and renewal date, and paused subscriptions. Existing repeating payments can be converted into tracked subscriptions.
+Subscriptions opens with three figures: how many you have, what they cost per month, and what they cost per year. Well-known services show their logo. Any other subscription gets a color and its initial. Both stay the same in its tile, its renewal, and the year ahead. Pocket matches logos by name on your device, so it never sends your subscriptions anywhere to find one.
 
-![Subscriptions view with monthly and annual totals, renewal dates, and a paused subscription](docs/features/12-subscriptions.png)
+The cost map shows each subscription as a tile with its name and price. Bigger tiles cost more. Switch to Year to see yearly prices. Click a tile to cross it off and see what you'd save in a year without it. This is only a preview: it doesn't pause, change, or cancel anything.
+
+Renewals lists every subscription by date, closest first, with the day it renews and what that renewal charges. Each group shows its total: overdue, the next 7 days, then month by month.
+
+The year ahead shows what you'll have paid by any day of the next year. Drag across it to move through the days. Logos on the line mark renewals that don't come every month, and crossing off a tile lowers the line. Existing repeating payments can be added as subscriptions.
+
+![Subscriptions view with the count, monthly and yearly cost, a map of tiles sized by cost, and renewals ordered by date](docs/features/12-subscriptions.png)
 
 ### 13. Add or edit a subscription
 
