@@ -17,6 +17,24 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.2",
+    date: "2026-12-26",
+    title: "See where your money goes at a glance.",
+    summary: "Pocket for Mac redesigns the Categories tab with a plain-English cash-flow summary, interactive stacked proportion bars, and top item previews on every row—plus an option to hide the Dock icon.",
+    theme: "update",
+    highlights: [
+      { title: "A clearer Categories tab", description: "One cash-flow card compares money in against money out and tells you whether you came out ahead or behind, highlighting your top spending category in its own color when spending exceeds income." },
+      { title: "Interactive category breakdowns", description: "Hover across the stacked proportion bar or any row to cross-highlight them. Each row previews its top entries (including Uncategorized items) before you click into its live category header above History." },
+      { title: "Hide the Dock icon", description: "Turn on Hide Dock icon in Settings or the menu bar popover to keep Pocket purely in your menu bar, even while the main window is open." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "Amount fields now reject typed or pasted letters while keeping your cursor in place.",
+      "Uncategorized rows show a clearer Review badge, and Month / All time uses a quieter switch.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.2",
+  },
+  {
     version: "1.8.1",
     date: "2026-12-26",
     title: "Add the subscriptions you already pay for.",

@@ -110,15 +110,15 @@ Each subscription can have multiple reminders. A reminder can be scheduled a cho
 
 ### 15. Review spending and income by category
 
-Categories breaks down the selected month into spending destinations and income sources, including category percentages and purchase counts. Month and all-time views show balance change and individual category totals; month controls move through the history.
+Categories opens with a cash-flow card comparing money in against money out, with a plain-English takeaway of what was left over or where spending went furthest. Stacked proportion bars cross-highlight with category rows below, each row previews its top entries (including Uncategorized items with a Review badge), and clicking any row opens a live category header above History. Month and All time controls move through your history.
 
-![Categories and insights with monthly spending breakdown, income sources, balance change, and category totals](docs/features/15-categories-insights.png)
+![Categories and insights with cash-flow summary, interactive stacked proportion bar, category rows with top item previews, and income sources](docs/features/15-categories-insights.png)
 
 ## Data and settings
 
 ### 16. Configure Pocket and manage local data
 
-Settings includes Pocket Sync, display currency, quick-add button editing and ordering, balance privacy, payment reminders, launch at login, and anonymous usage/crash-report preferences.
+Settings includes Pocket Sync, display currency, quick-add button editing and ordering, balance privacy, Dock icon visibility, payment reminders, launch at login, and anonymous usage/crash-report preferences.
 
 The Your data section exports and imports Pocket backups, imports CSV or PDF bank statements, exports all entries as CSV, restores daily backups, reveals the data file in Finder, and offers a destructive start-over action. Backup and privacy text explains what stays on the Mac.
 
