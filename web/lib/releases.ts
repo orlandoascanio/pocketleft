@@ -17,6 +17,25 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.1",
+    date: "2026-12-26",
+    title: "Add the subscriptions you already pay for.",
+    summary: "Pocket for Mac finds payments you filed under Subscriptions and adds them to the tab with most of the form filled in. Subscription changes also save when your sync server can’t be reached.",
+    theme: "update",
+    highlights: [
+      { title: "Found in your payments", description: "The Subscriptions tab lists services you’ve paid for but don’t track yet. Choose Include if the payment already repeats, or Add to check the price, billing cycle and next renewal first. Your past payment isn’t logged again." },
+      { title: "Add from History or Plan", description: "Control-click a payment in History to add it to Subscriptions. For one that already repeats, choose Show in Subscriptions in History or Plan." },
+      { title: "Changes save offline", description: "Subscription changes stay on your Mac and sync later when your server can’t be reached. Pocket used to refuse them with “Your last change wasn’t saved.”" },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "A payment for several months, such as “Spotify (2 months)”, sets the next renewal to when that time runs out.",
+      "The Disconnect message now says that changes that never synced stay on your Mac.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.1",
+    guideLinks: [{ title: "Track subscriptions on Mac", url: "/guides/track-subscriptions/" }],
+  },
+  {
     version: "1.8.0",
     date: "2026-12-26",
     title: "See what each subscription really costs.",

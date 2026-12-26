@@ -90,7 +90,7 @@ The cost map shows each subscription as a tile with its name and price. Bigger t
 
 Renewals lists every subscription by date, closest first, with the day it renews and what that renewal charges. Each group shows its total: overdue, the next 7 days, then month by month.
 
-The year ahead shows what you'll have paid by any day of the next year. Drag across it to move through the days. Logos on the line mark renewals that don't come every month, and crossing off a tile lowers the line. Existing repeating payments can be added as subscriptions.
+The year ahead shows what you'll have paid by any day of the next year. Drag across it to move through the days. Logos on the line mark renewals that don't come every month, and crossing off a tile lowers the line. Payments already filed under Subscriptions appear under **Found in your payments**, ready to add. Existing repeating payments can be added as subscriptions.
 
 ![Subscriptions view with the count, monthly and yearly cost, a map of tiles sized by cost, and renewals ordered by date](docs/features/12-subscriptions.png)
 

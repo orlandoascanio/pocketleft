@@ -124,6 +124,7 @@ export const GUIDES: Guide[] = [
         title: "Add a service and its next renewal date",
         paragraphs: [
           "Gather the name, price and next billing date from each provider's account page or receipt. Start with the services you pay for every month and any yearly plans you might forget.",
+          "If you’ve already logged a payment under the Subscriptions category, look for it in Found in your payments at the top of the tab. Choose Add, check the billing cycle and next renewal, and save. The past payment isn’t logged again.",
           "If you already entered a service in Plan as a repeating expense, it appears automatically when it uses the Subscriptions category. For another category, expand Add from repeating payments and choose Include. Pocket uses the existing schedule in both views.",
         ],
         steps: [
