@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="app.css?v=16">
 </head>
 <body>
 <main>
@@ -194,27 +194,52 @@
     <div id="panel-subscriptions" class="panel" role="tabpanel" aria-labelledby="tab-subscriptions" hidden>
       <section class="section">
         <div class="section-head subscription-head">
-          <div><h2>Subscriptions</h2><p id="subscriptionCount" class="meta"></p></div>
+          <h2>Subscriptions</h2>
           <button id="addSubscription" class="btn" type="button">Add subscription</button>
         </div>
-        <div id="subscriptionStats" class="stats"></div>
-        <p class="fine-print">Monthly and annual costs are equivalents at current prices. Paused subscriptions are excluded.</p>
-      </section>
-      <section class="section">
-        <div class="section-head"><h2>Your subscriptions</h2></div>
-        <div id="subscriptionList" class="rows"></div>
-        <p id="subscriptionEmpty" class="empty" hidden>No subscriptions yet. Add one or include a repeating payment below.</p>
-      </section>
-      <section class="section">
-        <div class="section-head subscription-head">
-          <h2>Upcoming renewals</h2>
-          <div class="range" role="group" aria-label="Renewal window">
-            <button type="button" data-subscription-days="7">7 days</button>
-            <button type="button" data-subscription-days="30" aria-pressed="true">30 days</button>
+        <div id="subscriptionOverview" hidden>
+          <dl class="sub-figures" aria-live="polite">
+            <div><dt>Subscriptions</dt><dd><span id="subscriptionCount" class="num"></span></dd></div>
+            <div><dt>Per month</dt><dd><span id="subscriptionMonthly" class="num main"></span></dd></div>
+            <div><dt>Per year</dt><dd><span id="subscriptionYearly" class="num"></span></dd></div>
+          </dl>
+          <div class="sub-map-head">
+            <div id="subscriptionSaving" aria-live="polite"></div>
+            <div class="range" role="group" aria-label="Show cost per">
+              <button type="button" data-subscription-period="month" aria-pressed="true">Month</button>
+              <button type="button" data-subscription-period="year" aria-pressed="false">Year</button>
+            </div>
           </div>
+          <div id="subscriptionMap" class="sub-map" role="group" aria-label="Cost map"></div>
         </div>
-        <div id="subscriptionRenewals" class="rows"></div>
-        <p id="subscriptionRenewalsEmpty" class="empty" hidden></p>
+        <p id="subscriptionEmpty" class="empty" hidden>No subscriptions yet. Add the apps and services you pay for to see what they cost you a month and a year.</p>
+      </section>
+      <section id="subscriptionListSection" class="section" hidden>
+        <div class="section-head"><h2>Renewals</h2><span id="subscriptionSoon" class="meta num"></span></div>
+        <div id="subscriptionList" class="rows"></div>
+      </section>
+      <section id="subscriptionYearSection" class="section" hidden>
+        <div class="section-head"><h2>The year ahead</h2></div>
+        <div class="sub-year">
+          <div class="sub-year-head">
+            <div><span id="subscriptionPaidBy" class="sub-day"></span><b id="subscriptionPaid" class="num"></b></div>
+            <div><span id="subscriptionMonth" class="sub-day"></span><span id="subscriptionMonthCharges" class="sub-month"></span></div>
+          </div>
+          <div id="subscriptionTrack" class="sub-track" role="slider" tabindex="0" aria-label="Day of the year" aria-valuemin="0" aria-valuemax="364">
+            <svg aria-hidden="true">
+              <defs>
+                <linearGradient id="subFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity=".03"/></linearGradient>
+                <clipPath id="subPaidClip"><rect id="subPaidRect" x="0" y="0" width="0" height="100%"/></clipPath>
+              </defs>
+              <line id="subBase" class="base"/><path id="subWhole" class="whole"/><path id="subRest" class="rest"/>
+              <g clip-path="url(#subPaidClip)"><path id="subArea" fill="url(#subFade)"/><path id="subPaid" class="paid"/></g>
+              <line id="subDrop" class="drop"/>
+            </svg>
+            <div id="subscriptionMarks" aria-hidden="true"></div>
+            <span id="subHandle" class="sub-handle"></span>
+          </div>
+          <div id="subscriptionTicks" class="sub-ticks" aria-hidden="true"></div>
+        </div>
       </section>
       <section id="pausedSubscriptionsSection" class="section" hidden>
         <div class="section-head"><h2>Paused</h2></div>
@@ -311,9 +336,10 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" type="button" tabindex="-1"></button></div>
 
-<script src="money.js?v=15"></script>
-<script src="queue.js?v=15"></script>
-<script src="subscriptions.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="money.js?v=16"></script>
+<script src="queue.js?v=16"></script>
+<script src="subscriptions.js?v=16"></script>
+<script id="brandsScript" src="brands.js?v=16" async></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

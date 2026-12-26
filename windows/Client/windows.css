@@ -148,7 +148,6 @@ main { max-width: 1280px; padding: 16px clamp(16px, 2.5vw, 32px) 24px; }
 .pocket-panels .empty { padding: 14px 12px; color: var(--muted); }
 .pocket-panels .fine-print { color: var(--muted); }
 .pocket-panels .plan-head { flex-wrap: wrap; }
-.subscription-head p.meta { text-align: left; }
 #pocketCategoryMonth {
   width: auto;
   max-width: 100%;

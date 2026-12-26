@@ -34,6 +34,15 @@ public struct Money: Sendable {
         return signed && cents > 0 ? "+" + s : s
     }
 
+    /// The amount as `string` writes it, split around its whole units: "$", "1,103" and ".52".
+    public func parts(_ cents: Cents) -> (before: String, whole: String, after: String) {
+        let text = string(cents)
+        guard let first = text.firstIndex(where: \.isNumber), let last = text.lastIndex(where: \.isNumber) else { return ("", text, "") }
+        let separator = Self.formatters.use(currency: currency, locale: locale, mode: .standard) { $0.currencyDecimalSeparator ?? "." }
+        let end = text.range(of: separator, options: .backwards, range: first..<last)?.lowerBound ?? text.index(after: last)
+        return (String(text[..<first]), String(text[first..<end]), String(text[end...]))
+    }
+
     /// "$1.2K" style, for chart axes.
     public func compact(_ cents: Cents) -> String {
         let value = Double(cents) / 100

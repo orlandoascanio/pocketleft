@@ -4,38 +4,45 @@ import SwiftUI
 struct SubscriptionsView: View {
     @EnvironmentObject var store: Store
     var onEdit: (EditTarget) -> Void
-    @State private var days = 30
+    @State private var period = CostPeriod.month
+    /// Crossed off the cost map to preview savings. Never saved, and never changes a schedule.
+    @State private var crossedOff: Set<UUID> = []
     @State private var stopping: Rule?
     @State private var editingReminders: RenewalReminderTarget?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let summary = SubscriptionSummary(ledger: store.ledger, today: store.today, days: days)
+        let summary = SubscriptionSummary(ledger: store.ledger, today: store.today)
+        // A subscription can be paused or deleted while it's crossed off.
+        let without = crossedOff.intersection(summary.active.map(\.id))
+        let picked = summary.colors(of: Categories.subscriptionTints.count) { BrandLogo.brand(for: $0.label) }
+        // A service Pocket knows keeps its own color, to go with its logo.
+        let colors = Dictionary(uniqueKeysWithValues: (summary.active + summary.paused).map { rule in
+            (rule.id, BrandLogo.brand(for: rule.label)?.tint ?? Categories.subscriptionTints[picked[rule.id] ?? 0])
+        })
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ViewThatFits(in: .horizontal) {
+                if summary.active.isEmpty {
                     HStack(spacing: 16) { heading; addButton }
-                    VStack(alignment: .leading, spacing: 12) { heading; addButton }
                 }
                 SaveFailureView()
-                if !summary.active.isEmpty || !summary.paused.isEmpty {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { totals(summary) }
-                        VStack(spacing: 10) { totals(summary) }
+                if summary.active.isEmpty && summary.paused.isEmpty {
+                    SubscriptionsEmptyView(canInclude: !summary.otherRepeating.isEmpty)
+                }
+                if !summary.active.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SubscriptionCostHeader(summary: summary, without: without, period: $period,
+                                               onReset: { crossOff(without, false) }, action: { addButton })
+                        SubscriptionMap(rules: summary.byCost, annual: summary.annual, period: period, without: without, colors: colors,
+                                        onToggle: { crossOff([$0], !without.contains($0)) })
                     }
-                    subscriptionList("Your subscriptions", rules: summary.active, renewals: summary.renewals)
-                    if !summary.overdue.isEmpty {
-                        Button("Review overdue payments", systemImage: "clock.badge.exclamationmark") {
-                            store.windowRequest = .waiting
-                        }.buttonStyle(.link).padding(.horizontal, 4)
-                    }
-                    subscriptionList("Paused", rules: summary.paused)
-                } else {
-                    Card {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Image(systemName: "repeat.circle").font(.system(size: 30)).foregroundStyle(Palette.accent)
-                                .accessibilityHidden(true)
-                            Text("No subscriptions yet").font(.headline)
-                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    renewals(summary, without: without, colors: colors)
+                    SubscriptionYearView(summary: summary, without: without, colors: colors)
+                }
+                if !summary.paused.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionTitle(title: "Paused", inset: 0)
+                        Card { ForEach(summary.paused) { row($0, color: colors[$0.id]) } }
                     }
                 }
                 reminders
@@ -103,56 +110,54 @@ struct SubscriptionsView: View {
             .disabled(store.loadError != nil)
     }
 
-    @ViewBuilder private func totals(_ summary: SubscriptionSummary) -> some View {
-        stat(cents: summary.monthly) { Text("Monthly equivalent").foregroundStyle(.secondary) }
-        stat(cents: summary.annual) { Text("Per year").foregroundStyle(.secondary) }
-        stat(cents: summary.upcomingTotal, emphasized: true) {
-            Menu {
-                ForEach([7, 30], id: \.self) { period in
-                    Button { days = period } label: {
-                        if days == period {
-                            Label("Next \(period) days", systemImage: "checkmark")
-                        } else {
-                            Text("Next \(period) days")
+    private func crossOff(_ ids: Set<UUID>, _ on: Bool) {
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
+            if on { crossedOff.formUnion(ids) } else { crossedOff.subtract(ids) }
+        }
+    }
+
+    private func renewals(_ summary: SubscriptionSummary, without: Set<UUID>, colors: [UUID: Color]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title: "Renewals", amount: store.money.quietCents(summary.charged(inNext: 30, without: without), size: 12),
+                         meta: "in the next 30 days", inset: 0)
+            Card {
+                ForEach(Array(summary.renewals.enumerated()), id: \.element.id) { index, group in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title(group.period)).foregroundStyle(group.period == .overdue ? Palette.negative : Palette.muted)
+                        if group.period == .overdue {
+                            Button("Review") { store.windowRequest = .waiting }.buttonStyle(AccentLinkButtonStyle())
+                                .accessibilityLabel("Review overdue payments")
                         }
+                        Spacer(minLength: 8)
+                        Text(store.money.string(group.total(without: without))).foregroundStyle(Palette.muted).monospacedDigit()
                     }
-                }
-            } label: {
-                Text("Next \(days) days")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel("Renewal total period")
-            .accessibilityValue("Next \(days) days")
-        }
-    }
-
-    private func stat<Title: View>(cents: Cents, emphasized: Bool = false, @ViewBuilder title: () -> Title) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 7) {
-                title().font(.callout).frame(height: 18, alignment: .leading)
-                Text(store.money.string(cents)).font(.display(24, emphasized ? .bold : .semibold)).monospacedDigit()
-                    .foregroundStyle(emphasized ? Palette.accent : Color.primary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }.padding(12).frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder private func subscriptionList(_ title: String, rules: [Rule], renewals: [Occurrence] = []) -> some View {
-        if !rules.isEmpty {
-            let bySubscription = Dictionary(grouping: renewals, by: \.ruleID)
-            VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: title)
-                Card {
-                    ForEach(rules) { rule in
-                        SubscriptionRow(rule: rule, upcoming: bySubscription[rule.id, default: []], windowDays: days,
-                                        onEdit: { onEdit(EditTarget(kind: .subscription(rule))) },
-                                        onReminders: { editingReminders = .subscription(rule.id) },
-                                        onStop: { stopping = rule })
-                    }
+                    .font(.callout.weight(.medium))
+                    .padding(.leading, 10).padding(.trailing, 41).padding(.top, index > 0 ? 18 : 8).padding(.bottom, 2)
+                    .accessibilityElement(children: .contain)
+                    ForEach(group.rules) { row($0, color: colors[$0.id], crossedOff: without.contains($0.id)) }
                 }
             }
         }
+    }
+
+    private func title(_ period: RenewalGroup.Period) -> String {
+        switch period {
+        case .overdue: return "Overdue"
+        case .nextSevenDays: return "Next 7 days"
+        case .month(let month):
+            let date = month.first.localDate
+            if month == store.today.yearMonth { return "Later in \(date.formatted(.dateTime.month(.wide)))" }
+            // A year or more away, the name alone would read as the closer one.
+            return date.formatted(month < store.today.yearMonth.adding(12) ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
+        }
+    }
+
+    private func row(_ rule: Rule, color: Color?, crossedOff: Bool = false) -> some View {
+        SubscriptionRow(rule: rule, color: color ?? Palette.muted, crossedOff: crossedOff,
+                        onCrossOff: { crossOff([rule.id], !crossedOff) },
+                        onEdit: { onEdit(EditTarget(kind: .subscription(rule))) },
+                        onReminders: { editingReminders = .subscription(rule.id) },
+                        onStop: { stopping = rule })
     }
 
     private var reminders: some View {
@@ -163,7 +168,7 @@ struct SubscriptionsView: View {
                     Text("Remind me before renewals")
                     if store.subscriptionReminders {
                         Text(store.reminderMessage ?? "\(store.renewalReminders.defaults.count) per renewal by default")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -183,12 +188,15 @@ struct SubscriptionsView: View {
     }
 }
 
+/// When a subscription renews, and what that renewal charges.
 struct SubscriptionRow: View {
     @EnvironmentObject private var store: Store
     @State private var showingRenewal = false
+    @State private var hovering = false
     let rule: Rule
-    let upcoming: [Occurrence]
-    let windowDays: Int
+    let color: Color
+    let crossedOff: Bool
+    let onCrossOff: () -> Void
     let onEdit: () -> Void
     let onReminders: () -> Void
     let onStop: () -> Void
@@ -198,13 +206,10 @@ struct SubscriptionRow: View {
             Button {
                 if rule.active { showingRenewal = true } else { onEdit() }
             } label: {
-                MoneyRow(category: rule.category, title: rule.label,
-                         note: rule.active ? Self.renewalLabel(rule.next, today: store.today) : "",
-                         cents: rule.cents, rightNote: "per \(rule.cadence.unit)", dimmed: !rule.active,
-                         noteDisclosure: rule.active)
+                label
             }
             .buttonStyle(.plain)
-            .help(rule.active ? "Show renewal dates for \(rule.label)" : "Edit \(rule.label)")
+            .accessibilityHint(rule.active ? "Shows renewal dates" : "Edits this subscription")
             .contextMenu { managementActions }
             .popover(isPresented: $showingRenewal, arrowEdge: .bottom) { details }
             Menu {
@@ -212,18 +217,57 @@ struct SubscriptionRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(Palette.muted)
             .accessibilityLabel("Manage \(rule.label)").padding(.trailing, 8)
         }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(hovering ? 0.05 : 0)))
+        .onHover { hovering = $0 }
+    }
+
+    private var label: some View {
+        // Nil when the date is far enough away to stay quiet.
+        let highlight: Color? = rule.next < store.today ? Palette.negative : store.today.days(until: rule.next) <= 7 ? Palette.accent : nil
+        return HStack(spacing: 12) {
+            if rule.active {
+                VStack(spacing: 0) {
+                    Text(rule.next.localDate, format: .dateTime.month(.abbreviated))
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(highlight ?? Palette.muted)
+                    Text(rule.next.localDate, format: .dateTime.day())
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(highlight ?? Color.primary)
+                }
+                .frame(width: 32)
+            }
+            SubscriptionBadge(label: rule.label, color: color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(rule.label).font(.system(size: 15, weight: .semibold)).strikethrough(crossedOff).lineLimit(1)
+                if rule.active {
+                    Text(Self.countdown(to: rule.next, today: store.today)).font(.callout)
+                        .foregroundStyle(rule.next < store.today ? Palette.negative : Palette.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                store.money.quietCents(-rule.cents, size: 17).monospacedDigit()
+                    .strikethrough(crossedOff)
+                Text(rule.cadence.name).font(.caption).foregroundStyle(Palette.muted)
+            }
+        }
+        .opacity(!rule.active || crossedOff ? 0.55 : 1)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var managementActions: some View {
         Button("Edit Subscription…", systemImage: "pencil", action: onEdit)
-        if rule.active { Button("Renewal Reminders…", systemImage: "bell", action: onReminders) }
+        if rule.active {
+            Button("Renewal Reminders…", systemImage: "bell", action: onReminders)
+            Button(crossedOff ? "Put Back in Total" : "See Total Without It", systemImage: crossedOff ? "arrow.uturn.backward" : "strikethrough",
+                   action: onCrossOff)
+        }
         Divider()
         Button(rule.active ? "Pause Tracking" : "Resume Tracking", systemImage: rule.active ? "pause.circle" : "play.circle") {
             store.setActive(rule.id, !rule.active)
@@ -234,32 +278,41 @@ struct SubscriptionRow: View {
         }
     }
 
-    static func renewalLabel(_ day: Day, today: Day) -> String {
-        let offset = today.days(until: day)
-        let style = Date.FormatStyle().month(.abbreviated).day()
-        let date = day.localDate.formatted(day.year == today.year ? style : style.year())
-        switch offset {
-        case ..<0: return "Overdue since \(date)"
-        case 0: return "Renews today"
-        case 1: return "Renews tomorrow"
-        case 2...7: return "Renews in \(offset) days"
-        default: return "Renews \(date)"
+    static func countdown(to day: Day, today: Day) -> String {
+        let days = today.days(until: day)
+        switch days {
+        case ..<(-1): return "\(-days) days overdue"
+        case -1: return "1 day overdue"
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case 2..<60: return "In \(days) days"
+        default: return "In \(Int((Double(days) / 30.44).rounded())) months"
         }
     }
 
     private var details: some View {
-        let later = upcoming.filter { $0.day > rule.next }
+        let later = (1...3).filter { n in rule.remaining.map { n < $0 } ?? true }.map { rule.occurrence(rule.posted + $0) }
+        let logged = store.ledger.entries.filter { $0.ruleID == rule.id && $0.cents < 0 }
         return VStack(alignment: .leading, spacing: 12) {
             Text(rule.label).font(.headline)
             VStack(alignment: .leading, spacing: 4) {
                 Text(rule.next < store.today ? "Overdue payment" : "Next renewal")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Palette.muted)
                 charge(on: rule.next, cents: rule.cents)
             }
             if !later.isEmpty {
                 Divider()
-                Text("Later in the next \(windowDays) days").font(.caption).foregroundStyle(.secondary)
-                ForEach(later) { charge(on: $0.day, cents: $0.cents) }
+                Text("After that").font(.caption).foregroundStyle(Palette.muted)
+                ForEach(later, id: \.self) { charge(on: $0, cents: rule.cents) }
+            }
+            if !logged.isEmpty {
+                Divider()
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("Logged so far, \(logged.count) \(logged.count == 1 ? "payment" : "payments")")
+                    Spacer(minLength: 0)
+                    Text(store.money.string(logged.reduce(0) { $0 + $1.cents })).monospacedDigit().fixedSize()
+                }
+                .accessibilityElement(children: .combine)
             }
             Divider()
             HStack {

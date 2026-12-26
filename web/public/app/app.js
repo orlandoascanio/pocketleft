@@ -410,11 +410,13 @@ function lineFor(diff, category) {
 
 // ---------- state ----------
 let key = null;
-let txs = [], rules = [], upcoming = [], presets = [];
+// `upcoming` is the part of `yearAhead` inside the Plan range.
+let txs = [], rules = [], upcoming = [], yearAhead = [], presets = [];
+const YEAR_DAYS = 397; // Up to the end of the same month next year. The server allows 400.
 let loaded = false, lastSig = "";
 let sign = -1, cadence = "once", cat = null, catTouched = false, confirmTouched = false;
 let editing = null; // { kind: "tx" | "rule", id }
-let subscriptionChoice = null, subscriptionTracking = false, subscriptionDays = 30;
+let subscriptionChoice = null, subscriptionTracking = false;
 const TAB_NAMES = ["activity", "plan", "subscriptions", "insights"];
 if (desktop?.mountEntryTab) {
   desktop.mountEntryTab();
@@ -522,7 +524,7 @@ async function load({ quiet = false, coalesce = false } = {}) {
     if (!quiet) setSync("busy", localLedger ? "Opening ledger…" : "Syncing…");
     try {
       if (!localLedger) await flushQueue();
-      const s = await rpc("pocket_state", { p_today: todayISO(), p_days: range });
+      const s = await rpc("pocket_state", { p_today: todayISO(), p_days: YEAR_DAYS });
       if (key !== accessKey || server.url !== serverUrl) return;
       if (applyState(s) && !localLedger) {
         if (desktop) void desktop.saveSyncCopy(serverUrl, accessKey, s).catch(() => {});
@@ -555,12 +557,14 @@ async function load({ quiet = false, coalesce = false } = {}) {
   finally { if (loadInFlight === run) loadInFlight = null; }
 }
 
+const withinRange = () => { const end = addDays(todayISO(), range); return yearAhead.filter((u) => u.due_on <= end); };
+
 function applyState(state) {
   subscriptionTracking = state.subscription_tracking === true;
   const signature = JSON.stringify(state);
   if (signature === lastSig) return false;
   lastSig = signature;
-  txs = state.transactions; rules = state.recurring; upcoming = state.upcoming; presets = state.presets;
+  txs = state.transactions; rules = state.recurring; yearAhead = PocketSubscriptions.completeUpcoming(rules, state.upcoming, todayISO(), addDays(todayISO(), YEAR_DAYS)); upcoming = withinRange(); presets = state.presets;
   const txIds = txs.map((t) => t.id), ruleIds = rules.map((r) => r.id);
   fresh = {
     tx: new Set(knownTx ? txIds.filter((id) => !knownTx.has(id)) : []),
@@ -1126,64 +1130,389 @@ function renderPlan() {
   $("rulesMeta").textContent = parts.length ? `≈ ${parts.join(" · ")} a month` : "";
 }
 
+const subView = { period: "month", without: new Set(), open: new Set(), hues: new Map() };
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const centsText = (cents) => fmt(cents / 100);
+
+// Same buttons as last time: keep them, so focus and transitions survive a redraw.
+function keepButtons(box, keys, cls) {
+  const same = box.children.length === keys.length && keys.every((key, i) => box.children[i].dataset.key === key);
+  if (!same) box.replaceChildren(...keys.map((key) => { const b = mk("button", cls); b.type = "button"; b.dataset.key = key; return b; }));
+  return [...box.children];
+}
+
 function renderSubscriptions() {
-  const summary = PocketSubscriptions.summarize(rules, upcoming, todayISO(), addDays(todayISO(), subscriptionDays));
-  $("subscriptionCount").textContent = `${summary.active.length} active` + (summary.paused.length ? ` · ${summary.paused.length} paused` : "");
-  const stats = $("subscriptionStats");
-  stats.replaceChildren();
-  for (const [title, cents] of [["Per month", summary.monthly], ["Per year", summary.annual], [`Next ${subscriptionDays} days`, summary.upcomingTotal]]) {
-    const box = mk("div", "stat");
-    box.append(mk("div", "k", title), mk("div", "v num", fmt(cents / 100)));
-    stats.append(box);
-  }
-  const active = $("subscriptionList"), paused = $("pausedSubscriptions"), other = $("otherSubscriptions");
-  active.replaceChildren(); paused.replaceChildren(); other.replaceChildren();
-  $("subscriptionEmpty").hidden = !!summary.active.length;
+  const summary = PocketSubscriptions.summarize(rules, yearAhead, todayISO());
+  // Crossed off only to preview savings. A subscription can be paused or removed meanwhile.
+  subView.without = new Set(summary.active.filter((rule) => subView.without.has(rule.id)).map((rule) => rule.id));
+  subView.hues = new Map([...PocketSubscriptions.colors(summary, SUB_HUES.length, brandOf)].map(([id, index]) => [id, SUB_HUES[index]]));
+  const any = summary.active.length > 0;
+  $("subscriptionOverview").hidden = $("subscriptionYearSection").hidden = $("subscriptionListSection").hidden = !any;
+  $("subscriptionEmpty").hidden = any || !!summary.paused.length;
   $("pausedSubscriptionsSection").hidden = !summary.paused.length;
   $("otherSubscriptionsSection").hidden = !summary.other.length;
-  for (const rule of [...summary.active, ...summary.paused]) {
-    const item = mk("div", "subscription-item");
-    item.append(row({ title: rule.label, iconName: catIcon(rule.category, -1), hue: catHue(rule.category, -1),
-      amount: Number(rule.amount), tag: rule.active ? null : "paused", cls: rule.active ? "" : "paused",
-      noteLeft: `${CADENCE[rule.cadence].name} · ${rule.active ? "next" : "was due"} ${shortFmt.format(asDate(rule.next_on))}`,
-      noteRight: `per ${CADENCE[rule.cadence].unit}`, onClick: () => startEditRule(rule) }));
-    const actions = mk("div", "subscription-actions");
-    const pause = mk("button", "btn ghost", rule.active ? "Pause tracking" : "Resume tracking");
-    pause.type = "button"; pause.setAttribute("aria-label", `${rule.active ? "Pause" : "Resume"} tracking ${rule.label}`);
-    pause.addEventListener("click", async () => {
-      pause.disabled = true;
-      try {
-        await rpc("pocket_recurring_set_active", { p_id: rule.id, p_active: !rule.active, p_today: todayISO() });
-        $("subscriptionMessage").textContent = "";
-        await load({ quiet: true });
-      } catch { $("subscriptionMessage").textContent = "Couldn't change tracking. Check your connection and try again."; }
-      finally { pause.disabled = false; }
-    });
-    const remove = mk("button", "btn ghost", "Remove from list");
-    remove.type = "button"; remove.setAttribute("aria-label", `Remove ${rule.label} from Subscriptions`);
-    remove.addEventListener("click", () => changeSubscription(rule, false, remove));
-    actions.append(pause, remove); item.append(actions);
-    desktop?.addRenewalControls(rule, item);
-    (rule.active ? active : paused).append(item);
-  }
-  for (const rule of summary.other) {
+  if (any) { renderSubscriptionTotal(summary); renderSubscriptionMap(summary); renderRenewals(summary); renderSubscriptionYear(summary); }
+  $("pausedSubscriptions").replaceChildren(...summary.paused.map(subscriptionItem));
+  $("otherSubscriptions").replaceChildren(...summary.other.map((rule) => {
     const item = mk("div", "subscription-item");
     item.append(row({ title: rule.label, iconName: catIcon(rule.category, -1), hue: catHue(rule.category, -1),
       amount: Number(rule.amount), noteLeft: CADENCE[rule.cadence].name, onClick: () => startEditRule(rule) }));
     const actions = mk("div", "subscription-actions"), include = mk("button", "btn ghost", "Include in Subscriptions");
     include.type = "button"; include.setAttribute("aria-label", `Include ${rule.label} in Subscriptions`);
     include.addEventListener("click", () => changeSubscription(rule, true, include));
-    actions.append(include); item.append(actions); other.append(item);
+    actions.append(include); item.append(actions);
+    return item;
+  }));
+  document.querySelectorAll("[data-subscription-period]").forEach((button) =>
+    button.setAttribute("aria-pressed", String(button.dataset.subscriptionPeriod === subView.period)));
+}
+
+// Tells subscriptions apart, in the order PocketSubscriptions.colors counts. The Mac app uses the same ones.
+const SUB_HUES = ["blue", "orange", "purple", "teal", "pink", "indigo", "brown"];
+
+// The logos load after everything else: until then, or for a service Pocket doesn't know, there's the initial.
+const brandOf = (rule) => globalThis.PocketBrands?.named(rule.label);
+$("brandsScript").addEventListener("load", () => { if (loaded) renderSubscriptions(); });
+
+// A service Pocket knows keeps its own color, to go with its logo.
+function tintSubscription(element, rule) {
+  const brand = brandOf(rule);
+  element.dataset.hue = brand ? "brand" : subView.hues.get(rule.id);
+  if (!brand) return;
+  element.style.setProperty("--tint-light", `#${brand.tint}`);
+  element.style.setProperty("--tint-dark", `#${brand.darkTint}`);
+}
+
+// A subscription's logo, or its initial on its own color: the same in its tile, its renewal and the year ahead.
+function subBadge(rule) {
+  const brand = brandOf(rule), badge = mk("span", "sub-badge" + (brand ? " logo" : ""));
+  if (brand) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    path.setAttribute("d", brand.path);
+    svg.append(path); badge.append(svg);
+    for (const [name, hex] of Object.entries({ "--bg-light": brand.bg, "--fg-light": brand.fg, "--bg-dark": brand.darkBg, "--fg-dark": brand.darkFg })) badge.style.setProperty(name, `#${hex}`);
+  } else {
+    badge.textContent = rule.label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "•";
+    badge.dataset.hue = subView.hues.get(rule.id);
   }
-  const renewals = $("subscriptionRenewals"); renewals.replaceChildren();
-  for (const renewal of summary.renewals) {
-    renewals.append(row({ title: renewal.label, iconName: catIcon(renewal.category, -1), hue: catHue(renewal.category, -1),
-      amount: Number(renewal.amount), noteLeft: renewal.due_on === todayISO() ? "Today" : dayFmt.format(asDate(renewal.due_on)),
-      onClick: () => { const rule = rules.find((r) => r.id === renewal.recurring_id); if (rule) startEditRule(rule); } }));
+  badge.setAttribute("aria-hidden", "true");
+  return badge;
+}
+
+// An amount whose whole units stand out: the currency sign and the cents are gray, and smaller in the big figures.
+function quietCents(cents) {
+  const parts = [];
+  for (const { type, value } of money.formatToParts(cents / 100)) {
+    const quiet = type !== "integer" && type !== "group", last = parts.at(-1);
+    if (last?.quiet === quiet) last.text += value; else parts.push({ quiet, text: value });
   }
-  $("subscriptionRenewalsEmpty").hidden = !!summary.renewals.length;
-  $("subscriptionRenewalsEmpty").textContent = `No renewals in the next ${subscriptionDays} days.`;
-  document.querySelectorAll("[data-subscription-days]").forEach((button) => button.setAttribute("aria-pressed", String(Number(button.dataset.subscriptionDays) === subscriptionDays)));
+  return parts.map(({ quiet, text }) => (quiet ? mk("span", "quiet", text) : text));
+}
+
+// An amount that stands out from the words after it.
+function amountNote(box, cents, text) {
+  const amount = mk("b");
+  amount.append(...quietCents(cents));
+  box.replaceChildren(amount, ` ${text}`);
+}
+
+function renderSubscriptionTotal(summary) {
+  const { without } = subView, count = summary.active.length, annual = PocketSubscriptions.annualWithout(summary, without);
+  $("subscriptionCount").replaceChildren(String(count - without.size), ...(without.size ? [mk("small", null, ` of ${count}`)] : []));
+  $("subscriptionMonthly").replaceChildren(...quietCents(PocketSubscriptions.perPeriod(annual, "month")));
+  $("subscriptionYearly").replaceChildren(...quietCents(annual));
+  const line = $("subscriptionSaving");
+  if (!without.size) { line.replaceChildren(mk("h2", null, "What each one costs")); return; }
+  const names = summary.active.filter((rule) => without.has(rule.id)).map((rule) => rule.label);
+  const back = mk("button", "btn ghost", "Put back");
+  back.type = "button";
+  back.addEventListener("click", () => { without.clear(); renderSubscriptions(); });
+  line.replaceChildren(mk("span", null, `You'd save ${centsText(summary.annual - annual)} a year without ${names.length > 2 ? `these ${names.length}` : names.join(" and ")}`), back);
+}
+
+const measure = document.createElement("canvas").getContext("2d");
+function textWidth(text, font) { measure.font = font; return Math.ceil(measure.measureText(text).width); }
+
+// Every subscription as a tile sized by what it costs, always with its name and price.
+function renderSubscriptionMap(summary) {
+  const box = $("subscriptionMap"), gap = 4, inset = 24, { period, without } = subView, tiles = summary.byCost;
+  const style = getComputedStyle(box), widest = 120;
+  const labels = tiles.map((rule) => {
+    const font = `550 13px ${style.fontFamily}`;
+    return {
+      name: textWidth(rule.label, font), word: Math.max(...rule.label.split(/\s+/).map((word) => textWidth(word, font))),
+      // Room for the longer of the two amounts, so switching period never moves the tiles.
+      amount: textWidth(centsText(PocketSubscriptions.annualCost(rule)), `650 15px ${style.fontFamily}`),
+    };
+  });
+  // One line when it fits, else two. Only a very long name ends in "…" rather than force a huge tile.
+  const { frames, height } = PocketSubscriptions.readableMap(tiles.map(PocketSubscriptions.annualCost), box.clientWidth + gap,
+    tiles.length === 1 ? 110 : tiles.length < 4 ? 160 : 220, (i, w, h) => {
+      const { name, word, amount } = labels[i], inside = w - gap - inset;
+      return h - gap >= 60 && inside >= Math.min(Math.max(amount, word), widest)
+        && (inside >= name || (h - gap >= 76 && inside * 1.7 >= Math.min(name, widest * 1.7)));
+    });
+  box.style.height = `${height - gap}px`;
+  keepButtons(box, tiles.map((rule) => rule.id), "sub-tile").forEach((button, i) => {
+    const rule = tiles[i], frame = frames[i], off = without.has(rule.id), annual = PocketSubscriptions.annualCost(rule);
+    const width = Math.max(0, frame.width - gap), height = Math.max(0, frame.height - gap), share = annual / summary.annual;
+    const cost = PocketSubscriptions.perPeriod(annual, period), amount = centsText(cost), price = mk("span", "sub-amount num");
+    price.append(...quietCents(cost));
+    const detail = `${amount} a ${period}, ${share < 0.01 ? "under 1" : Math.round(share * 100)}% of your total`;
+    button.className = "sub-tile" + (off ? " off" : "") + (width >= 150 && height >= 130 ? " large" : "") + (height < 76 ? " short" : "");
+    button.style.cssText = `left:${frame.x}px;top:${frame.y}px;width:${width}px;height:${height}px`;
+    tintSubscription(button, rule);
+    button.title = `${rule.label}\n${detail}`;
+    button.setAttribute("aria-label", `${rule.label}, ${detail}`);
+    button.setAttribute("aria-pressed", String(off));
+    button.replaceChildren(...(height < 100 ? [] : [subBadge(rule)]), mk("span", "sub-name", rule.label), price);
+    button.onclick = () => {
+      if (off) without.delete(rule.id); else without.add(rule.id);
+      renderSubscriptions();
+    };
+  });
+}
+
+// When each subscription renews, and what that renewal charges.
+function renderRenewals(summary) {
+  const { without } = subView, thisMonth = summary.today.slice(0, 7);
+  amountNote($("subscriptionSoon"), PocketSubscriptions.chargedInNext(summary, 30, without), "in the next 30 days");
+  $("subscriptionList").replaceChildren(...PocketSubscriptions.renewals(summary, without).map(({ period, rules: group, total }) => {
+    const box = mk("div", "sub-group"), head = mk("div", "sub-group-head" + (period === "overdue" ? " neg" : ""));
+    const title = period === "overdue" ? "Overdue" : period === "week" ? "Next 7 days"
+      : period === thisMonth ? `Later in ${monthOnly.format(monthDate(period))}`
+      // A year or more away, the name alone would read as the closer one.
+      : (period < shiftMonth(thisMonth, 12) ? monthOnly : monthFmt).format(monthDate(period));
+    head.append(mk("h3", null, title));
+    if (period === "overdue") {
+      const review = mk("button", "link", "Review");
+      review.type = "button"; review.setAttribute("aria-label", "Review overdue payments");
+      review.addEventListener("click", () => setTab("activity"));
+      head.append(review);
+    }
+    head.append(mk("span", "num", centsText(total)));
+    box.append(head, ...group.map(subscriptionItem));
+    return box;
+  }));
+}
+
+// What the subscriptions add up to over the next year. Drag to any day to see what will have been paid by then.
+const YEAR_PLOT = { height: 164, inset: 12, top: 28, bottom: 10 };
+const yearDay = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" });
+// `at` is the day the handle is on, 0 to 1. `lag` and `shown` are what's still easing toward it on screen, so every
+// change starts from what's visible and can be taken over at any moment.
+const yearView = { at: .5, lag: 0, grab: null, shown: null, target: null, whole: null, marks: [], month: null, frame: 0, last: 0 };
+
+function renderSubscriptionYear(summary) {
+  const { without } = subView, track = $("subscriptionTrack"), view = yearView;
+  const paid = PocketSubscriptions.runningTotal(summary, without);
+  Object.assign(view, { summary, paid, target: climb(paid), whole: climb(PocketSubscriptions.runningTotal(summary, new Set())), month: null });
+  const days = paid.length, inner = Math.max(1, track.clientWidth - 2 * YEAR_PLOT.inset);
+  view.width = inner;
+  if (!view.shown || motionQuery.matches) view.shown = [...view.target];
+  $("subWhole").style.opacity = without.size ? 1 : 0;
+
+  // Yearly and quarterly renewals, leaving out one that would cover the logo before it.
+  view.marks = [];
+  const rules = new Map(summary.active.map((rule) => [rule.id, rule]));
+  const occasional = PocketSubscriptions.occasionalCharges(summary).filter((charge) => !without.has(charge.rule));
+  for (const charge of occasional) {
+    const index = Math.round((asDate(charge.day) - asDate(summary.today)) / 86400000), x = index / (days - 1) * inner;
+    if (index >= days || (view.marks.length && x - view.marks.at(-1).x < 26)) continue;
+    view.marks.push({ index, x, badge: subBadge(rules.get(charge.rule)) });
+  }
+  $("subscriptionMarks").replaceChildren(...view.marks.map((mark) => mark.badge));
+
+  const ticks = [];
+  for (let offset = 0; offset <= 12; offset += inner / 12 < 34 ? 2 : 1) {
+    const month = shiftMonth(summary.today.slice(0, 7), offset), start = Math.round((asDate(`${month}-01`) - asDate(summary.today)) / 86400000);
+    const end = Math.round((asDate(`${shiftMonth(month, 1)}-01`) - asDate(summary.today)) / 86400000) - 1;
+    const from = Math.max(0, start), to = Math.min(days - 1, end);
+    // The first and last month can be cut short: too narrow for a name.
+    if (to - from < 20) continue;
+    const tick = mk("span", null, monthTick.format(monthDate(month)));
+    tick.dataset.month = month;
+    tick.style.left = `${YEAR_PLOT.inset + (from + to) / 2 / (days - 1) * inner}px`;
+    ticks.push(tick);
+  }
+  $("subscriptionTicks").replaceChildren(...ticks);
+  drawYear();
+  easeYear();
+}
+
+// Straight from one charge to the next: with a few charges a month, a step for each one is only noise.
+function climb(totals) {
+  const values = [...totals], last = totals.length - 1;
+  let from = 0;
+  for (let i = 1; i <= last; i++) {
+    if (totals[i] === totals[i - 1] && i !== last) continue;
+    for (let j = from; j < i; j++) values[j] = totals[from] + (totals[i] - totals[from]) * (j - from) / (i - from);
+    from = i;
+  }
+  return values;
+}
+
+const yearIndex = () => Math.round(yearView.at * (yearView.target.length - 1));
+
+function drawYear() {
+  const view = yearView, { height, inset, top, bottom } = YEAR_PLOT, floor = height - bottom, last = view.target.length - 1;
+  // Always scaled to the whole year, so crossing something off visibly lowers the line.
+  const peak = Math.max(1, view.whole[last]);
+  const xOf = (index) => inset + index / last * view.width, yOf = (cents) => floor - cents / peak * (floor - top);
+  const line = (values) => "M" + values.map((value, i) => `${xOf(i).toFixed(2)} ${yOf(value).toFixed(2)}`).join("L");
+  const path = line(view.shown), x = inset + view.at * view.width + view.lag, y = yOf(view.shown[yearIndex()]);
+  $("subWhole").setAttribute("d", line(view.whole));
+  $("subRest").setAttribute("d", path); $("subPaid").setAttribute("d", path);
+  $("subArea").setAttribute("d", `${path}V${floor}H${inset}Z`);
+  $("subPaidRect").setAttribute("width", Math.max(0, x));
+  for (const [id, x1, y1, x2, y2] of [["subBase", inset, floor, inset + view.width, floor], ["subDrop", x, y, x, floor]]) {
+    for (const [name, value] of Object.entries({ x1, y1, x2, y2 })) $(id).setAttribute(name, value);
+  }
+  $("subHandle").style.translate = `${x}px ${y}px`;
+  for (const mark of view.marks) mark.badge.style.translate = `${inset + mark.x}px ${yOf(view.shown[mark.index]) - 24}px`;
+  readYear();
+}
+
+// The words, always for the day the handle is on.
+function readYear() {
+  const { summary, paid: totals } = yearView, { without } = subView, index = yearIndex();
+  const day = addDays(summary.today, index), month = day.slice(0, 7), track = $("subscriptionTrack");
+  const date = yearDay.format(asDate(day)), paid = centsText(totals[index]);
+  $("subscriptionPaidBy").textContent = `Paid by ${date}`;
+  $("subscriptionPaid").replaceChildren(...quietCents(totals[index]));
+  track.setAttribute("aria-valuenow", index);
+  track.setAttribute("aria-valuetext", `${date}, ${paid} paid`);
+  if (month === yearView.month) return;
+  yearView.month = month;
+  const charges = PocketSubscriptions.chargesIn(summary, month, without), ids = new Set(charges.map((charge) => charge.rule));
+  const rules = summary.byCost.filter((rule) => ids.has(rule.id)), shown = rules.slice(0, rules.length > 6 ? 5 : 6);
+  $("subscriptionMonth").textContent = `${month === summary.today.slice(0, 7) ? "Later in" : "In"} ${monthOnly.format(monthDate(month))}`;
+  const total = mk("b", "num");
+  total.append(...quietCents(charges.reduce((sum, charge) => sum + charge.cents, 0)));
+  $("subscriptionMonthCharges").replaceChildren(...shown.map(subBadge),
+    ...(rules.length > shown.length ? [mk("span", "sub-day", `+${rules.length - shown.length}`)] : []),
+    total);
+  for (const tick of $("subscriptionTicks").children) tick.classList.toggle("on", tick.dataset.month === month);
+}
+
+// Settles without overshoot, from wherever things are now.
+function easeYear() {
+  const view = yearView;
+  if (motionQuery.matches) { view.shown = [...view.target]; if (!view.pulling) view.lag = 0; drawYear(); return; }
+  if (view.frame) return;
+  view.last = performance.now();
+  const step = (now) => {
+    const keep = Math.exp(-Math.max(0, now - view.last) / 70);
+    view.last = now;
+    if (!view.pulling) view.lag = Math.abs(view.lag) < .3 ? 0 : view.lag * keep;
+    let settled = !view.lag || view.pulling;
+    view.shown = view.target.map((value, i) => {
+      const gap = (view.shown[i] ?? value) - value;
+      if (Math.abs(gap) < 1) return value;
+      settled = false;
+      return value + gap * keep;
+    });
+    drawYear();
+    view.frame = settled ? 0 : requestAnimationFrame(step);
+  };
+  view.frame = requestAnimationFrame(step);
+}
+
+function wireYear() {
+  const track = $("subscriptionTrack"), view = yearView;
+  const placeOf = (event) => event.clientX - track.getBoundingClientRect().left - YEAR_PLOT.inset;
+  // One to one with the pointer inside the year, and with growing resistance past either end.
+  const follow = (x) => {
+    const inside = Math.min(view.width, Math.max(0, x)), over = x - inside, room = YEAR_PLOT.inset;
+    view.at = inside / view.width;
+    view.pulling = over !== 0;
+    if (over) view.lag = over * .55 * room / (room + .55 * Math.abs(over));
+  };
+  track.addEventListener("pointerdown", (event) => {
+    if (event.button) return;
+    track.setPointerCapture(event.pointerId);
+    // Taken by the handle, it stays under the pointer where it was held. Anywhere else, it comes to the pointer.
+    const from = view.at * view.width + view.lag, offset = placeOf(event) - from;
+    view.grab = Math.abs(offset) <= 22 ? offset : 0;
+    track.classList.add("held");
+    if (!view.grab) { follow(placeOf(event)); if (!view.pulling) view.lag = from - view.at * view.width; }
+    drawYear(); easeYear();
+  });
+  track.addEventListener("pointermove", (event) => {
+    if (view.grab === null) return;
+    follow(placeOf(event) - view.grab);
+    drawYear(); easeYear();
+  });
+  for (const type of ["pointerup", "pointercancel"]) track.addEventListener(type, () => {
+    view.grab = null; view.pulling = false;
+    track.classList.remove("held");
+    easeYear();
+  });
+  track.addEventListener("keydown", (event) => {
+    const last = view.target.length - 1, now = yearIndex();
+    const next = { ArrowRight: now + 1, ArrowUp: now + 1, ArrowLeft: now - 1, ArrowDown: now - 1, PageUp: now + 30, PageDown: now - 30, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    view.at = Math.min(last, Math.max(0, next)) / last; view.lag = 0;
+    drawYear();
+  });
+}
+wireYear();
+
+function countdown(rule) {
+  const days = Math.round((asDate(rule.next_on) - asDate(todayISO())) / 86400000);
+  if (days < 0) return `${plural(-days, "day")} overdue`;
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 60 ? `In ${days} days` : `In ${Math.round(days / 30.44)} months`;
+}
+
+function subscriptionItem(rule) {
+  const item = mk("div", "subscription-item"), panel = mk("div", "reveal"), inner = mk("div");
+  const days = Math.round((asDate(rule.next_on) - asDate(todayISO())) / 86400000);
+  const head = mk("button", "sub-row" + (rule.active && !subView.without.has(rule.id) ? "" : " dim") + (subView.without.has(rule.id) ? " off" : ""));
+  head.type = "button";
+  const what = mk("span", "sub-what"), cost = mk("span", "sub-cost");
+  if (rule.active) {
+    const date = mk("span", "sub-date" + (days < 0 ? " late" : days <= 7 ? " soon" : ""));
+    date.append(mk("span", null, monthTick.format(asDate(rule.next_on))), mk("b", "num", String(asDate(rule.next_on).getDate())));
+    head.append(date);
+  }
+  what.append(mk("span", "sub-label", rule.label));
+  if (rule.active) what.append(mk("span", "sub-when" + (days < 0 ? " neg" : ""), countdown(rule)));
+  const price = mk("b", "num");
+  price.append(...quietCents(Math.round(-Number(rule.amount) * 100)));
+  cost.append(price, mk("span", null, CADENCE[rule.cadence].name));
+  head.append(subBadge(rule), what, cost);
+  head.addEventListener("click", () => {
+    const open = !panel.classList.contains("open");
+    setOpen(panel, open);
+    head.setAttribute("aria-expanded", String(open));
+    if (open) subView.open.add(rule.id); else subView.open.delete(rule.id);
+  });
+  const actions = mk("div", "subscription-actions");
+  const edit = mk("button", "btn ghost", "Edit");
+  edit.type = "button"; edit.setAttribute("aria-label", `Edit ${rule.label}`);
+  edit.addEventListener("click", () => startEditRule(rule));
+  const pause = mk("button", "btn ghost", rule.active ? "Pause tracking" : "Resume tracking");
+  pause.type = "button"; pause.setAttribute("aria-label", `${rule.active ? "Pause" : "Resume"} tracking ${rule.label}`);
+  pause.addEventListener("click", async () => {
+    pause.disabled = true;
+    try {
+      await rpc("pocket_recurring_set_active", { p_id: rule.id, p_active: !rule.active, p_today: todayISO() });
+      $("subscriptionMessage").textContent = "";
+      await load({ quiet: true });
+    } catch { $("subscriptionMessage").textContent = "Couldn't change tracking. Check your connection and try again."; }
+    finally { pause.disabled = false; }
+  });
+  const remove = mk("button", "btn ghost", "Remove from list");
+  remove.type = "button"; remove.setAttribute("aria-label", `Remove ${rule.label} from Subscriptions`);
+  remove.addEventListener("click", () => changeSubscription(rule, false, remove));
+  actions.append(edit, pause, remove);
+  inner.append(actions); panel.append(inner); item.append(head, panel);
+  desktop?.addRenewalControls(rule, inner);
+  setOpen(panel, subView.open.has(rule.id));
+  head.setAttribute("aria-expanded", String(subView.open.has(rule.id)));
+  return item;
 }
 
 async function changeSubscription(rule, included, button) {
@@ -2357,10 +2686,15 @@ $("addSubscription").addEventListener("click", () => {
   revealComposer(true);
   $("amount").focus({ preventScroll: true });
 });
-document.querySelectorAll("[data-subscription-days]").forEach((button) => button.addEventListener("click", () => {
-  subscriptionDays = Number(button.dataset.subscriptionDays);
+document.querySelectorAll("[data-subscription-period]").forEach((button) => button.addEventListener("click", () => {
+  subView.period = button.dataset.subscriptionPeriod;
   renderSubscriptions();
 }));
+let subMapW = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w && w !== subMapW) { subMapW = w; if (loaded && tab === "subscriptions") renderSubscriptions(); }
+}).observe($("subscriptionMap"));
 document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => setSign(Number(b.dataset.sign))));
 document.querySelectorAll("#chips button").forEach((b) => b.addEventListener("click", () => setCadence(b.dataset.cadence)));
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setTab(b.id.slice(4))));
@@ -2378,8 +2712,8 @@ document.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("cli
   ls.set(RANGE_STORE, String(range));
   showAllUpcoming = false;
   document.querySelectorAll("[data-range]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-  $("chart").classList.add("loading"); // keep the old chart while the longer range loads
-  load({ quiet: true }).then(() => { if (loaded) render(); }); // the plan depends on the range even if the data didn't change
+  upcoming = withinRange();
+  if (loaded) render();
 }));
 document.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => {
   insight.scope = b.dataset.scope;
@@ -2400,7 +2734,7 @@ scheduleBlink();
 
 // Browsers sometimes keep an old copy of this page. Ask for the current version (never cached)
 // and reload into it when it changed, so nobody gets stuck on an old release.
-const APP_VERSION = "15";
+const APP_VERSION = "16";
 async function checkForUpdate() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });

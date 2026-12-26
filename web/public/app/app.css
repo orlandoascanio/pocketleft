@@ -39,6 +39,9 @@
     }
   }
   [data-hue] { --tint: var(--muted); }
+  /* A known service: its own color, set on the element. */
+  [data-hue="brand"] { --tint: var(--tint-light); }
+  @media (prefers-color-scheme: dark) { [data-hue="brand"] { --tint: var(--tint-dark); } }
   [data-hue="purple"] { --tint: var(--h-purple); }
   [data-hue="blue"] { --tint: var(--h-blue); }
   [data-hue="orange"] { --tint: var(--h-orange); }
@@ -400,14 +403,122 @@
   .tab-ink { position: absolute; left: 16px; bottom: -1px; height: 2px; width: calc((100% - 32px) / 4); background: var(--ink); border-radius: 2px; transition: transform 340ms var(--ease-out); }
   .tabs .tab { min-width: 0; font-size: clamp(11px, 2.8vw, 15px); }
   .subscription-head { flex-wrap: wrap; gap: 12px; }
-  .subscription-head p { margin: 4px 0 0; }
+  .subscription-head { align-items: center; }
   .subscription-item { border-top: 1px solid var(--line); }
   .subscription-item:first-child { border-top: 0; }
   .subscription-item > .tx::before { display: none; }
-  .subscription-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 58px; }
+  .subscription-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 104px; }
   .subscription-actions .btn { min-height: 32px; padding: 6px 10px; font-size: 12px; }
   #otherSubscriptions { margin-top: 12px; }
-  #subscriptionList:empty, #subscriptionRenewals:empty { display: none; }
+  .subscription-item .reveal > div { padding: 0; margin: 0; }
+  /* Whole units stand out; the currency sign and the cents step back, and shrink in the big figures. */
+  #panel-subscriptions { --figures: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --quiet: var(--muted); }
+  #panel-subscriptions .quiet { color: var(--quiet); }
+  :is(.sub-figures dd, #subscriptionPaid) .quiet { font-size: .58em; }
+  /* Every figure has a divider before it; the clip hides the one that starts a line, wrapped or not. */
+  .sub-figures { --gap: clamp(9px, 3vw, 18px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 0; margin: 16px 2px 22px calc(1px - var(--gap)); clip-path: inset(0 0 0 var(--gap)); }
+  .sub-figures > div { display: grid; border-inline-start: 1px solid var(--line); padding-inline: var(--gap); }
+  .sub-figures > div:last-child { padding-inline-end: 0; }
+  .sub-figures dt { grid-row: 2; color: var(--muted); font-size: clamp(12px, 3.3vw, 13px); font-weight: 550; }
+  /* Every dd has the big figure's line box, so all three share a baseline and their labels share the line below. */
+  .sub-figures dd { grid-row: 1; margin: 0; font: 750 clamp(21px, 7vw, 38px)/1.1 var(--figures); letter-spacing: -.02em; }
+  .sub-figures dd span { font-size: clamp(15px, 4.8vw, 25px); font-weight: 650; }
+  .sub-figures dd .num { font-variant-numeric: normal; }
+  .sub-figures dd .main { font-size: inherit; font-weight: inherit; color: var(--accent); --quiet: #44775f; }
+  @media (prefers-color-scheme: dark) { .sub-figures dd .main { --quiet: #6fb594; } }
+  .sub-figures small { color: var(--muted); font-size: 14px; font-weight: 550; }
+  .sub-map-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 2px 10px; min-height: 34px; }
+  .sub-map-head h2 { margin: 0; }
+  .sub-map-head .range { flex: none; }
+  #subscriptionSaving { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; color: var(--pos); font-size: 14px; font-weight: 600; }
+  #subscriptionSaving h2 { color: var(--ink); }
+  #subscriptionSaving .btn { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+  #panel-subscriptions .meta b { color: var(--ink); font-weight: 650; }
+  .sub-badge { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--tint); color: var(--accent-ink); font: 700 17px/1 var(--display); }
+  /* The ring keeps a white logo tile from melting into a white card, and a black one into a dark one. */
+  .sub-badge.logo { background: var(--bg-light); color: var(--fg-light); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent); }
+  .sub-badge svg { width: 60%; height: 60%; fill: currentColor; }
+  @media (prefers-color-scheme: dark) { .sub-badge.logo { background: var(--bg-dark); color: var(--fg-dark); } }
+  .sub-map { position: relative; --fill: 15%; }
+  .sub-tile {
+    position: absolute; appearance: none; border: 1px dashed transparent; border-radius: 12px; margin: 0; padding: 11px; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+    display: flex; flex-direction: column; overflow: hidden; background: color-mix(in srgb, var(--tint) var(--fill), transparent);
+    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, transform 160ms ease;
+  }
+  .sub-tile .sub-badge { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; transition: background-color 220ms ease; }
+  .sub-tile .sub-name { margin-top: auto; font-size: 13px; font-weight: 550; line-height: 1.25; flex: none; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .sub-tile.short .sub-name { -webkit-line-clamp: 1; }
+  .sub-tile .sub-amount { --quiet: color-mix(in srgb, currentColor 72%, transparent); font: 650 15px/1.25 var(--figures); white-space: nowrap; }
+  .sub-tile.large .sub-badge { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+  .sub-tile.large .sub-name { font-size: 16px; }
+  .sub-tile.large .sub-amount { font-size: 23px; }
+  .sub-tile:active { transform: scale(.98); }
+  .sub-tile.off { background: transparent; border-color: var(--muted); color: var(--muted); }
+  .sub-tile.off .sub-badge:not(.logo) { background: var(--muted); }
+  .sub-tile.off .sub-badge.logo { filter: grayscale(1); opacity: .5; }
+  .sub-tile.off > :not(.sub-badge) { text-decoration: line-through; }
+  @media (hover: hover) {
+    .sub-tile:hover { background: color-mix(in srgb, var(--tint) calc(var(--fill) + 8%), transparent); }
+    .sub-tile.off:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  }
+  @media (prefers-color-scheme: dark) { .sub-map { --fill: 22%; } }
+  .sub-year { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 10px 12px; }
+  .sub-year-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; padding: 0 4px; }
+  .sub-year-head > div { display: grid; gap: 3px; align-content: start; }
+  .sub-year-head .sub-day { font-size: 13px; font-weight: 550; }
+  @media (min-width: 480px) { .sub-year-head > :last-child { justify-items: end; } }
+  /* Always stacked on a phone: a month with more logos would otherwise wrap mid-drag and move the line. */
+  @media (max-width: 479.98px) { .sub-year-head { flex-direction: column; } }
+  #subscriptionPaid { font: 650 28px/1.15 var(--figures); letter-spacing: -.02em; }
+  .sub-month { display: flex; align-items: center; gap: 4px; min-height: 24px; }
+  .sub-month b { font: 650 17px/1 var(--figures); margin-inline-start: 4px; }
+  .sub-month .sub-badge, .sub-track .sub-badge { width: 22px; height: 22px; border-radius: 6px; font-size: 11px; }
+  /* Sideways drags move the handle; up and down still scrolls the page. */
+  .sub-track { position: relative; height: 164px; margin-top: 4px; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
+  .sub-track svg { display: block; width: 100%; height: 100%; color: var(--accent); overflow: visible; }
+  .sub-track .sub-badge svg { width: 60%; height: 60%; color: inherit; }
+  .sub-track path { stroke-linejoin: round; stroke-linecap: round; }
+  .sub-track .rest, .sub-track .paid { fill: none; stroke-width: 2.5; stroke: currentColor; }
+  .sub-track .rest { stroke: color-mix(in srgb, var(--muted) 35%, transparent); }
+  .sub-track .whole { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 3; transition: opacity 220ms ease; }
+  .sub-track .base { stroke: var(--line); }
+  .sub-track .drop { stroke: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .sub-track .sub-badge { position: absolute; left: -11px; top: -11px; }
+  .sub-handle { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: scale 160ms var(--ease-out); }
+  .sub-track:focus-visible { outline: none; }
+  .sub-track:focus-visible .sub-handle { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .sub-track.held { cursor: grabbing; }
+  .sub-track.held .sub-handle { scale: 1.2; }
+  .sub-ticks { position: relative; height: 18px; font-size: 11.5px; color: var(--muted); }
+  .sub-ticks span { position: absolute; transform: translateX(-50%); }
+  .sub-ticks .on { color: var(--ink); font-weight: 650; }
+  .sub-day { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .sub-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub-group + .sub-group { padding-top: 6px; }
+  .sub-group { padding-bottom: 4px; }
+  .sub-group-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .sub-group-head h3 { margin: 0; font: inherit; }
+  .sub-group-head > :last-child { margin-left: auto; }
+  .sub-group-head.neg h3 { color: var(--neg); }
+  .sub-group .subscription-item { border-top: 0; }
+  .sub-row { appearance: none; border: 0; background: none; margin: 0; width: 100%; padding: 7px 14px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; display: flex; gap: 12px; align-items: center; transition: background-color 160ms ease; }
+  .sub-row:active { background: var(--bg); }
+  @media (hover: hover) { .sub-row:hover { background: color-mix(in srgb, var(--bg) 70%, transparent); } }
+  .sub-row:focus-visible { outline-offset: -2px; }
+  .sub-row.dim > * { opacity: .55; }
+  .sub-row.off :is(.sub-label, .sub-cost b) { text-decoration: line-through; }
+  .sub-date { flex: none; width: 32px; display: grid; justify-items: center; font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--muted); }
+  .sub-date b { font: 650 19px/1.1 var(--figures); color: var(--ink); }
+  .sub-date.soon, .sub-date.soon b { color: var(--accent); }
+  .sub-date.late, .sub-date.late b { color: var(--neg); }
+  .sub-what, .sub-cost { display: grid; gap: 1px; min-width: 0; }
+  .sub-what { flex: 1; }
+  .sub-cost { flex: none; }
+  .sub-what .sub-label { font-weight: 650; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .sub-when, .sub-cost > span { color: var(--muted); font-size: 12.5px; }
+  .sub-when.neg { color: var(--neg); }
+  .sub-cost { text-align: right; }
+  .sub-cost b { font: 650 17px/1.2 var(--figures); }
   .panel .section:first-child { margin-top: 18px; }
 
   /* filter chip over history */
@@ -530,6 +641,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .bar-fill, dialog.sheet[open] { animation: none; }
+    .sub-tile, .sub-row, .sub-handle, .sub-track .whole { transition: none; }
+    .sub-tile:active { transform: none; }
     .chart .line.draw { animation: none; stroke-dasharray: none; }
     .toast { transition: opacity 200ms ease; opacity: 0; transform: translate(-50%, 0); }
     .toast.show { opacity: 1; }

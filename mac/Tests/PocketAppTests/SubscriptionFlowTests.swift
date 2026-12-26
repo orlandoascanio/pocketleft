@@ -141,11 +141,15 @@ final class SubscriptionFlowTests: XCTestCase {
     func testRenewalCountdownCountsCalendarDaysAndUpdatesAsTheDateApproaches() throws {
         let november18 = try XCTUnwrap(Day(iso: "2026-11-18"))
         let renewal = try XCTUnwrap(Day(iso: "2026-11-24"))
-        XCTAssertEqual(SubscriptionRow.renewalLabel(renewal, today: november18), "Renews in 6 days")
-        XCTAssertEqual(SubscriptionRow.renewalLabel(renewal, today: renewal.adding(days: -7)), "Renews in 7 days")
-        XCTAssertEqual(SubscriptionRow.renewalLabel(renewal, today: renewal.adding(days: -1)), "Renews tomorrow")
-        XCTAssertEqual(SubscriptionRow.renewalLabel(renewal, today: renewal), "Renews today")
-        XCTAssertTrue(SubscriptionRow.renewalLabel(renewal, today: renewal.adding(days: 1)).hasPrefix("Overdue since "))
+        func countdown(_ today: Day) -> String { SubscriptionRow.countdown(to: renewal, today: today) }
+        XCTAssertEqual(countdown(november18), "In 6 days")
+        XCTAssertEqual(countdown(renewal.adding(days: -1)), "Tomorrow")
+        XCTAssertEqual(countdown(renewal), "Today")
+        XCTAssertEqual(countdown(renewal.adding(days: 1)), "1 day overdue")
+        XCTAssertEqual(countdown(renewal.adding(days: 5)), "5 days overdue")
+        XCTAssertEqual(countdown(renewal.adding(days: -59)), "In 59 days")
+        XCTAssertEqual(countdown(renewal.adding(days: -60)), "In 2 months")
+        XCTAssertEqual(countdown(renewal.adding(days: -365)), "In 12 months")
     }
 
     func testRenderSubscriptions() throws {
@@ -170,10 +174,28 @@ final class SubscriptionFlowTests: XCTestCase {
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 800, height: 1080), path: path + "/subscriptions-\(name).png")
+            try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 800, height: 1180), path: path + "/subscriptions-year-crossed-\(name).png") { host in
+                try chooseYear(host)
+                try click(host, NSPoint(x: 200, y: 300))
+                // Held 6 points right of its center, the handle keeps that distance.
+                try drag(host, [NSPoint(x: 406, y: 981), NSPoint(x: 440, y: 970), NSPoint(x: 566, y: 960)]) {
+                    try png(host).write(to: URL(fileURLWithPath: path + "/held-\(name).png"))
+                }
+            }
             try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 580, height: 560), path: path + "/subscriptions-minimum-\(name).png")
             store.windowRequest = .section(.subscriptions)
             try capture(MainWindow().environmentObject(store), size: NSSize(width: 1000, height: 780), path: path + "/subscriptions-window-\(name).png")
         }
+        let many = try self.store()
+        XCTAssertTrue(many.start(currency: "USD", cents: 240000, openAtLogin: false))
+        for index in 0..<18 {
+            XCTAssertTrue(many.addRule(Rule(cents: -[9900, 5999, 2000, 1799, 1549, 1199, 999, 799, 299, 99][index % 10],
+                                            label: "Subscription with a long name \(index + 1)", cadence: index % 4 == 0 ? .yearly : .monthly,
+                                            anchor: many.today.adding(days: 1 + index * 2),
+                                            category: ["apps", "fun", "subscriptions", "bills", "games"][index % 5], subscription: true)))
+        }
+        try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(many), size: NSSize(width: 800, height: 1500), path: path + "/subscriptions-many.png")
+        try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(many), size: NSSize(width: 580, height: 1500), path: path + "/subscriptions-many-minimum.png")
         let empty = try self.store()
         NSApp.appearance = NSAppearance(named: .aqua)
         try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(empty), size: NSSize(width: 580, height: 560), path: path + "/subscriptions-empty.png")
@@ -182,19 +204,85 @@ final class SubscriptionFlowTests: XCTestCase {
         try store.export(to: URL(fileURLWithPath: path + "/demo-ledger.json"))
     }
 
-    private func capture<V: View>(_ view: V, size: NSSize, path: String) throws {
+    func testCrossingOffATileChangesTheViewButNeverTheLedger() throws {
+        _ = NSApplication.shared
+        let store = try store()
+        for (label, cents) in [("Studio", 5999), ("Music", 1199)] {
+            XCTAssertTrue(store.addRule(Rule(cents: -cents, label: label, cadence: .monthly, anchor: store.today.adding(days: 3), subscription: true)))
+        }
+        let before = store.ledger
+        let view = SubscriptionsView(onEdit: { _ in }).environmentObject(store)
+        try hosting(view, size: NSSize(width: 800, height: 900)) { host in
+            let whole = try png(host)
+            try click(host, NSPoint(x: 200, y: 280))
+            let crossed = try png(host)
+            XCTAssertNotEqual(whole, crossed, "The click should reach the tile")
+            XCTAssertEqual(store.ledger, before)
+        }
+    }
+
+    private func click(_ host: NSView, _ point: NSPoint) throws { try drag(host, [point]) }
+
+    /// Presses at the first point, moves through the rest and lets go at the last, looking before letting go.
+    private func drag(_ host: NSView, _ points: [NSPoint], whileHeld: () throws -> Void = {}) throws {
+        let window = try XCTUnwrap(host.window)
+        func send(_ type: NSEvent.EventType, _ point: NSPoint) throws {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        try send(.leftMouseDown, points[0])
+        for point in points.dropFirst() { try send(.leftMouseDragged, point) }
+        try whileHeld()
+        try send(.leftMouseUp, points[points.count - 1])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    }
+
+    private func chooseYear(_ host: NSView) throws { try click(host, NSPoint(x: 736, y: 126)) }
+
+    private func png(_ host: NSView) throws -> Data {
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    private func hosting<V: View>(_ view: V, size: NSSize, _ body: (NSView) throws -> Void) throws {
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.frame = NSRect(origin: .zero, size: size)
         window.orderFront(nil)
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-        host.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
-        window.contentView = nil
-        window.close()
+        try body(host)
+    }
+
+    private func capture<V: View>(_ view: V, size: NSSize, path: String, prepare: (NSView) throws -> Void = { _ in }) throws {
+        try hosting(view, size: size) { host in
+            try prepare(host)
+            try png(host).write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    /// Every logo is drawn by the system from its path: one it can't read would leave a blank tile.
+    func testEveryLogoDraws() throws {
+        for brand in Brand.all {
+            let image = try XCTUnwrap(BrandLogo.image(brand), brand.slug)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 24, pixelsHigh: 24, bitsPerSample: 8, samplesPerPixel: 4,
+                                                        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            image.draw(in: NSRect(x: 0, y: 0, width: 24, height: 24))
+            NSGraphicsContext.restoreGraphicsState()
+            let inked = (0..<576).filter { (bitmap.colorAt(x: $0 % 24, y: $0 / 24)?.alphaComponent ?? 0) > 0.5 }.count
+            XCTAssertTrue((20..<570).contains(inked), "\(brand.slug): \(inked) of 576 pixels")
+        }
     }
 }

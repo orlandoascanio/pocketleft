@@ -25,6 +25,9 @@ enum Palette {
     static let placeholder = Color(nsColor: placeholderNS)
     static let accent = adaptive(light: NSColor(red: 0.114, green: 0.42, blue: 0.278, alpha: 1),
                                  dark: NSColor(red: 0.298, green: 0.788, blue: 0.561, alpha: 1))
+    /// The quieter parts of something in `accent`, still >= 4.5:1 on `bg` and `surface`.
+    static let accentMuted = adaptive(light: NSColor(red: 0.267, green: 0.467, blue: 0.373, alpha: 1),
+                                      dark: NSColor(red: 0.435, green: 0.71, blue: 0.58, alpha: 1))
     static let onAccent = adaptive(light: .white,
                                    dark: NSColor(red: 0.06, green: 0.12, blue: 0.09, alpha: 1))
     static let negativeNS = adaptiveNS(light: NSColor(red: 0.76, green: 0.21, blue: 0.17, alpha: 1),
