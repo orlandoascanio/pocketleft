@@ -564,7 +564,7 @@ function applyState(state) {
   const signature = JSON.stringify(state);
   if (signature === lastSig) return false;
   lastSig = signature;
-  txs = state.transactions; rules = state.recurring; yearAhead = state.upcoming; upcoming = withinRange(); presets = state.presets;
+  txs = state.transactions; rules = state.recurring; yearAhead = PocketSubscriptions.completeUpcoming(rules, state.upcoming, todayISO(), addDays(todayISO(), YEAR_DAYS)); upcoming = withinRange(); presets = state.presets;
   const txIds = txs.map((t) => t.id), ruleIds = rules.map((r) => r.id);
   fresh = {
     tx: new Set(knownTx ? txIds.filter((id) => !knownTx.has(id)) : []),

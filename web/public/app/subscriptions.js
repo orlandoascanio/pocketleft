@@ -13,6 +13,25 @@ globalThis.PocketSubscriptions = (() => {
 
   const addDays = (iso, days) => new Date(Date.parse(iso + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 
+  // The server lists 61 payments of a rule at most, starting with the ones still waiting to be confirmed. When many of
+  // those are waiting, a weekly rule runs out before `end`: this adds the rest.
+  function completeUpcoming(rules, upcoming, today, end) {
+    const added = [];
+    for (const rule of rules) {
+      const step = { weekly: 7, biweekly: 14 }[rule.cadence];
+      if (!step || !rule.active) continue;
+      const listed = upcoming.filter((item) => item.recurring_id === rule.id);
+      if (!listed.length) continue;
+      const last = listed.reduce((latest, item) => (item.due_on > latest.due_on ? item : latest));
+      let day = addDays(last.due_on, step);
+      for (let count = listed.length; day <= end && (rule.remaining == null || count < rule.remaining); count += 1) {
+        added.push({ ...last, due_on: day, overdue: day <= today });
+        day = addDays(day, step);
+      }
+    }
+    return added.length ? [...upcoming, ...added].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.label.localeCompare(b.label)) : upcoming;
+  }
+
   // `upcoming` must reach the end of the same month next year.
   function summarize(rules, upcoming, today) {
     const subscriptions = rules.filter(isSubscription);
@@ -145,5 +164,5 @@ globalThis.PocketSubscriptions = (() => {
     return { p_subscription: choice };
   }
 
-  return { isSubscription, summarize, annualCost, perPeriod, annualWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals, treemap, readableMap, membershipArgs };
+  return { isSubscription, completeUpcoming, summarize, annualCost, perPeriod, annualWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals, treemap, readableMap, membershipArgs };
 })();

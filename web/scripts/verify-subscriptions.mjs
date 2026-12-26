@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({});
 vm.runInContext(readFileSync(new URL("../public/app/subscriptions.js", import.meta.url), "utf8"), context);
-const { summarize, isSubscription, annualCost, annualWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals: renewalGroups, treemap, readableMap, membershipArgs } = context.PocketSubscriptions;
+const { completeUpcoming, summarize, isSubscription, annualCost, annualWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals: renewalGroups, treemap, readableMap, membershipArgs } = context.PocketSubscriptions;
 const base = { id: "music", amount: -9.99, label: "Music", cadence: "monthly", active: true, once: false, remaining: null, category: "subscriptions", next_on: "2026-11-08" };
 assert.equal(isSubscription(base), true);
 assert.equal(isSubscription({ ...base, subscription: false }), false);
@@ -40,6 +40,22 @@ assert.equal(chargedInNext(summary, 30, none), 400, "Nov 8 to 29; December 6 is 
 assert.equal(chargedInNext(summary, 31, none), 500);
 assert.equal(chargedInNext(summary, 30, weekly), 0);
 assert.equal(JSON.stringify({ rules, renewals }), before, "Viewing Subscriptions must not change payments");
+
+// 20 weekly payments still to confirm use up a third of the server's 61, so the year has to be completed here.
+{
+  const day = (n) => new Date(Date.UTC(2026, 10, 5 + n)).toISOString().slice(0, 10), today = day(0), end = day(397);
+  const rule = { ...base, id: "waiting", cadence: "weekly", amount: -10, next_on: day(-140) };
+  const list = (count) => Array.from({ length: count }, (_, i) => day(-140 + 7 * i)).filter((due_on) => due_on <= end)
+    .map((due_on) => ({ recurring_id: "waiting", label: "Music", amount: -10, due_on, overdue: due_on <= today }));
+  const year = (upcoming, rules = [rule]) => runningTotal(summarize(rules, upcoming, today), none).at(-1);
+  assert.equal(year(list(61)), 41000, "What the server alone would give");
+  assert.equal(JSON.stringify(completeUpcoming([rule], list(61), today, end)), JSON.stringify(list(1000)), "Nothing missing, nothing twice");
+  assert.equal(year(completeUpcoming([rule], list(61), today, end)), 53000);
+  const complete = list(1000);
+  assert.equal(completeUpcoming([rule], complete, today, end), complete, "A full list is left alone");
+  assert.equal(completeUpcoming([{ ...rule, remaining: 70 }], list(61), today, end).length, 70, "Stops at the last payment");
+  assert.equal(completeUpcoming([{ ...rule, active: false }], list(61), today, end).length, 61);
+}
 
 const dated = summarize(Object.entries({ later: "2026-11-13", next: "2027-01-02", today: "2026-11-05", late: "2026-11-04", week: "2026-11-12" })
   .map(([id, next_on]) => ({ ...base, id, label: id, next_on, cadence: "yearly" })), [], "2026-11-05");
