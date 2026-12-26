@@ -66,6 +66,31 @@ final class WhatIfAndImportFlowTests: XCTestCase {
         XCTAssertEqual(store.ledger.rules.count, 1)
     }
 
+    /// The category is the only thing that changes, however far a schedule has got.
+    func testSettingACategoryLeavesTheRestAlone() throws {
+        let store = makeStore()
+        XCTAssertTrue(store.start(currency: "USD", cents: 50_000, openAtLogin: false))
+        let once = Rule(cents: -5_000, label: "Ads", cadence: .monthly, anchor: store.today.adding(days: 5), total: 1)
+        let running = Rule(cents: -900, label: "Plan", cadence: .weekly, anchor: store.today.adding(days: -10), total: 6)
+        let endless = Rule(cents: -900, label: "Gym", cadence: .monthly, anchor: store.today.adding(days: 3), auto: false)
+        for rule in [once, running, endless] {
+            XCTAssertTrue(store.addRule(rule))
+            let before = try XCTUnwrap(store.ledger.rules.first { $0.id == rule.id }), balance = store.balance
+            XCTAssertTrue(store.setCategory("fun", ofRule: rule.id))
+            var after = before
+            after.category = "fun"
+            XCTAssertEqual(store.ledger.rules.first { $0.id == rule.id }, after, rule.label)
+            XCTAssertEqual(store.balance, balance)
+        }
+        XCTAssertTrue(store.setCategory(nil, ofRule: once.id))
+        XCTAssertNil(store.ledger.rules.first { $0.id == once.id }?.category)
+        XCTAssertTrue(store.setCategory("shopping", ofRule: once.id))
+        let next = try XCTUnwrap(store.projection().steps.first { $0.occurrence.ruleID == once.id })
+        XCTAssertTrue(store.settle(next.occurrence, cents: -5_000, on: store.today))
+        XCTAssertEqual(store.ledger.entries.first { $0.ruleID == once.id }?.category, "shopping", "Paying it keeps the category")
+        XCTAssertFalse(store.setCategory("fun", ofRule: UUID()), "It was deleted")
+    }
+
     func testStatementImportCanBeUndoneAsAWhole() throws {
         let store = makeStore()
         XCTAssertTrue(store.start(currency: "USD", cents: 50_000, openAtLogin: false))
@@ -232,9 +257,9 @@ final class WhatIfRenderTests: XCTestCase {
         let csv = "Date,Description,Amount\n\(d(6)),BAKERY ON MAIN,-3.20\n\(d(2)),COFFEE ROASTERS #12,-4.50\n\(d(5)),CITY TRANSIT PASS,-25.00\n\(d(4)),REFUND - BOOKSHOP,12.00\n\(d(3)),GROCERY MARKET,-61.38\n\(d(3)),GROCERY MARKET,-61.38\n"
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
-            try capture(TryPurchaseCard(text: "$200 on \(thursday.adding(days: -1).localDate.formatted(.dateTime.weekday(.wide)))")
+            try capture(TryPurchaseCard(price: "200", day: thursday.adding(days: -1))
                 .environmentObject(store).padding(20).frame(width: 640), size: NSSize(width: 640, height: 330), path: path + "/try-\(name).png")
-            try capture(TryPurchaseCard(text: "$300 on \(thursday.adding(days: -1).localDate.formatted(.dateTime.weekday(.wide))) for boots")
+            try capture(TryPurchaseCard(price: "300", day: thursday.adding(days: -1))
                 .environmentObject(store).padding(20).frame(width: 640), size: NSSize(width: 640, height: 330), path: path + "/try-short-\(name).png")
             try capture(StatementImportSheet(file: StatementFile(name: "checking.csv", rows: CSVReader.rows(csv)), onDone: { _ in }).environmentObject(store),
                         size: NSSize(width: 660, height: 600), path: path + "/import-\(name).png")

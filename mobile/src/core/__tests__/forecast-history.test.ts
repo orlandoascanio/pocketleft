@@ -24,7 +24,7 @@ test("quarterly counts three months from the anchor", () => {
   expect(() => engine.validateLedger({ ...l, rules: [{ ...l.rules[0], cadence: "toString" }] })).toThrow();
 });
 
-test("everyday spending is the median week of unscheduled spending", () => {
+test("everyday spending is the average week without the unusual ones", () => {
   const l = ledger();
   l.entries.push(entry(100_000, "Starting balance", "2026-09-01", { category: CATEGORY_START }));
   l.entries.push(entry(-10_000, "Before the window", "2026-09-02"));
@@ -35,8 +35,33 @@ test("everyday spending is the median week of unscheduled spending", () => {
   l.entries.push(entry(-9_000, "Rent", "2026-09-28", { ruleID: "R" }));
   l.entries.push(entry(50_000, "Pay", "2026-10-01", { category: "pay" }));
   l.entries.push(entry(-700, "Today", "2026-10-15"));
-  expect(engine.everydaySpending(l.entries, "2026-10-15")).toEqual({ weekly: 3_350, weeks: 6, perDay: 479 });
+  expect(engine.everydaySpending(l.entries, "2026-10-15")).toEqual({
+    weekly: 3_450, low: 3_000, high: 4_000, history: [3_200, 2_500, 4_000, 150_000, 3_000, 3_500], perDay: 493,
+  });
   expect(engine.everydaySpending([entry(-500, "Snack", "2026-10-05")], "2026-10-15")).toBeNull();
+});
+
+test("the likely range follows the line and widens slower than the total", () => {
+  const spending: engine.EverydaySpending = {
+    weekly: 3_500, low: 700, high: 9_600, history: [14_100, 0, 700, 500, 9_600, 6_000, 1_500, 4_100, 2_400, 800], perDay: 500,
+  };
+  expect(engine.swing(spending, 0)).toEqual({ under: 0, over: 0 });
+  expect(engine.swing(spending, 1).under).toBeLessThanOrEqual(500);
+  expect(engine.swing(spending, 28).over).toBeGreaterThan(engine.swing(spending, 7).over);
+  expect(engine.swing(spending, 28).over).toBeLessThan(4 * engine.swing(spending, 7).over);
+  // The same numbers as Pocket for Mac.
+  expect(engine.swing(spending, 30)).toEqual({ under: 11_085, over: 24_149 });
+  expect(engine.swing({ ...spending, history: [700, 700, 9_600, 9_600] }, 30).over).toBe(0);
+
+  const list = engine.upcoming([rule({ cents: -20_000, label: "Bill", cadence: "monthly", anchor: "2026-10-05" })], "2026-10-01", 366);
+  const p = engine.project(50_000, list, "2026-10-01", 30, spending.perDay);
+  const range = engine.likely(p, spending);
+  const { under, over } = engine.swing(spending, 30);
+  expect(range[range.length - 1]).toEqual({ day: "2026-10-31", afterPayments: true, low: p.endBalance - over, high: p.endBalance + under });
+  const paid = range.filter((r) => r.day === "2026-10-05");
+  expect(paid.map((r) => r.afterPayments)).toEqual([false, true]);
+  expect(paid[0].low - paid[1].low).toBe(20_000);
+  expect(engine.likely(engine.project(50_000, list, "2026-10-01", 30), spending)).toEqual([]);
 });
 
 test("everyday spending slopes the forecast and moves the runway", () => {

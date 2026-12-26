@@ -169,7 +169,7 @@ struct SubscriptionsView: View {
             Card {
                 ForEach(Array(summary.renewals.enumerated()), id: \.element.id) { index, group in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(title(group.period)).foregroundStyle(group.period == .overdue ? Palette.negative : Palette.muted)
+                        Text(group.period.title(today: store.today)).foregroundStyle(group.period == .overdue ? Palette.negative : Palette.muted)
                         if group.period == .overdue {
                             Button("Review") { store.windowRequest = .waiting }.buttonStyle(AccentLinkButtonStyle())
                                 .accessibilityLabel("Review overdue payments")
@@ -183,18 +183,6 @@ struct SubscriptionsView: View {
                     ForEach(group.rules) { row($0, color: colors[$0.id], crossedOff: without.contains($0.id)) }
                 }
             }
-        }
-    }
-
-    private func title(_ period: RenewalGroup.Period) -> String {
-        switch period {
-        case .overdue: return "Overdue"
-        case .nextSevenDays: return "Next 7 days"
-        case .month(let month):
-            let date = month.first.localDate
-            if month == store.today.yearMonth { return "Later in \(date.formatted(.dateTime.month(.wide)))" }
-            // A year or more away, the name alone would read as the closer one.
-            return date.formatted(month < store.today.yearMonth.adding(12) ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
         }
     }
 
@@ -230,6 +218,20 @@ struct SubscriptionsView: View {
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension RenewalGroup.Period {
+    func title(today: Day) -> String {
+        switch self {
+        case .overdue: return "Overdue"
+        case .nextSevenDays: return "Next 7 days"
+        case .month(let month):
+            let date = month.first.localDate
+            if month == today.yearMonth { return "Later in \(date.formatted(.dateTime.month(.wide)))" }
+            // A year or more away, the name alone would read as the closer one.
+            return date.formatted(month < today.yearMonth.adding(12) ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
         }
     }
 }

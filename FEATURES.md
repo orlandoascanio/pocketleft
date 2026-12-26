@@ -70,13 +70,13 @@ Search by description and narrow the history by activity type, category, and dat
 
 Plan projects the balance over one month, three months, six months, or one year. It highlights the projected low point, upcoming scheduled payments, and runway. The forecast can include typical everyday spending alongside scheduled items.
 
-The payday tools show how much is available after reserving a chosen cushion. The Coming up list includes paychecks, bills, and subscriptions, with controls to edit, skip, pause, or stop their schedules.
+Left until your next paycheck is today's balance without the bills due first and any amount you keep aside. It names your next planned income, or shows a date if you pick one. Pocket compares it with what you usually spend in that time and says whether it should last. The Coming up list includes paychecks, bills, and subscriptions, with controls to edit, skip, pause, or stop their schedules.
 
-![Pocket Plan showing forecast ranges, projected balances, payday cushion, everyday spending, and upcoming payments](docs/features/10-plan-forecast.png)
+![Pocket Plan showing forecast ranges, projected balances, money left until the next paycheck, everyday spending, and upcoming payments](docs/features/10-plan-forecast.png)
 
-### 11. Try a purchase before saving it
+### 11. Check whether you can afford something
 
-Type a natural-language idea such as “200 on Wednesday.” Pocket compares the projected low balance and payday cushion with and without the purchase. Nothing is saved unless the purchase is added to today's spending or saved as a planned expense.
+Enter a price and a day. Pocket says yes, tight, only if (you spend less than usual, or income you're waiting for arrives) or no (you couldn't cover your bills), and shows how your lowest balance and the final one would change. Nothing is saved unless you log it as spent or add it to the plan.
 
 ![Try a purchase showing the effect of a two-hundred-dollar purchase on the forecast](docs/features/11-try-a-purchase.png)
 

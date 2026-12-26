@@ -1,182 +1,18 @@
 import Foundation
 
-// "What if I spend $200 on Wednesday?": read the question, then compare the forecast with and without it.
+// "What if I spend $200 on Wednesday?": compare the forecast with and without it.
 // Nothing here changes the ledger; saving the purchase as a planned expense is a separate, explicit step.
 
-/// An amount and the day it would go out, read from something like "$200 on Wednesday for shoes".
+/// An amount and the day it would go out.
 public struct PurchaseIdea: Equatable, Sendable {
     public var cents: Cents
     public var day: Day
-    /// Words after "for", when there are any.
     public var label: String?
 
     public init(cents: Cents, day: Day, label: String? = nil) {
         self.cents = cents
         self.day = day
         self.label = label
-    }
-}
-
-public enum PurchaseParseError: Error, Equatable, Sendable {
-    case noAmount
-    case unknownDay(String)
-    case pastDay
-    case tooFar
-}
-
-public enum PurchaseParser {
-    /// Furthest day a purchase can be checked, matching the longest Plan range.
-    public static let maxDays = 365
-
-    /// Reads "$200 on Wednesday", "45.50 tomorrow", "1,200 on Dec 3 for a laptop", "80 in 2 weeks".
-    /// A missing day means today. `dayFirst` reads "3/12" as 3 December instead of March 12.
-    public static func parse(_ text: String, today: Day, dayFirst: Bool = false) -> Result<PurchaseIdea, PurchaseParseError> {
-        var source = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        var label: String?
-        if let r = source.range(of: #"(^|\s)for\s"#, options: [.regularExpression, .caseInsensitive]) {
-            let name = source[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-            label = name.isEmpty ? nil : name
-            source = String(source[..<r.lowerBound])
-        }
-        let s = source.lowercased().replacingOccurrences(of: "’", with: "'")
-        var tokens = s.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        // "$ 200" → "$200"
-        var i = 0
-        while i < tokens.count - 1 {
-            if tokens[i].unicodeScalars.allSatisfy({ $0.properties.generalCategory == .currencySymbol }) {
-                tokens[i] += tokens.remove(at: i + 1)
-            }
-            i += 1
-        }
-        tokens.removeAll { ["dollars", "dollar", "bucks", "usd", "eur", "euros", "gbp", "pounds"].contains($0) }
-
-        func hasSymbol(_ t: String) -> Bool { t.unicodeScalars.contains { $0.properties.generalCategory == .currencySymbol } }
-        let amountIndex = tokens.firstIndex { hasSymbol($0) && Money.parse($0) != nil }
-            ?? tokens.firstIndex { Money.parse($0) != nil }
-        guard let amountIndex, let cents = Money.parse(tokens[amountIndex]) else { return .failure(.noAmount) }
-        tokens.remove(at: amountIndex)
-
-        let filler: Set<String> = ["on", "this", "coming", "at", "the", "by", "spend", "spending", "buy", "buying"]
-        let phrase = tokens.filter { !filler.contains($0) }
-        guard let day = resolve(phrase, today: today, dayFirst: dayFirst) else {
-            return .failure(.unknownDay(tokens.joined(separator: " ")))
-        }
-        if day < today { return .failure(.pastDay) }
-        if today.days(until: day) > maxDays { return .failure(.tooFar) }
-        return .success(PurchaseIdea(cents: cents, day: day, label: label))
-    }
-
-    private static let weekdays: [(names: [String], weekday: Int)] = [
-        (["sunday", "sun"], 1), (["monday", "mon"], 2), (["tuesday", "tue", "tues"], 3),
-        (["wednesday", "wed", "weds"], 4), (["thursday", "thu", "thur", "thurs"], 5),
-        (["friday", "fri"], 6), (["saturday", "sat"], 7),
-    ]
-
-    private static let months: [String: Int] = {
-        var out: [String: Int] = [:]
-        let names = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
-        for (i, name) in names.enumerated() {
-            out[name] = i + 1
-            out[String(name.prefix(3))] = i + 1
-        }
-        out["sept"] = 9
-        return out
-    }()
-
-    private static func ordinal(_ t: String) -> Int? {
-        var s = t
-        for suffix in ["st", "nd", "rd", "th"] where s.hasSuffix(suffix) { s.removeLast(2) }
-        s = s.trimmingCharacters(in: CharacterSet(charactersIn: ","))
-        guard let n = Int(s), (1...31).contains(n) else { return nil }
-        return n
-    }
-
-    static func resolve(_ words: [String], today: Day, dayFirst: Bool) -> Day? {
-        var w = words.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ",.")) }.filter { !$0.isEmpty }
-        if w.isEmpty || w == ["today"] || w == ["now"] || w == ["tonight"] { return today }
-        if ["tomorrow", "tmrw", "tmr", "tomorow"].contains(w.joined()) { return today.adding(days: 1) }
-        if w == ["next", "week"] { return today.adding(days: 7) }
-        if w == ["next", "month"] { return today.adding(months: 1) }
-
-        // "in 3 days", "in a week", "in 2 weeks", "in a month"
-        if w.first == "in", w.count == 3, let unit = w.last {
-            let n = w[1] == "a" || w[1] == "an" || w[1] == "one" ? 1 : Int(w[1])
-            if let n, n >= 0 {
-                if unit.hasPrefix("day") { return today.adding(days: n) }
-                if unit.hasPrefix("week") { return today.adding(days: 7 * n) }
-                if unit.hasPrefix("month") { return today.adding(months: n) }
-            }
-        }
-
-        // "wednesday", "next wed": the next one, today included unless "next" was said.
-        var strictlyAfter = false
-        if w.first == "next" { strictlyAfter = true; w.removeFirst() }
-        if w.count == 1, let match = weekdays.first(where: { $0.names.contains(w[0]) }) {
-            let current = today.weekday
-            var ahead = (match.weekday - current + 7) % 7
-            if ahead == 0 && strictlyAfter { ahead = 7 }
-            return today.adding(days: ahead)
-        }
-        if strictlyAfter { return nil }
-
-        // "2026-12-03"
-        if w.count == 1, let iso = Day(iso: w[0]) { return iso }
-
-        // "12/3", "12/3/26", "3.12.2026"
-        if w.count == 1, let parts = numericDate(w[0]) {
-            let (a, b, year) = parts
-            let (m, d) = dayFirst ? (b, a) : (a, b)
-            return day(year: year, month: m, day: d, today: today)
-        }
-
-        // "dec 3", "december 3rd", "3 dec", "dec 3 2026"
-        if (2...3).contains(w.count) {
-            var year: Int?
-            if w.count == 3 {
-                guard let y = Int(w[2]), (2000...2100).contains(y) else { return nil }
-                year = y
-            }
-            if let m = months[w[0]], let d = ordinal(w[1]) { return day(year: year, month: m, day: d, today: today) }
-            if let d = ordinal(w[0]), let m = months[w[1]] { return day(year: year, month: m, day: d, today: today) }
-            return nil
-        }
-
-        // "the 15th": this month, or next month once it's passed.
-        if w.count == 1, isOrdinalToken(w[0]), let d = ordinal(w[0]) {
-            var month = today.yearMonth
-            for _ in 0..<2 {
-                if let candidate = Day.validated(year: month.year, month: month.month, day: d), candidate >= today {
-                    return candidate
-                }
-                month = month.adding(1)
-            }
-        }
-        return nil
-    }
-
-    private static func isOrdinalToken(_ t: String) -> Bool {
-        for suffix in ["st", "nd", "rd", "th"] where t.hasSuffix(suffix) {
-            let digits = t.dropLast(2)
-            return (1...2).contains(digits.count) && digits.allSatisfy(\.isNumber)
-        }
-        return false
-    }
-
-    private static func numericDate(_ t: String) -> (Int, Int, Int?)? {
-        let parts = t.split(whereSeparator: { $0 == "/" || $0 == "." || $0 == "-" }).map(String.init)
-        guard (2...3).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
-              let a = Int(parts[0]), let b = Int(parts[1]), parts[0].count <= 2, parts[1].count <= 2 else { return nil }
-        var year: Int?
-        if parts.count == 3, let y = Int(parts[2]) { year = parts[2].count == 2 ? 2000 + y : y }
-        return (a, b, year)
-    }
-
-    private static func day(year: Int?, month: Int, day: Int, today: Day) -> Day? {
-        if let year { return Day.validated(year: year, month: month, day: day) }
-        guard let thisYear = Day.validated(year: today.year, month: month, day: day) else {
-            return Day.validated(year: today.year + 1, month: month, day: day)
-        }
-        return thisYear >= today ? thisYear : Day.validated(year: today.year + 1, month: month, day: day)
     }
 }
 
@@ -206,16 +42,134 @@ extension Ledger {
     /// Compares the forecast over `days` (stretched to cover two weeks past the purchase) and, when a payday is
     /// chosen after the purchase, what's available until payday.
     public func checkPurchase(_ idea: PurchaseIdea, today: Day, days: Int, everyday: Cents,
-                              payday: Day? = nil, paydayEveryday: Cents = 0) -> PurchaseCheck {
+                              payday: Day? = nil, paydayEveryday: Cents = 0, paydayExcluding: Set<String> = [], includeOverdueIncome: Bool = true) -> PurchaseCheck {
         let span = max(days, today.days(until: idea.day) + 14)
         let trial = withPlannedPurchase(idea, label: idea.label ?? "Purchase")
         var check = PurchaseCheck(idea: idea,
-                                  before: project(today: today, days: span, everyday: everyday),
-                                  after: trial.project(today: today, days: span, everyday: everyday))
+                                  before: project(today: today, days: span, everyday: everyday, includeOverdueIncome: includeOverdueIncome),
+                                  after: trial.project(today: today, days: span, everyday: everyday, includeOverdueIncome: includeOverdueIncome))
         if let payday, idea.day < payday {
-            check.paydayBefore = projectBeforePayday(today: today, payday: payday, everyday: paydayEveryday)
-            check.paydayAfter = trial.projectBeforePayday(today: today, payday: payday, everyday: paydayEveryday)
+            check.paydayBefore = projectBeforePayday(today: today, payday: payday, everyday: paydayEveryday, excluding: paydayExcluding)
+            check.paydayAfter = trial.projectBeforePayday(today: today, payday: payday, everyday: paydayEveryday, excluding: paydayExcluding)
         }
         return check
+    }
+}
+
+/// Whether a purchase is affordable, and what decides it. It's about what the purchase changes: a shortfall that comes
+/// before it, or that's coming just the same without it, isn't held against it.
+public enum PurchaseVerdict: Equatable, Sendable {
+    public enum Note: Equatable, Sendable {
+        /// What would be left until payday, after the bills.
+        case untilPayday(Cents)
+        case shortBefore(Day)
+        case shortAnyway(Day)
+    }
+    case yes(Note?)
+    /// It takes a good part of what's there at the lowest point, and a more expensive week than usual could do the rest.
+    case tight(lowest: Cents, on: Day)
+    /// The bills are covered, but not the usual everyday spending until payday.
+    case spendLess(left: Cents, usual: Cents)
+    /// The same, further out than the next payday.
+    case spendLessBy(Day, insteadOf: Day?)
+    case usesCushion(Cents)
+    /// It counts on income that hasn't been confirmed.
+    case needsIncome(Cents)
+    case missesBill(short: Cents, on: Day, bill: String)
+    case notEnough(have: Cents, on: Day)
+    /// The bills aren't covered with or without it.
+    case alreadyShort(Day)
+}
+
+extension Projection {
+    /// The lowest balance from `day` on, and when it comes.
+    public func lowest(from day: Day) -> (day: Day, balance: Cents) {
+        days(from: day).reduce((day, balance(on: day))) { $1.balance < $0.1 ? $1 : $0 }
+    }
+
+    /// The first day from `day` on that ends or passes below zero.
+    public func firstBelowZero(from day: Day) -> (day: Day, balance: Cents)? {
+        days(from: day).first { $0.balance < 0 }
+    }
+
+    /// The lowest each day gets.
+    private func days(from day: Day) -> [(day: Day, balance: Cents)] {
+        guard day <= end else { return [] }
+        let landing = Dictionary(grouping: steps, by: \.occurrence.day)
+        return (0...day.days(until: end)).map { n in
+            let d = day.adding(days: n)
+            return (d, min(balance(on: d), landing[d]?.map(\.after).min() ?? .max))
+        }
+    }
+}
+
+extension Ledger {
+    /// `days`, `everyday` and `includeOverdueIncome` are what the forecast shows; `spending` is what's usually spent, counted there or not.
+    public func purchaseVerdict(_ idea: PurchaseIdea, today: Day, days: Int, everyday: Cents, spending: EverydaySpending? = nil,
+                                payday: Day? = nil, cushion: Cents = 0, excluding: Set<String> = [],
+                                includeOverdueIncome: Bool = true) -> PurchaseVerdict {
+        let span = max(days, today.days(until: idea.day) + 14), day = idea.day
+        let trial = withPlannedPurchase(idea, label: idea.label ?? "Purchase")
+        func forecast(_ ledger: Ledger, _ everyday: Cents, late: Bool = includeOverdueIncome) -> Projection {
+            ledger.project(today: today, days: span, everyday: everyday, includeOverdueIncome: late)
+        }
+        /// Moving a shortfall by less than this doesn't change much.
+        let week = 7
+        var anyway: Day?
+
+        // The bills alone. These are amounts and dates someone entered, so this is the only thing that says no.
+        let bills = forecast(self, 0), billsAfter = forecast(trial, 0)
+        if let short = billsAfter.firstBelowZero(from: day) {
+            let already = bills.firstBelowZero(from: day)
+            if let already, day.days(until: already.day) <= 31 { return .alreadyShort(already.day) }
+            if let already, short.day.days(until: already.day) <= week {
+                anyway = already.day
+            } else {
+                let planned = Set(rules.map(\.id))
+                let bill = billsAfter.steps.first { $0.occurrence.day == short.day && $0.occurrence.cents < 0 && planned.contains($0.occurrence.ruleID) }
+                guard let bill else { return .notEnough(have: bills.balance(on: day), on: day) }
+                return .missesBill(short: -short.balance, on: short.day, bill: bill.occurrence.label)
+            }
+        }
+        if anyway == nil, includeOverdueIncome, billsAfter.overdueIncome > 0,
+           forecast(trial, 0, late: false).firstBelowZero(from: day) != nil {
+            return .needsIncome(billsAfter.overdueIncome)
+        }
+
+        // Until payday, against what's usually spent.
+        var note: PurchaseVerdict.Note?
+        let perDay = spending?.perDay ?? 0
+        if let payday, day < payday,
+           let before = projectBeforePayday(today: today, payday: payday, everyday: perDay, excluding: excluding),
+           let after = trial.projectBeforePayday(today: today, payday: payday, everyday: perDay, excluding: excluding),
+           after.lowBalance < before.lowBalance {
+            let usual = after.toLowest.everyday, left = after.lowBalance + usual - cushion
+            if left + cushion < 0 {
+                let unconfirmed = Set(rules.lazy.filter { !$0.auto && $0.cents > 0 }.map(\.id))
+                return .needsIncome(upcoming(today: today, days: today.days(until: payday) - 1)
+                    .filter { unconfirmed.contains($0.ruleID) }.reduce(0) { $0 + $1.cents })
+            }
+            if left < 0 { return .usesCushion(-left) }
+            if left < usual { return .spendLess(left: left, usual: usual) }
+            note = .untilPayday(left)
+        }
+
+        // Further out, at the usual pace.
+        let pace = forecast(self, everyday), paceAfter = forecast(trial, everyday)
+        if everyday > 0, anyway == nil, let short = paceAfter.firstBelowZero(from: day) {
+            let already = pace.firstBelowZero(from: day)
+            guard let already, short.day.days(until: already.day) <= week else { return .spendLessBy(short.day, insteadOf: already?.day) }
+            anyway = already.day
+        }
+        if let anyway { return .yes(.shortAnyway(anyway)) }
+
+        // A small purchase isn't what makes it tight.
+        let room = pace.lowest(from: day).balance
+        if let spending, idea.cents * 4 >= room, paceAfter.likely(spending).contains(where: { $0.day >= day && $0.low < 0 }) {
+            let lowest = paceAfter.lowest(from: day)
+            return .tight(lowest: lowest.balance, on: lowest.day)
+        }
+        if day > today, let short = pace.firstBelowZero(from: today), short.day < day { return .yes(.shortBefore(short.day)) }
+        return .yes(note)
     }
 }

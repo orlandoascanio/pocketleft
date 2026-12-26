@@ -91,6 +91,55 @@ export function TextField(props: React.ComponentProps<typeof TextInput>) {
   );
 }
 
+/** The day on its own, to sit beside something else: the compact native picker on iOS, a button for the system dialog on Android. */
+export function DayPicker({ value, onChange, label, minimum, maximum }: {
+  value: Day; onChange: (d: Day) => void; label: string; minimum?: Day; maximum?: Day;
+}) {
+  const c = useColors();
+  if (Platform.OS === "ios") {
+    return (
+      <DateTimePicker
+        value={localDate(value)}
+        mode="date"
+        display="compact"
+        accentColor={c.accent}
+        minimumDate={minimum ? localDate(minimum) : undefined}
+        maximumDate={maximum ? localDate(maximum) : undefined}
+        onValueChange={(_, d) => onChange(dayOf(d))}
+        accessibilityLabel={label}
+      />
+    );
+  }
+  if (Platform.OS === "android") {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${relativeDay(value)}. Change`}
+        onPress={() => DateTimePickerAndroid.open({
+          value: localDate(value), mode: "date",
+          minimumDate: minimum ? localDate(minimum) : undefined,
+          maximumDate: maximum ? localDate(maximum) : undefined,
+          onValueChange: (_, d) => onChange(dayOf(d)),
+        })}
+        style={({ pressed }) => [styles.dayPicker, { backgroundColor: c.chip, opacity: pressed ? 0.7 : 1 }]}
+      >
+        <Text style={{ color: c.ink, fontSize: 16, fontWeight: "500" }}>{relativeDay(value)}</Text>
+        <Icon name="chevron.down" size={14} color={c.muted} />
+      </Pressable>
+    );
+  }
+  return (
+    <TextInput
+      defaultValue={value}
+      accessibilityLabel={label}
+      placeholder="YYYY-MM-DD"
+      placeholderTextColor={c.faint}
+      onChangeText={(t) => { if (isDay(t) && (!minimum || t >= minimum) && (!maximum || t <= maximum)) onChange(t); }}
+      style={{ color: c.ink, fontSize: 16, textAlign: "right", width: 110 }}
+    />
+  );
+}
+
 /** Picks a day. Compact native picker on iOS, the system dialog on Android, a text field on web. */
 export function DateField({ value, onChange, label = "Date", last, minimum }: {
   value: Day; onChange: (d: Day) => void; label?: string; last?: boolean; minimum?: Day;
@@ -147,6 +196,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  dayPicker: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 9, minHeight: 40, paddingHorizontal: 12 },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   headerSide: { width: 84 },
   headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontWeight: "700", fontFamily: DISPLAY },

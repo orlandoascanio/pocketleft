@@ -28,7 +28,6 @@ import { KEYS, getItem, getJSON, getSecret, setItem, setJSON, setSecret } from "
 export type Mode = "local" | "server";
 export type Range = 30 | 91 | 182 | 365;
 export const RANGES: Range[] = [30, 91, 182, 365];
-const HORIZON = 366;
 const POLL_MS = 15_000;
 
 export interface SyncStatus {
@@ -222,7 +221,7 @@ class PocketStore {
       currency: l.currency,
       entries: engine.sortEntries(l.entries),
       rules: live.map(ruleView),
-      upcoming: engine.upcoming(l.rules, this.state.today, HORIZON),
+      upcoming: engine.upcoming(l.rules, this.state.today, engine.HORIZON),
       presets: [...l.presets],
       balance: engine.balanceOf(l.entries),
     });
@@ -289,7 +288,7 @@ class PocketStore {
     const hadData = this.lastSig !== "";
     try {
       await this.queue.flush();
-      const s = await this.call<ServerState>("pocket_state", { p_today: this.state.today, p_days: HORIZON });
+      const s = await this.call<ServerState>("pocket_state", { p_today: this.state.today, p_days: engine.HORIZON });
       const sig = JSON.stringify(s);
       if (sig !== this.lastSig) {
         this.lastSig = sig;
@@ -372,27 +371,31 @@ class PocketStore {
 
   // ---------- repeating and planned money ----------
 
-  /** A one-time entry dated in the future is a rule with a single payment, so it only counts once its day arrives. */
-  async addRule(r: RuleInput): Promise<boolean> {
+  /**
+   * A one-time entry dated in the future is a rule with a single payment, so it only counts once its day arrives.
+   * Returns the new payment's id, or null when it's waiting offline.
+   */
+  async addRule(r: RuleInput): Promise<string | null> {
     if (this.state.mode === "server") {
-      const res = await this.callOrQueue("pocket_recurring_add", {
+      const res = await this.callOrQueue<{ id: string }>("pocket_recurring_add", {
         p_amount: toAmount(r.cents), p_label: r.label, p_cadence: r.cadence, p_start: r.day,
         p_today: this.state.today, p_times: r.times ?? null, p_category: r.category ?? null, p_auto: r.auto,
       });
-      if (res && typeof res === "object" && "queued" in res) return false;
+      if ("queued" in res) return null;
       await this.refresh({ quiet: true, reason: "planned" });
       this.emit({ diff: 0, reason: "planned", amount: r.cents });
-      return true;
+      return res.id;
     }
+    const id = newID();
     await this.mutate((l) => {
       l.rules.push({
-        id: newID(), cents: r.cents, label: r.label, cadence: r.cadence, anchor: r.day, posted: 0,
+        id, cents: r.cents, label: r.label, cadence: r.cadence, anchor: r.day, posted: 0,
         ...(r.times !== undefined ? { total: r.times } : {}), active: true, auto: r.auto,
         ...(r.category ? { category: r.category } : {}), created: engine.nowStamp(),
       });
       engine.postDue(l, this.state.today, newID);
     }, { category: r.category, reason: "planned", amount: r.cents });
-    return true;
+    return id;
   }
 
   async updateRule(id: string, r: RuleInput) {

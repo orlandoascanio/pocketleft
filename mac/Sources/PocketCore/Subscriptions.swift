@@ -36,7 +36,13 @@ public struct SubscriptionCharge: Identifiable, Equatable, Sendable {
 
 /// Subscriptions whose next renewal falls in the same stretch of time.
 public struct RenewalGroup: Identifiable, Equatable, Sendable {
-    public enum Period: Hashable, Sendable { case overdue, nextSevenDays, month(YearMonth) }
+    public enum Period: Hashable, Sendable {
+        case overdue, nextSevenDays, month(YearMonth)
+
+        public init(_ day: Day, today: Day) {
+            self = day < today ? .overdue : day <= today.adding(days: 7) ? .nextSevenDays : .month(day.yearMonth)
+        }
+    }
     public let period: Period
     public let rules: [Rule]
     public var id: Period { period }
@@ -130,10 +136,9 @@ public struct SubscriptionSummary {
 
     /// Each subscription once, by when it renews next.
     public var renewals: [RenewalGroup] {
-        let week = today.adding(days: 7)
         var groups: [RenewalGroup] = []
         for rule in active {
-            let period: RenewalGroup.Period = rule.next < today ? .overdue : rule.next <= week ? .nextSevenDays : .month(rule.next.yearMonth)
+            let period = RenewalGroup.Period(rule.next, today: today)
             if let last = groups.last, last.period == period {
                 groups[groups.count - 1] = RenewalGroup(period: period, rules: last.rules + [rule])
             } else {

@@ -18,6 +18,8 @@ phone's own ledger. A link like `pocket://connect?server=…&apikey=…&code=…
   what you found as a CSV spreadsheet.
 - Plan: how long the money lasts (1, 3, 6 or 12 months), a forecast chart you can scrub that can count your usual
   everyday spending, roughly how many months of money are left, what's coming up, and everything repeating or planned.
+  "Left until your next paycheck" is the balance without the bills due first. "Can I afford it?" takes a price and a
+  date and says yes, tight, only if something else holds, or no, before anything is saved.
 - Categories: spending and money in by month or all time.
 - Settings: sync and paired devices, currency, payment reminders, quick-add buttons, export / import / erase, and
   a CSV spreadsheet export (also while connected).

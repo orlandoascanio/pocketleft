@@ -41,6 +41,8 @@ const MATERIAL: Record<string, string> = {
   "square.and.arrow.up": "ios_share",
   "square.and.arrow.down": "download",
   "exclamationmark.triangle": "warning",
+  "exclamationmark.circle.fill": "error",
+  "arrow.right": "arrow_forward",
   "star": "star",
   "link": "link",
   "wifi.slash": "wifi_off",

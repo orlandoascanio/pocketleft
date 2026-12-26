@@ -1,15 +1,15 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CATEGORY_START, INCOME, SPENDING } from "../core/categories";
 import { guessCategory } from "../core/engine";
 import { CADENCES, type Cadence } from "../core/models";
 import { amountInput, editString, parseMoney } from "../core/money";
 import { store, useMoney, usePocket } from "../data/store";
-import { Button, CategoryIcon, Segmented, tap, useToast } from "../ui/components";
+import { Button, CategoryTile, Segmented, useToast } from "../ui/components";
 import { DateField, ErrorText, Group, SheetHeader, TextField, ToggleField } from "../ui/form";
-import { DISPLAY, tint, useColors } from "../ui/theme";
+import { DISPLAY, useColors } from "../ui/theme";
 
 type Repeat = "once" | Cadence;
 const REPEATS: { value: Repeat; label: string }[] = [
@@ -235,23 +235,10 @@ export default function EntrySheet() {
           <ScrollView ref={catScroll} horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14, marginHorizontal: -16 }}
             contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
             contentOffset={{ x: catOffset(initial?.category), y: 0 }}>
-            {cats.map((x) => {
-              const on = category === x.id;
-              const hue = c.hues[x.hue];
-              return (
-                <Pressable
-                  key={x.id}
-                  onPress={() => { tap(); setCatTouched(true); setCategory(on ? undefined : x.id); }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={x.name}
-                  style={[styles.cat, { backgroundColor: on ? tint(hue, 0.16) : c.surface, borderColor: on ? hue : c.line }]}
-                >
-                  <CategoryIcon category={x.id} cents={sign} size={30} />
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: on ? c.ink : c.muted, fontSize: 12, fontWeight: on ? "700" : "500" }}>{x.name}</Text>
-                </Pressable>
-              );
-            })}
+            {cats.map((x) => (
+              <CategoryTile key={x.id} category={x} selected={category === x.id}
+                onPress={() => { setCatTouched(true); setCategory(category === x.id ? undefined : x.id); }} />
+            ))}
           </ScrollView>
         ) : null}
 
@@ -316,5 +303,4 @@ const styles = StyleSheet.create({
   amountBox: { flexDirection: "row", alignItems: "center", marginTop: 14, borderRadius: 16, borderWidth: 1.5, paddingHorizontal: 16, minHeight: 84 },
   amountSign: { fontFamily: DISPLAY, fontSize: 34, fontWeight: "700", marginRight: 6 },
   amount: { flex: 1, fontFamily: DISPLAY, fontSize: 44, fontWeight: "800", fontVariant: ["tabular-nums"], paddingVertical: 8 },
-  cat: { alignItems: "center", gap: 6, borderRadius: 14, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 6, width: 88 },
 });
