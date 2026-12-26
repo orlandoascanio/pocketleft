@@ -133,14 +133,14 @@ struct Card<Content: View>: View {
 struct SectionTitle: View {
     var title: String
     /// Leads `meta`, and stands out from it.
-    var amount: String? = nil
+    var amount: Text? = nil
     var meta: String? = nil
     var inset: CGFloat = 4
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(title).font(.display(17, .semibold))
             Spacer()
-            if let amount { Text(amount).font(.callout.weight(.semibold)).monospacedDigit() }
+            if let amount { amount.monospacedDigit() }
             if let meta { Text(meta).font(.callout).foregroundStyle(Palette.muted).monospacedDigit() }
         }
         .padding(.horizontal, inset)

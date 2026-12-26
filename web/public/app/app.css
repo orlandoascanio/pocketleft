@@ -411,13 +411,21 @@
   .subscription-actions .btn { min-height: 32px; padding: 6px 10px; font-size: 12px; }
   #otherSubscriptions { margin-top: 12px; }
   .subscription-item .reveal > div { padding: 0; margin: 0; }
+  /* Whole units stand out; the currency sign and the cents step back, and shrink in the big figures. */
+  #panel-subscriptions { --figures: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --quiet: var(--muted); }
+  #panel-subscriptions .quiet { color: var(--quiet); }
+  :is(.sub-figures dd, #subscriptionPaid) .quiet { font-size: .58em; }
   /* Every figure has a divider before it; the clip hides the one that starts a line, wrapped or not. */
-  .sub-figures { --gap: clamp(9px, 3vw, 18px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 0; margin: 16px 2px 22px calc(1px - var(--gap)); clip-path: inset(0 0 0 var(--gap)); }
-  .sub-figures > div { border-inline-start: 1px solid var(--line); padding-inline: var(--gap); }
+  .sub-figures { --gap: clamp(9px, 3vw, 18px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 0; margin: 16px 2px 22px calc(1px - var(--gap)); clip-path: inset(0 0 0 var(--gap)); }
+  .sub-figures > div { display: grid; border-inline-start: 1px solid var(--line); padding-inline: var(--gap); }
   .sub-figures > div:last-child { padding-inline-end: 0; }
-  .sub-figures dt { color: var(--muted); font-size: clamp(12px, 3.3vw, 13px); font-weight: 550; }
-  .sub-figures dd { margin: 0; font: 650 clamp(15px, 4.8vw, 25px)/1.2 var(--display); }
-  .sub-figures dd.main { font-size: clamp(21px, 7vw, 38px); font-weight: 750; line-height: 1.1; }
+  .sub-figures dt { grid-row: 2; color: var(--muted); font-size: clamp(12px, 3.3vw, 13px); font-weight: 550; }
+  /* Every dd has the big figure's line box, so all three share a baseline and their labels share the line below. */
+  .sub-figures dd { grid-row: 1; margin: 0; font: 750 clamp(21px, 7vw, 38px)/1.1 var(--figures); letter-spacing: -.02em; }
+  .sub-figures dd span { font-size: clamp(15px, 4.8vw, 25px); font-weight: 650; }
+  .sub-figures dd .num { font-variant-numeric: normal; }
+  .sub-figures dd .main { font-size: inherit; font-weight: inherit; color: var(--accent); --quiet: #44775f; }
+  @media (prefers-color-scheme: dark) { .sub-figures dd .main { --quiet: #6fb594; } }
   .sub-figures small { color: var(--muted); font-size: 14px; font-weight: 550; }
   .sub-map-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 2px 10px; min-height: 34px; }
   .sub-map-head h2 { margin: 0; }
@@ -433,15 +441,14 @@
   @media (prefers-color-scheme: dark) { .sub-badge.logo { background: var(--bg-dark); color: var(--fg-dark); } }
   .sub-map { position: relative; --fill: 15%; }
   .sub-tile {
-    position: absolute; appearance: none; border: 1px dashed transparent; border-radius: 12px; margin: 0; padding: 10px; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+    position: absolute; appearance: none; border: 1px dashed transparent; border-radius: 12px; margin: 0; padding: 11px; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
     display: flex; flex-direction: column; overflow: hidden; background: color-mix(in srgb, var(--tint) var(--fill), transparent);
     transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, transform 160ms ease;
   }
   .sub-tile .sub-badge { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; transition: background-color 220ms ease; }
   .sub-tile .sub-name { margin-top: auto; font-size: 13px; font-weight: 550; line-height: 1.25; flex: none; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .sub-tile.short .sub-name { -webkit-line-clamp: 1; }
-  .sub-tile .sub-amount { font: 650 15px/1.25 var(--display); white-space: nowrap; }
-  .sub-tile.large { padding-inline: 14px; }
+  .sub-tile .sub-amount { --quiet: color-mix(in srgb, currentColor 72%, transparent); font: 650 15px/1.25 var(--figures); white-space: nowrap; }
   .sub-tile.large .sub-badge { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
   .sub-tile.large .sub-name { font-size: 16px; }
   .sub-tile.large .sub-amount { font-size: 23px; }
@@ -460,9 +467,11 @@
   .sub-year-head > div { display: grid; gap: 3px; align-content: start; }
   .sub-year-head .sub-day { font-size: 13px; font-weight: 550; }
   @media (min-width: 480px) { .sub-year-head > :last-child { justify-items: end; } }
-  #subscriptionPaid { font: 650 28px/1.15 var(--display); letter-spacing: -.01em; }
+  /* Always stacked on a phone: a month with more logos would otherwise wrap mid-drag and move the line. */
+  @media (max-width: 479.98px) { .sub-year-head { flex-direction: column; } }
+  #subscriptionPaid { font: 650 28px/1.15 var(--figures); letter-spacing: -.02em; }
   .sub-month { display: flex; align-items: center; gap: 4px; min-height: 24px; }
-  .sub-month b { font: 650 17px/1 var(--display); margin-inline-start: 4px; }
+  .sub-month b { font: 650 17px/1 var(--figures); margin-inline-start: 4px; }
   .sub-month .sub-badge, .sub-track .sub-badge { width: 22px; height: 22px; border-radius: 6px; font-size: 11px; }
   /* Sideways drags move the handle; up and down still scrolls the page. */
   .sub-track { position: relative; height: 164px; margin-top: 4px; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
@@ -499,7 +508,7 @@
   .sub-row.dim > * { opacity: .55; }
   .sub-row.off :is(.sub-label, .sub-cost b) { text-decoration: line-through; }
   .sub-date { flex: none; width: 32px; display: grid; justify-items: center; font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--muted); }
-  .sub-date b { font: 650 19px/1.1 var(--display); color: var(--ink); }
+  .sub-date b { font: 650 19px/1.1 var(--figures); color: var(--ink); }
   .sub-date.soon, .sub-date.soon b { color: var(--accent); }
   .sub-date.late, .sub-date.late b { color: var(--neg); }
   .sub-what, .sub-cost { display: grid; gap: 1px; min-width: 0; }
@@ -509,7 +518,7 @@
   .sub-when, .sub-cost > span { color: var(--muted); font-size: 12.5px; }
   .sub-when.neg { color: var(--neg); }
   .sub-cost { text-align: right; }
-  .sub-cost b { font: 650 17px/1.2 var(--display); }
+  .sub-cost b { font: 650 17px/1.2 var(--figures); }
   .panel .section:first-child { margin-top: 18px; }
 
   /* filter chip over history */

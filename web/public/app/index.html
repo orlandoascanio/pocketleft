@@ -199,9 +199,9 @@
         </div>
         <div id="subscriptionOverview" hidden>
           <dl class="sub-figures" aria-live="polite">
-            <div><dt>Subscriptions</dt><dd id="subscriptionCount" class="num"></dd></div>
-            <div><dt>Per month</dt><dd id="subscriptionMonthly" class="num main"></dd></div>
-            <div><dt>Per year</dt><dd id="subscriptionYearly" class="num"></dd></div>
+            <div><dt>Subscriptions</dt><dd><span id="subscriptionCount" class="num"></span></dd></div>
+            <div><dt>Per month</dt><dd><span id="subscriptionMonthly" class="num main"></span></dd></div>
+            <div><dt>Per year</dt><dd><span id="subscriptionYearly" class="num"></span></dd></div>
           </dl>
           <div class="sub-map-head">
             <div id="subscriptionSaving" aria-live="polite"></div>
@@ -211,7 +211,6 @@
             </div>
           </div>
           <div id="subscriptionMap" class="sub-map" role="group" aria-label="Cost map"></div>
-          <p class="fine-print">Bigger tiles cost more. Pick one to see what you'd save without it.</p>
         </div>
         <p id="subscriptionEmpty" class="empty" hidden>No subscriptions yet. Add the apps and services you pay for to see what they cost you a month and a year.</p>
       </section>
@@ -241,7 +240,6 @@
           </div>
           <div id="subscriptionTicks" class="sub-ticks" aria-hidden="true"></div>
         </div>
-        <p id="subscriptionYearHint" class="fine-print"></p>
       </section>
       <section id="pausedSubscriptionsSection" class="section" hidden>
         <div class="section-head"><h2>Paused</h2></div>

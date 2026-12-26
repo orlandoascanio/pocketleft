@@ -3,6 +3,19 @@ import PocketCore
 import XCTest
 
 final class MoneyFormattingTests: XCTestCase {
+    func testPartsSplitAnAmountAroundItsWholeUnits() {
+        func parts(_ cents: Cents, _ currency: String, _ locale: String) -> [String] {
+            let money = Money(currency: currency, locale: Locale(identifier: locale)), parts = money.parts(cents)
+            XCTAssertEqual(parts.before + parts.whole + parts.after, money.string(cents))
+            return [parts.before, parts.whole, parts.after].map { $0.replacingOccurrences(of: "\u{A0}", with: " ") }
+        }
+        XCTAssertEqual(parts(110352, "USD", "en_US"), ["$", "1,103", ".52"])
+        XCTAssertEqual(parts(0, "USD", "en_US"), ["$", "0", ".00"])
+        XCTAssertEqual(parts(110352, "EUR", "de_DE"), ["", "1.103", ",52 €"])
+        XCTAssertEqual(parts(110300, "JPY", "en_US"), ["¥", "1,103", ""])
+        _ = parts(110352, "EGP", "ar_EG")
+    }
+
     func testFormattingModesDoNotChangeLaterAmounts() {
         let usd = Money(currency: "USD", locale: Locale(identifier: "en_US"))
         let yen = Money(currency: "JPY", locale: Locale(identifier: "en_US"))

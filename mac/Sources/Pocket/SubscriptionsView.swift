@@ -118,7 +118,7 @@ struct SubscriptionsView: View {
 
     private func renewals(_ summary: SubscriptionSummary, without: Set<UUID>, colors: [UUID: Color]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(title: "Renewals", amount: store.money.string(summary.charged(inNext: 30, without: without)),
+            SectionTitle(title: "Renewals", amount: store.money.quietCents(summary.charged(inNext: 30, without: without), size: 12),
                          meta: "in the next 30 days", inset: 0)
             Card {
                 ForEach(Array(summary.renewals.enumerated()), id: \.element.id) { index, group in
@@ -223,6 +223,8 @@ struct SubscriptionRow: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(Palette.muted)
             .accessibilityLabel("Manage \(rule.label)").padding(.trailing, 8)
         }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(hovering ? 0.05 : 0)))
+        .onHover { hovering = $0 }
     }
 
     private var label: some View {
@@ -234,7 +236,7 @@ struct SubscriptionRow: View {
                     Text(rule.next.localDate, format: .dateTime.month(.abbreviated))
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(highlight ?? Palette.muted)
                     Text(rule.next.localDate, format: .dateTime.day())
-                        .font(.display(20, .semibold)).foregroundStyle(highlight ?? Color.primary)
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(highlight ?? Color.primary)
                 }
                 .frame(width: 32)
             }
@@ -248,16 +250,14 @@ struct SubscriptionRow: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(store.money.string(-rule.cents)).font(.display(17, .semibold)).monospacedDigit()
+                store.money.quietCents(-rule.cents, size: 17).monospacedDigit()
                     .strikethrough(crossedOff)
                 Text(rule.cadence.name).font(.caption).foregroundStyle(Palette.muted)
             }
         }
         .opacity(!rule.active || crossedOff ? 0.55 : 1)
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(hovering ? 0.05 : 0)))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
     }
 

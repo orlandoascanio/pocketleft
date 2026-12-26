@@ -14,8 +14,8 @@ struct SubscriptionCostHeader<Action: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 16) { figures(month: 44, other: 28, gap: 20); Spacer(minLength: 0); action }
-                HStack(alignment: .top, spacing: 16) { figures(month: 30, other: 21, gap: 12); Spacer(minLength: 0); action }
+                HStack(spacing: 16) { figures(month: 44, other: 28, gap: 20); Spacer(minLength: 0); action }
+                HStack(spacing: 16) { figures(month: 30, other: 21, gap: 12); Spacer(minLength: 0); action }
                 VStack(alignment: .leading, spacing: 14) { figures(month: 30, other: 21, gap: 12); action }
             }
             // The period sits right above the tiles because it's their amounts it changes.
@@ -34,52 +34,120 @@ struct SubscriptionCostHeader<Action: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Picker("Show cost per", selection: $period) {
-                    Text("Month").tag(CostPeriod.month)
-                    Text("Year").tag(CostPeriod.year)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                // Neutral, so Add Subscription is the only filled button here.
-                .tint(Color.gray)
+                PeriodSwitch(period: $period)
             }
             .frame(minHeight: 28)
         }
     }
 
-    /// How many, a month and a year: three figures, each under its own label.
+    /// How many, a month and a year: three figures on one line, their labels on the next.
     private func figures(month: CGFloat, other: CGFloat, gap: CGFloat) -> some View {
         let count = summary.active.count
-        let annual = summary.annual(without: without)
-        return HStack(alignment: .lastTextBaseline, spacing: gap) {
-            figure("Subscriptions", "\(count - without.count)", font: .display(other, .semibold), value: count - without.count,
+        let annual = summary.annual(without: without), monthly = CostPeriod.month.cost(annual: annual)
+        return HStack(alignment: .firstTextBaseline, spacing: gap) {
+            figure("Subscriptions", Text("\(count - without.count)").font(.system(size: other, weight: .semibold)), spoken: "\(count - without.count)", value: count - without.count,
                    suffix: without.isEmpty ? nil : "of \(count)")
             divider(month)
-            figure("Per month", store.money.string(CostPeriod.month.cost(annual: annual)), font: .display(month, .bold), value: annual)
+            figure("Per month", store.money.quietCents(monthly, size: month, weight: .bold, color: Palette.accent, quiet: Palette.accentMuted),
+                   spoken: store.money.string(monthly), value: annual)
             divider(month)
-            figure("Per year", store.money.string(annual), font: .display(other, .semibold), value: annual)
+            figure("Per year", store.money.quietCents(annual, size: other), spoken: store.money.string(annual), value: annual)
         }
         .fixedSize()
     }
 
-    private func figure(_ label: String, _ text: String, font: Font, value: Int, suffix: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
+    private func figure(_ label: String, _ text: Text, spoken: String, value: Int, suffix: String? = nil) -> some View {
+        ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(text).font(font).contentTransition(.numericText(value: Double(value)))
-                if let suffix { Text(suffix).font(.display(15, .medium)).foregroundStyle(Palette.muted) }
+                text.contentTransition(.numericText(value: Double(value)))
+                if let suffix { Text(suffix).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.muted) }
             }
+            // Measured from the figure's baseline, so the labels line up whatever size the figures are.
+            Text(label).font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
+                .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] - Self.labelDrop }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: value)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue([spoken, suffix].compactMap { $0 }.joined(separator: " "))
     }
 
-    private func divider(_ height: CGFloat) -> some View {
-        Rectangle().fill(Palette.line).frame(width: 1, height: height).alignmentGuide(.lastTextBaseline) { $0[.bottom] - 2 }
+    /// From the figures' baseline to their labels'.
+    private static var labelDrop: CGFloat { 22 }
+
+    /// From the top of the biggest figure down to the labels.
+    private func divider(_ size: CGFloat) -> some View {
+        let above = (size * 0.7).rounded()
+        return Rectangle().fill(Palette.line).frame(width: 1, height: above + Self.labelDrop)
+            .alignmentGuide(.firstTextBaseline) { _ in above }
     }
 
     private var withoutText: String {
         let names = summary.active.filter { without.contains($0.id) }.map(\.label)
         return names.count <= 2 ? "without \(names.joined(separator: " and "))" : "without these \(names.count)"
+    }
+}
+
+extension Money {
+    /// An amount whose whole units stand out: the currency sign and the cents are gray, and smaller in the big figures.
+    func quietCents(_ cents: Cents, size: CGFloat, weight: Font.Weight = .semibold, color: Color? = nil, quiet: Color = Palette.muted,
+                    smallCents: Bool? = nil) -> Text {
+        let parts = parts(cents)
+        let small = Font.system(size: smallCents ?? (size >= 20) ? (size * 0.58).rounded() : size, weight: weight)
+        let whole = Text(parts.whole).font(.system(size: size, weight: weight))
+        return Text("\(Text(parts.before).font(small).foregroundStyle(quiet))\(color.map { whole.foregroundStyle($0) } ?? whole)\(Text(parts.after).font(small).foregroundStyle(quiet))")
+            .tracking(size >= 20 ? -size * 0.02 : 0)
+    }
+}
+
+/// Month or Year. Quieter than the system's, whose dark selected half drew more attention than the costs it changes.
+private struct PeriodSwitch: View {
+    @Binding var period: CostPeriod
+    @FocusState private var focused: Bool
+    @State private var width: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let half = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        HStack(spacing: 0) {
+            option("Month", .month)
+            option("Year", .year)
+        }
+        .background(alignment: period == .month ? .leading : .trailing) {
+            half.fill(colorScheme == .dark ? Color.white.opacity(0.18) : .white)
+                .shadow(color: .black.opacity(0.14), radius: 1, y: 1)
+                .frame(width: width / 2)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // Changes on the press, and follows a press that slides to the other half.
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { choose($0.location.x < width / 2 ? .month : .year) })
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .focusable(interactions: .activate).focused($focused)
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { choose($0.key == .leftArrow ? .month : .year); return .handled }
+        .onKeyPress(.space) { choose(period == .month ? .year : .month); return .handled }
+        .fixedSize()
+        .accessibilityRepresentation {
+            Picker("Show cost per", selection: $period) {
+                Text("Month").tag(CostPeriod.month)
+                Text("Year").tag(CostPeriod.year)
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private func option(_ title: String, _ value: CostPeriod) -> some View {
+        Text(title).font(.system(size: 13, weight: .medium))
+            .foregroundStyle(period == value ? Color.primary : Palette.muted)
+            .frame(width: 60, height: 24)
+    }
+
+    private func choose(_ value: CostPeriod) {
+        guard value != period else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) { period = value }
     }
 }
 
@@ -126,18 +194,14 @@ struct SubscriptionMap: View {
     var onToggle: (UUID) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SubscriptionMapLayout(weights: rules.map { Double($0.annualCost) }, labels: rules.map { rule in
-                // Room for the longer of the two amounts, so switching period never moves the tiles.
-                SubscriptionMapLayout.Label(name: rule.label, amount: store.money.string(rule.annualCost))
-            }) {
-                ForEach(rules) { rule in
-                    SubscriptionTileView(rule: rule, tint: colors[rule.id] ?? Palette.muted, share: Double(rule.annualCost) / Double(max(1, annual)), period: period,
-                                         crossedOff: without.contains(rule.id), onToggle: { onToggle(rule.id) })
-                }
+        SubscriptionMapLayout(weights: rules.map { Double($0.annualCost) }, labels: rules.map { rule in
+            // Room for the longer of the two amounts, so switching period never moves the tiles.
+            SubscriptionMapLayout.Label(name: rule.label, amount: store.money.string(rule.annualCost))
+        }) {
+            ForEach(rules) { rule in
+                SubscriptionTileView(rule: rule, tint: colors[rule.id] ?? Palette.muted, share: Double(rule.annualCost) / Double(max(1, annual)), period: period,
+                                     crossedOff: without.contains(rule.id), onToggle: { onToggle(rule.id) })
             }
-            Text("Bigger tiles cost more. Click one to see what you'd save without it.")
-                .font(.callout).foregroundStyle(Palette.muted)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Cost map")
@@ -170,9 +234,8 @@ struct SubscriptionMapLayout: Layout {
     }
 
     static let gap: CGFloat = 4
-    static let padding: CGFloat = 10
-    /// The same in every tile, so icons and prices line up across a row.
-    static let verticalPadding: CGFloat = 12
+    /// The same on every side of every tile, so logos sit evenly in their corner and line up across a row.
+    static let padding: CGFloat = 12
     let weights: [Double]
     let labels: [Label]
     typealias Cache = (width: CGFloat, frames: [CGRect], height: CGFloat)?
@@ -252,12 +315,12 @@ private struct SubscriptionTileView: View {
             Text(rule.label).font(.system(size: large ? 16 : 13, weight: .medium))
                 .strikethrough(crossedOff).lineLimit(size.height >= 76 ? 2 : 1)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(amount).font(.display(large ? 24 : 15, .semibold))
+            store.money.quietCents(rule.cost(per: period), size: large ? 24 : 15, quiet: Palette.muted, smallCents: false)
                 .strikethrough(crossedOff).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText(value: Double(rule.cost(per: period))))
         }
         .foregroundStyle(crossedOff ? Palette.muted : Color.primary)
-        .padding(.horizontal, large ? 16 : SubscriptionMapLayout.padding)
-        .padding(.vertical, SubscriptionMapLayout.verticalPadding)
+        .padding(SubscriptionMapLayout.padding)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 

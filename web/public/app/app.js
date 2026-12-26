@@ -1200,14 +1200,28 @@ function subBadge(rule) {
   return badge;
 }
 
+// An amount whose whole units stand out: the currency sign and the cents are gray, and smaller in the big figures.
+function quietCents(cents) {
+  const parts = [];
+  for (const { type, value } of money.formatToParts(cents / 100)) {
+    const quiet = type !== "integer" && type !== "group", last = parts.at(-1);
+    if (last?.quiet === quiet) last.text += value; else parts.push({ quiet, text: value });
+  }
+  return parts.map(({ quiet, text }) => (quiet ? mk("span", "quiet", text) : text));
+}
+
 // An amount that stands out from the words after it.
-function amountNote(box, cents, text) { box.replaceChildren(mk("b", null, centsText(cents)), ` ${text}`); }
+function amountNote(box, cents, text) {
+  const amount = mk("b");
+  amount.append(...quietCents(cents));
+  box.replaceChildren(amount, ` ${text}`);
+}
 
 function renderSubscriptionTotal(summary) {
   const { without } = subView, count = summary.active.length, annual = PocketSubscriptions.annualWithout(summary, without);
   $("subscriptionCount").replaceChildren(String(count - without.size), ...(without.size ? [mk("small", null, ` of ${count}`)] : []));
-  $("subscriptionMonthly").textContent = centsText(PocketSubscriptions.perPeriod(annual, "month"));
-  $("subscriptionYearly").textContent = centsText(annual);
+  $("subscriptionMonthly").replaceChildren(...quietCents(PocketSubscriptions.perPeriod(annual, "month")));
+  $("subscriptionYearly").replaceChildren(...quietCents(annual));
   const line = $("subscriptionSaving");
   if (!without.size) { line.replaceChildren(mk("h2", null, "What each one costs")); return; }
   const names = summary.active.filter((rule) => without.has(rule.id)).map((rule) => rule.label);
@@ -1222,36 +1236,37 @@ function textWidth(text, font) { measure.font = font; return Math.ceil(measure.m
 
 // Every subscription as a tile sized by what it costs, always with its name and price.
 function renderSubscriptionMap(summary) {
-  const box = $("subscriptionMap"), gap = 4, inset = 22, { period, without } = subView, tiles = summary.byCost;
+  const box = $("subscriptionMap"), gap = 4, inset = 24, { period, without } = subView, tiles = summary.byCost;
   const style = getComputedStyle(box), widest = 120;
   const labels = tiles.map((rule) => {
     const font = `550 13px ${style.fontFamily}`;
     return {
       name: textWidth(rule.label, font), word: Math.max(...rule.label.split(/\s+/).map((word) => textWidth(word, font))),
       // Room for the longer of the two amounts, so switching period never moves the tiles.
-      amount: textWidth(centsText(PocketSubscriptions.annualCost(rule)), `650 15px ${style.getPropertyValue("--display")}`),
+      amount: textWidth(centsText(PocketSubscriptions.annualCost(rule)), `650 15px ${style.fontFamily}`),
     };
   });
   // One line when it fits, else two. Only a very long name ends in "…" rather than force a huge tile.
   const { frames, height } = PocketSubscriptions.readableMap(tiles.map(PocketSubscriptions.annualCost), box.clientWidth + gap,
     tiles.length === 1 ? 110 : tiles.length < 4 ? 160 : 220, (i, w, h) => {
       const { name, word, amount } = labels[i], inside = w - gap - inset;
-      return h - gap >= 58 && inside >= Math.min(Math.max(amount, word), widest)
-        && (inside >= name || (h - gap >= 74 && inside * 1.7 >= Math.min(name, widest * 1.7)));
+      return h - gap >= 60 && inside >= Math.min(Math.max(amount, word), widest)
+        && (inside >= name || (h - gap >= 76 && inside * 1.7 >= Math.min(name, widest * 1.7)));
     });
   box.style.height = `${height - gap}px`;
   keepButtons(box, tiles.map((rule) => rule.id), "sub-tile").forEach((button, i) => {
     const rule = tiles[i], frame = frames[i], off = without.has(rule.id), annual = PocketSubscriptions.annualCost(rule);
     const width = Math.max(0, frame.width - gap), height = Math.max(0, frame.height - gap), share = annual / summary.annual;
-    const amount = centsText(PocketSubscriptions.perPeriod(annual, period));
+    const cost = PocketSubscriptions.perPeriod(annual, period), amount = centsText(cost), price = mk("span", "sub-amount num");
+    price.append(...quietCents(cost));
     const detail = `${amount} a ${period}, ${share < 0.01 ? "under 1" : Math.round(share * 100)}% of your total`;
-    button.className = "sub-tile" + (off ? " off" : "") + (width >= 150 && height >= 130 ? " large" : "") + (height < 74 ? " short" : "");
+    button.className = "sub-tile" + (off ? " off" : "") + (width >= 150 && height >= 130 ? " large" : "") + (height < 76 ? " short" : "");
     button.style.cssText = `left:${frame.x}px;top:${frame.y}px;width:${width}px;height:${height}px`;
     tintSubscription(button, rule);
     button.title = `${rule.label}\n${detail}`;
     button.setAttribute("aria-label", `${rule.label}, ${detail}`);
     button.setAttribute("aria-pressed", String(off));
-    button.replaceChildren(...(height < 100 ? [] : [subBadge(rule)]), mk("span", "sub-name", rule.label), mk("span", "sub-amount num", amount));
+    button.replaceChildren(...(height < 100 ? [] : [subBadge(rule)]), mk("span", "sub-name", rule.label), price);
     button.onclick = () => {
       if (off) without.delete(rule.id); else without.add(rule.id);
       renderSubscriptions();
@@ -1308,8 +1323,6 @@ function renderSubscriptionYear(summary) {
     view.marks.push({ index, x, badge: subBadge(rules.get(charge.rule)) });
   }
   $("subscriptionMarks").replaceChildren(...view.marks.map((mark) => mark.badge));
-  $("subscriptionYearHint").textContent = "Drag across the year to see what you'll have paid by any day."
-    + (occasional.length ? " The marks are renewals that don't come every month." : "");
 
   const ticks = [];
   for (let offset = 0; offset <= 12; offset += inner / 12 < 34 ? 2 : 1) {
@@ -1367,7 +1380,7 @@ function readYear() {
   const day = addDays(summary.today, index), month = day.slice(0, 7), track = $("subscriptionTrack");
   const date = yearDay.format(asDate(day)), paid = centsText(totals[index]);
   $("subscriptionPaidBy").textContent = `Paid by ${date}`;
-  $("subscriptionPaid").textContent = paid;
+  $("subscriptionPaid").replaceChildren(...quietCents(totals[index]));
   track.setAttribute("aria-valuenow", index);
   track.setAttribute("aria-valuetext", `${date}, ${paid} paid`);
   if (month === yearView.month) return;
@@ -1375,9 +1388,11 @@ function readYear() {
   const charges = PocketSubscriptions.chargesIn(summary, month, without), ids = new Set(charges.map((charge) => charge.rule));
   const rules = summary.byCost.filter((rule) => ids.has(rule.id)), shown = rules.slice(0, rules.length > 6 ? 5 : 6);
   $("subscriptionMonth").textContent = `${month === summary.today.slice(0, 7) ? "Later in" : "In"} ${monthOnly.format(monthDate(month))}`;
+  const total = mk("b", "num");
+  total.append(...quietCents(charges.reduce((sum, charge) => sum + charge.cents, 0)));
   $("subscriptionMonthCharges").replaceChildren(...shown.map(subBadge),
     ...(rules.length > shown.length ? [mk("span", "sub-day", `+${rules.length - shown.length}`)] : []),
-    mk("b", "num", centsText(charges.reduce((total, charge) => total + charge.cents, 0))));
+    total);
   for (const tick of $("subscriptionTicks").children) tick.classList.toggle("on", tick.dataset.month === month);
 }
 
@@ -1464,7 +1479,9 @@ function subscriptionItem(rule) {
   }
   what.append(mk("span", "sub-label", rule.label));
   if (rule.active) what.append(mk("span", "sub-when" + (days < 0 ? " neg" : ""), countdown(rule)));
-  cost.append(mk("b", "num", fmt(-Number(rule.amount))), mk("span", null, CADENCE[rule.cadence].name));
+  const price = mk("b", "num");
+  price.append(...quietCents(Math.round(-Number(rule.amount) * 100)));
+  cost.append(price, mk("span", null, CADENCE[rule.cadence].name));
   head.append(subBadge(rule), what, cost);
   head.addEventListener("click", () => {
     const open = !panel.classList.contains("open");

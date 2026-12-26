@@ -177,7 +177,10 @@ final class SubscriptionFlowTests: XCTestCase {
             try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 800, height: 1180), path: path + "/subscriptions-year-crossed-\(name).png") { host in
                 try chooseYear(host)
                 try click(host, NSPoint(x: 200, y: 300))
-                try click(host, NSPoint(x: 560, y: 960))
+                // Held 6 points right of its center, the handle keeps that distance.
+                try drag(host, [NSPoint(x: 406, y: 981), NSPoint(x: 440, y: 970), NSPoint(x: 566, y: 960)]) {
+                    try png(host).write(to: URL(fileURLWithPath: path + "/held-\(name).png"))
+                }
             }
             try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 580, height: 560), path: path + "/subscriptions-minimum-\(name).png")
             store.windowRequest = .section(.subscriptions)
@@ -218,27 +221,26 @@ final class SubscriptionFlowTests: XCTestCase {
         }
     }
 
-    private func click(_ host: NSView, _ point: NSPoint) throws {
+    private func click(_ host: NSView, _ point: NSPoint) throws { try drag(host, [point]) }
+
+    /// Presses at the first point, moves through the rest and lets go at the last, looking before letting go.
+    private func drag(_ host: NSView, _ points: [NSPoint], whileHeld: () throws -> Void = {}) throws {
         let window = try XCTUnwrap(host.window)
-        let location = NSPoint(x: point.x, y: host.bounds.height - point.y)
-        for (index, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+        func send(_ type: NSEvent.EventType, _ point: NSPoint) throws {
             window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: index, clickCount: 1, pressure: index == 0 ? 1 : 0)))
+                with: type, location: NSPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
+        try send(.leftMouseDown, points[0])
+        for point in points.dropFirst() { try send(.leftMouseDragged, point) }
+        try whileHeld()
+        try send(.leftMouseUp, points[points.count - 1])
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
     }
 
-    private func chooseYear(_ host: NSView) throws {
-        func find(_ view: NSView) -> NSSegmentedControl? {
-            (view as? NSSegmentedControl) ?? view.subviews.lazy.compactMap(find).first
-        }
-        let control = try XCTUnwrap(find(host))
-        control.selectedSegment = 1
-        control.sendAction(control.action, to: control.target)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-    }
+    private func chooseYear(_ host: NSView) throws { try click(host, NSPoint(x: 736, y: 126)) }
 
     private func png(_ host: NSView) throws -> Data {
         host.layoutSubtreeIfNeeded()

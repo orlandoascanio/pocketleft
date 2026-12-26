@@ -43,10 +43,6 @@ struct SubscriptionYearView: View {
                 }
                 .padding(10)
             }
-            Text(marks.isEmpty ? "Drag across the year to see what you'll have paid by any day."
-                 : "Drag across the year to see what you'll have paid by any day. The marks are renewals that don't come every month.")
-                .font(.callout).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -56,7 +52,7 @@ struct SubscriptionYearView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Paid by \(day.localDate.formatted(.dateTime.month(.wide).day().year()))")
                 .font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
-            Text(store.money.string(cents)).font(.display(28, .semibold))
+            store.money.quietCents(cents, size: 28)
                 .contentTransition(.numericText(value: Double(cents)))
         }
         .monospacedDigit().lineLimit(1).fixedSize()
@@ -78,7 +74,7 @@ struct SubscriptionYearView: View {
                 if rules.count > shown.count {
                     Text("+\(rules.count - shown.count)").font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
                 }
-                Text(store.money.string(charges.reduce(0) { $0 + $1.cents })).font(.display(17, .semibold)).padding(.leading, 4)
+                store.money.quietCents(charges.reduce(0) { $0 + $1.cents }, size: 17).padding(.leading, 4)
             }
             .frame(height: 24)
         }
