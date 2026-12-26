@@ -50,11 +50,11 @@ final class EditorState: ObservableObject {
     }
     @Published var amount = "" {
         didSet {
-            if let sign = amount.first, sign == "+" || sign == "-" {
+            if let sign = amount.first, sign == "+" || sign == "-" || sign == "−" {
                 let rest = String(amount.dropFirst())
-                if !rest.hasPrefix("+") && !rest.hasPrefix("-") {
+                if !rest.hasPrefix("+") && !rest.hasPrefix("-") && !rest.hasPrefix("−") {
                     amount = rest
-                    if !subscriptionOnly { spent = sign == "-" }
+                    if !subscriptionOnly { spent = sign != "+" }
                 }
             }
             if error != nil { error = nil }
@@ -364,6 +364,7 @@ struct EntryEditor: View {
                         .monospacedDigit()
                         .foregroundStyle(state.spent ? Color.primary : Palette.accent)
                         .focused($focus, equals: .amount)
+                        .amountInput($state.amount, allowsSign: true)
                         .onSubmit { focus = .label }
                     Text(store.ledger.currency).font(.caption).foregroundStyle(.secondary)
                 }

@@ -198,6 +198,7 @@ struct MenuPanel: View {
             Menu {
                 Button("Open Pocket") { open("main") }
                 Button(store.hideDesktopBalance ? "Show Balance" : "Hide Balance") { store.hideDesktopBalance.toggle() }
+                Button(store.hideDockIcon ? "Show Dock Icon" : "Hide Dock Icon") { store.hideDockIcon.toggle() }
                 Button("Plan") { request(.section(.plan)) }
                 Button("Subscriptions") { request(.section(.subscriptions)) }
                 Button(AppSection.insights.title) { request(.section(.insights)) }

@@ -63,6 +63,8 @@ struct SettingsView: View {
 
             Section("General") {
                 Toggle("Hide balance in the menu bar and Quick Entry", isOn: $store.hideDesktopBalance)
+                Toggle("Hide icon in the Dock", isOn: $store.hideDockIcon)
+                    .help("Keep Pocket in the menu bar only, even while the Pocket window is open.")
                 Toggle("Remind me when a payment I'm waiting for is due", isOn: $store.reminders)
                 Button("Send Test Reminder") { Task { await store.sendTestReminder() } }
                     .disabled(!store.notificationServicesAvailable || !store.reminders || store.sendingTestReminder)
@@ -359,6 +361,7 @@ struct PresetRow: View {
                 TextField("Button amount", text: $editor.amount, prompt: Text("Ask each time"))
                     .textFieldStyle(.roundedBorder).labelsHidden()
                     .frame(width: 110).monospacedDigit()
+                    .amountInput($editor.amount)
                     .onSubmit { editor.save(in: store) }
                 Picker("Button category", selection: $editor.category) {
                     Text("No category").tag(String?.none)

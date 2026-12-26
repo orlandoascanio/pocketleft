@@ -145,11 +145,12 @@ struct MainWindow: View {
         .sheet(item: $editTarget) { EditSheet(target: $0) }
         .onAppear {
             editor.store = store
-            NSApp.setActivationPolicy(.regular)
+            updateDockIcon(windowVisible: true)
             NSApp.activate(ignoringOtherApps: true)
             handle(store.windowRequest)
         }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        .onDisappear { updateDockIcon(windowVisible: false) }
+        .onChange(of: store.hideDockIcon) { _, _ in updateDockIcon(windowVisible: true) }
         .onChange(of: store.windowRequest) { _, r in handle(r) }
         // Focus entering the sidebar lands on the selected page, as in a native sidebar, and navigation
         // from the menu, a link or Categories moves it along with the selection.
@@ -157,6 +158,20 @@ struct MainWindow: View {
             if old == nil, let new, new != section { focusedSection = section }
         }
         .onChange(of: section) { _, s in if focusedSection != nil { focusedSection = s } }
+    }
+
+    private func updateDockIcon(windowVisible: Bool) {
+        guard let app = NSApp else { return }
+        let policy = store.dockActivationPolicy(mainWindowVisible: windowVisible)
+        guard app.activationPolicy() != policy else { return }
+        let mainWindow = (app.keyWindow is NSPanel) ? nil : app.keyWindow
+        app.setActivationPolicy(policy)
+        if windowVisible, let mainWindow {
+            DispatchQueue.main.async {
+                app.activate(ignoringOtherApps: true)
+                mainWindow.makeKeyAndOrderFront(nil)
+            }
+        }
     }
 
     private func newEntry() {
@@ -471,6 +486,7 @@ struct WaitingCard: View {
                     TextField("Amount", text: $amount, prompt: Text(store.money.placeholder))
                         .textFieldStyle(.roundedBorder).frame(width: 110).monospacedDigit()
                         .focused($amountFocused)
+                        .amountInput($amount)
                         .accessibilityLabel(income ? "Amount that arrived" : "Amount paid")
                         .onSubmit(confirm)
                     Text("on").foregroundStyle(.secondary)

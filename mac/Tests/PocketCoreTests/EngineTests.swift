@@ -133,8 +133,29 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(oct.income, 10_000)
         XCTAssertEqual(oct.byCategory.map(\.category), ["bills", "games"], "biggest first")
         XCTAssertEqual(oct.byCategory[1].count, 2)
+        XCTAssertEqual(oct.byCategory[1].examples, ["DST", "Valorant"])
+        XCTAssertEqual(oct.spendingCount, 3)
+        XCTAssertEqual(oct.incomeCount, 1)
+        XCTAssertEqual(oct.incomeByCategory.first?.examples, ["Gift"])
         XCTAssertEqual(l.summary(nil).spent, 8_498)
         XCTAssertEqual(l.firstMonth, YearMonth(year: 2026, month: 9))
+    }
+
+    func testSummaryDeduplicatesAndRanksCategoryExamples() {
+        var l = Ledger()
+        let d = day("2026-10-05")
+        l.add(Entry(cents: -600, label: "Coffee", day: d, category: "food"))
+        l.add(Entry(cents: -600, label: "coffee", day: d, category: "food"))
+        l.add(Entry(cents: -600, label: "Coffee", day: d, category: "food"))
+        l.add(Entry(cents: -2_500, label: "Groceries", day: d, category: "food"))
+        l.add(Entry(cents: -900, label: "Bakery", day: d, category: "food"))
+        l.add(Entry(cents: -400, label: "Snack", day: d, category: "food"))
+        l.add(Entry(cents: -1_500, label: "Corner market", day: d))
+        let s = l.summary(d.yearMonth)
+        let food = s.byCategory.first { $0.category == "food" }
+        XCTAssertEqual(food?.examples, ["Groceries", "Coffee", "Bakery"])
+        XCTAssertEqual(food?.distinctLabels, 4)
+        XCTAssertEqual(s.uncategorizedCount, 1)
     }
 
     func testSpendingComparisonRequiresCompletedMonths() {

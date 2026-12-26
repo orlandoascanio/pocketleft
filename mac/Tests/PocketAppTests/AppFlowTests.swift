@@ -436,6 +436,91 @@ final class AppFlowTests: XCTestCase {
         XCTAssertEqual(store.ledger.currency, "USD")
     }
 
+    func testAmountInputFilterRejectsLettersAndPreservesNumbersAndLeadingSign() {
+        XCTAssertEqual(AmountInput.filter("abc"), "")
+        XCTAssertEqual(AmountInput.filter("12a.50b"), "12.50")
+        XCTAssertEqual(AmountInput.filter("$1,234.50"), "1,234.50")
+        XCTAssertEqual(AmountInput.filter("USD 9,99"), "9,99")
+        XCTAssertEqual(AmountInput.filter("-50.25", allowsSign: false), "50.25")
+        XCTAssertEqual(AmountInput.filter("-50.25", allowsSign: true), "-50.25")
+        XCTAssertEqual(AmountInput.filter("+20.50", allowsSign: true), "+20.50")
+        XCTAssertEqual(AmountInput.filter("−50", allowsSign: true), "−50")
+        XCTAssertEqual(AmountInput.filter("-$50.25", allowsSign: true), "-50.25")
+        XCTAssertEqual(AmountInput.filter("$-50.25", allowsSign: true), "-50.25")
+        XCTAssertEqual(AmountInput.filter("12-34", allowsSign: true), "1234")
+        XCTAssertEqual(AmountInput.filter("--50", allowsSign: true), "-50")
+    }
+
+    func testComposerAmountFieldStripsLettersWhileKeepingSignedDirection() throws {
+        _ = NSApplication.shared
+        let store = try isolatedStore()
+        let state = EditorState()
+        let view = Composer(state: state).environmentObject(store)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 140),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: 340, height: 140)
+        window.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        defer { window.orderOut(nil) }
+
+        func findAmountField(in root: NSView) -> AmountField.Control? {
+            if let field = root as? AmountField.Control { return field }
+            for child in root.subviews {
+                if let match = findAmountField(in: child) { return match }
+            }
+            return nil
+        }
+
+        let field = try XCTUnwrap(findAmountField(in: host))
+        let delegate = try XCTUnwrap(field.delegate)
+
+        field.stringValue = "abc"
+        delegate.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        XCTAssertEqual(field.stringValue, "")
+        XCTAssertEqual(state.amount, "")
+
+        field.stringValue = "12x.50"
+        delegate.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        XCTAssertEqual(field.stringValue, "12.50")
+        XCTAssertEqual(state.amount, "12.50")
+
+        field.stringValue = "+25.00"
+        delegate.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        XCTAssertFalse(state.spent)
+        XCTAssertEqual(state.amount, "25.00")
+
+        field.stringValue = "$1,234.50"
+        delegate.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        XCTAssertEqual(field.stringValue, "1,234.50")
+        XCTAssertEqual(state.amount, "1,234.50")
+    }
+
+    func testHideDockIconPersistsAndControlsActivationPolicy() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pocket-dock-\(UUID())")
+        let suite = "pocket-dock-tests-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(false, forKey: "reminders")
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+
+        let store = Store(directory: directory, defaults: defaults, servicesEnabled: false)
+        XCTAssertFalse(store.hideDockIcon)
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: true), .regular)
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: false), .accessory)
+
+        store.hideDockIcon = true
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: true), .accessory)
+        XCTAssertEqual(store.dockActivationPolicy(mainWindowVisible: false), .accessory)
+
+        let reopened = Store(directory: directory, defaults: defaults, servicesEnabled: false)
+        XCTAssertTrue(reopened.hideDockIcon)
+        XCTAssertEqual(reopened.dockActivationPolicy(mainWindowVisible: true), .accessory)
+    }
+
     private func capture<V: View>(_ view: V, size: NSSize, path: String) throws {
         let dark = NSApp.appearance?.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let host = NSHostingView(rootView: view
