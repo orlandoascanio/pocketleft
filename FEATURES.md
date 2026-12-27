@@ -78,7 +78,7 @@ Left until your next paycheck is today's balance without the bills due first and
 
 Enter a price and a day. Pocket says yes, tight, only if (you spend less than usual, or income you're waiting for arrives) or no (you couldn't cover your bills), and shows how your lowest balance and the final one would change. Nothing is saved unless you log it as spent or add it to the plan.
 
-![Try a purchase showing the effect of a two-hundred-dollar purchase on the forecast](docs/features/11-try-a-purchase.png)
+![The Can I afford it? card answering yes to a sixty-dollar purchase, with the lowest and final balances before and after it](docs/features/11-can-i-afford-it.png)
 
 ## Subscriptions
 

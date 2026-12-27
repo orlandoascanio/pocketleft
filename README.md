@@ -22,7 +22,7 @@ Use a local ledger in the desktop or mobile app, or pair your devices to share a
 - Log one-time or recurring transactions and confirm income when it arrives.
 - Review spending by category, search your history, and export transactions as CSV on supported clients.
 - Forecast your balance using scheduled income and bills. The Mac and mobile apps can also factor in typical everyday spending.
-- On Mac, try a purchase in Plan to see its effect on your lowest balance before you save anything.
+- In Plan on Mac, enter a price to find out if you can afford it before you save anything.
 - On Mac, import a CSV or PDF bank or card statement, review the rows first, and undo the whole import if needed.
 - Track subscriptions, see upcoming renewals, and set renewal reminders on desktop.
 

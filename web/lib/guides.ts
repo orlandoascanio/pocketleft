@@ -237,7 +237,7 @@ export const GUIDES: Guide[] = [
     category: "Upcoming money",
     minutes: 4,
     published: "2026-10-13",
-    updated: "2026-11-22",
+    updated: "2026-12-27",
     image: "/screenshot-plan.png",
     imageAlt: "Pocket Plan with scheduled payments and a projected balance chart",
     related: ["getting-started", "quick-add-spending"],
@@ -288,8 +288,8 @@ export const GUIDES: Guide[] = [
         id: "forecast-limits",
         title: "Update the plan when expectations change",
         paragraphs: [
-          "If a one-time payment will come later, go to Plan → Repeating & expected, open its ⋯ menu and choose Edit. Change Expected on and click Save to update the schedule. To skip the next payment, pause a repeating one or stop it, use the ⋯ button next to it in Plan.",
-          "Check uncertain income and [missing or duplicate entries](/guides/getting-started/#keep-current) before relying on the forecast. Pocket projects the amounts and dates you enter. Once you have at least two weeks of entries with enough everyday purchases to estimate a typical week, you can choose Count everyday spending under the chart. Add unusual upcoming purchases separately.",
+          "If a one-time payment will come later, go to Plan → All schedules, open its ⋯ menu and choose Edit. Change Expected on and click Save to update the schedule. To skip the next payment, pause a repeating one or stop it, use the ⋯ button next to it in Plan.",
+          "Check uncertain income and [missing or duplicate entries](/guides/getting-started/#keep-current) before relying on the forecast. Pocket projects the amounts and dates you enter. Once you have at least two weeks of entries with enough everyday purchases to estimate a typical week, the forecast counts your everyday spending too, and a switch in Plan leaves it out. Add unusual upcoming purchases separately.",
         ],
       },
     ],
@@ -517,7 +517,7 @@ export const GUIDES: Guide[] = [
     category: "Upcoming money",
     minutes: 5,
     published: "2026-10-13",
-    updated: "2026-11-22",
+    updated: "2026-12-27",
     image: "/screenshot-plan.png",
     imageAlt: "Pocket Plan with expected client payments, bills and a projected balance chart",
     related: ["expected-income", "manual-vs-bank-sync", "quick-add-spending"],
@@ -545,7 +545,7 @@ export const GUIDES: Guide[] = [
         id: "read-plan",
         title: "Read the forecast, then test a late payment",
         paragraphs: [
-          "Plan's header says “Runs out on” a date if your balance would drop below zero in the range you chose, or “Lasts past” a date if it wouldn't. The line below it shows the balance at the end of the range and the lowest point on the way. Choose 3M or 6M for freelance work.",
+          "The forecast in Plan says “Runs out on” a date if your balance would drop below zero in the range you chose. If it wouldn't, it shows what you'd have left at the end of the range, with the lowest point on the way below it. Choose 3M or 6M for freelance work.",
           "Plan uses the date you expect each invoice to arrive. Suppose you have $700 and Client A owes you $1,200 on October 15. Both columns below end with $1,770. Only one covers rent on November 1.",
         ],
         table: {
@@ -559,14 +559,14 @@ export const GUIDES: Guide[] = [
             ["Nov 20: Client A +$1,200 (late)", "$1,770.00", "$1,770.00"],
           ],
         },
-        note: "When the client gives you a new date, go to Plan → Repeating & expected, open the one-time invoice’s ⋯ menu and choose Edit. Change Expected on and click Save. This updates the saved schedule. In this example, moving the invoice to November 20 reveals a $230 shortfall on rent day.",
+        note: "When the client gives you a new date, go to Plan → All schedules, open the one-time invoice’s ⋯ menu and choose Edit. Change Expected on and click Save. This updates the saved schedule. In this example, moving the invoice to November 20 reveals a $230 shortfall on rent day.",
       },
       {
         id: "before-payday",
         title: "See what you can spend before payday",
         paragraphs: [
-          "In Pocket for Mac 1.5.5 or later, open Plan and find Available until payday. Choose a payday and enter the minimum balance you want to keep. Pocket uses the lowest projected balance before payday. It includes usual spending when it has enough history and leaves out income awaiting confirmation.",
-          "If you have $820, expect $450 in bills and $120 in usual spending before payday, and want to keep $100, you have $150 for an extra purchase. A Friday paycheck is outside the estimate for Thursday’s rent.",
+          "In Pocket for Mac 1.8.3 or later, open Plan and find Left until your next paycheck. It uses your next planned income. Click Edit to pick another date, or to keep an amount aside. Pocket takes the bills due first and what you keep aside off today’s balance, and leaves out income awaiting confirmation.",
+          "If you have $820, $450 in bills due first, and keep $100 aside, Pocket shows $270 left. If you usually spend about $120 in that time, it says that should last. With a Friday paycheck, Thursday’s rent is already taken off.",
         ],
       },
       {
@@ -575,10 +575,10 @@ export const GUIDES: Guide[] = [
         paragraphs: [],
         steps: [
           "Open Overview. For each payment under Waiting for you that has arrived, click Got it and enter the amount and date that actually landed. Click Skip for any that won't come.",
-          "Check overdue invoices in Waiting for you. The standard forecast counts them as arriving today. If a client gives you a new date, edit the existing one-time invoice under Plan → Repeating & expected.",
+          "Check overdue invoices in Waiting for you. The standard forecast counts them as arriving today. If a client gives you a new date, edit the existing one-time invoice under Plan → All schedules.",
           "Add any invoices you sent this week.",
           "Compare Pocket's balance with your bank. Fix missing or duplicate entries in History.",
-          "Check the Plan header. If it says “Runs out on”, decide what to change before that date.",
+          "Check the forecast in Plan. If it says “Runs out on”, decide what to change before that date.",
         ],
         note: "Pocket sends a reminder at 10 a.m. on the day a payment that needs confirmation is due, asking whether it paid. Allow notifications when Pocket asks, or turn reminders on in Settings.",
       },
@@ -586,7 +586,7 @@ export const GUIDES: Guide[] = [
         id: "limits",
         title: "What the forecast leaves out",
         paragraphs: [
-          "The forecast depends on the payments you schedule. A new ledger starts with scheduled payments. After at least two weeks of entries with enough everyday purchases to establish a typical week, the Count everyday spending switch appears in Plan. Upcoming taxes, invoices and unusual purchases need their own entries in Plan for Pocket to include them on the right dates.",
+          "The forecast depends on the payments you schedule. A new ledger starts with scheduled payments. After at least two weeks of entries with enough everyday purchases to establish a typical week, the Everyday spending switch appears in Plan. Upcoming taxes, invoices and unusual purchases need their own entries in Plan for Pocket to include them on the right dates.",
         ],
       },
     ],

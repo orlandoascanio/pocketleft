@@ -9,15 +9,15 @@ import menuBarDark from "@/public/media/menu-bar-dark-2026-10-14.png";
 import menuBar from "@/public/media/menu-bar-2026-10-14.png";
 import overviewDark from "@/public/media/overview-dark-2026-10-14.png";
 import overview from "@/public/media/overview-2026-10-14.png";
-import planDark from "@/public/media/plan-1-5-5-dark.webp";
-import plan from "@/public/media/plan-1-5-5-light.webp";
+import planDark from "@/public/media/plan-1-8-3-dark.webp";
+import plan from "@/public/media/plan-1-8-3-light.webp";
 import subscriptions from "@/public/media/subscriptions-light-2026-12-26.png";
 import subscriptionsDark from "@/public/media/subscriptions-dark-2026-12-26.png";
 
 const VIEWS = [
   { id: "menu", label: { en: "Menu bar", es: "Barra de menús" }, caption: { en: "Click your balance to log an entry.", es: "Haz clic en tu saldo para registrar un movimiento." }, light: menuBar, dark: menuBarDark, alt: { en: "Pocket’s menu bar panel shows the balance, quick-add buttons, an entry form and recent activity.", es: "El panel de Pocket en la barra de menús muestra el saldo, los botones de registro rápido, un formulario y los movimientos recientes." } },
   { id: "overview", label: { en: "Overview", es: "Resumen" }, caption: { en: "What came in, what went out.", es: "Lo que ingresaste y lo que gastaste." }, light: overview, dark: overviewDark, alt: { en: "Pocket’s main window shows the balance, spending and income entries, and payments waiting for confirmation.", es: "La ventana principal de Pocket muestra el saldo, los gastos, los ingresos y los pagos por confirmar." } },
-  { id: "plan", label: { en: "Plan", es: "Plan" }, caption: { en: "See what you can spend before payday and how your balance could change.", es: "Mira cuánto puedes gastar antes de cobrar y cómo podría cambiar tu saldo." }, light: plan, dark: planDark, alt: { en: "Pocket Plan shows the selected payday, the minimum balance to keep, the amount available today, and the projected balance chart.", es: "La vista Plan muestra la fecha de cobro, el saldo mínimo, el monto disponible hoy y un gráfico del saldo previsto." } },
+  { id: "plan", label: { en: "Plan", es: "Plan" }, caption: { en: "See what’s left until your next paycheck and how your balance could change.", es: "Mira cuánto te queda hasta tu próximo cobro y cómo podría cambiar tu saldo." }, light: plan, dark: planDark, alt: { en: "Pocket Plan shows the projected balance chart, what’s left until the next paycheck, and a card to check whether you can afford a purchase.", es: "La vista Plan muestra un gráfico del saldo previsto, cuánto queda hasta el próximo cobro y una tarjeta para saber si puedes pagar una compra." } },
   { id: "subscriptions", label: { en: "Subscriptions", es: "Suscripciones" }, caption: { en: "See what each subscription costs and when it renews.", es: "Consulta cuánto cuesta cada suscripción y cuándo se renueva." }, light: subscriptions, dark: subscriptionsDark, alt: { en: "Example subscriptions with monthly and yearly totals, tiles sized by cost, and renewals listed by date.", es: "Ejemplo de suscripciones con totales mensuales y anuales, recuadros según el costo y renovaciones ordenadas por fecha." } },
 ] as const;
 

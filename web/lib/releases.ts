@@ -17,6 +17,24 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.3",
+    date: "2026-12-27",
+    title: "Find out if you can afford it.",
+    summary: "Pocket for Mac redesigns Plan. Enter a price for a plain yes or no, see what’s left until your next paycheck, and see what your forecast is made of.",
+    theme: "update",
+    highlights: [
+      { title: "Can I afford it?", description: "Enter a price and a day. Pocket says yes, tight, only if you spend less than usual, or no because you couldn’t cover your bills. Nothing is saved until you add it." },
+      { title: "Left until your next paycheck", description: "See today’s balance without the bills due first, and whether it should last at your usual spending. You can keep an amount aside, too." },
+      { title: "A forecast you can check", description: "Plan lists the income, payments and everyday spending behind the number. Turn late income or everyday spending off to see the difference. The chart shades where your balance is likely to be." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "Click a payment in Coming up to set its category, mark it paid with the real amount and date, skip it or edit it.",
+      "Everyday spending is now estimated from up to 12 recent weeks, and you can leave out categories you don’t want counted.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.3",
+  },
+  {
     version: "1.8.2",
     date: "2026-12-26",
     title: "See where your money goes at a glance.",

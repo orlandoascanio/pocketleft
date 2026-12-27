@@ -17,12 +17,12 @@ export const FACTS: Fact[] = [
     value: "Plan estimates how your balance could change over 1, 3, 6 or 12 months based on the bills and income you've scheduled. On Mac, it can include a typical week of everyday spending from your recent entries.",
   },
   {
-    label: "Available until payday",
-    value: "On Mac, choose a payday and a minimum balance to keep. Pocket subtracts your cushion from the lowest projected balance before payday. The estimate includes usual spending when you have enough history and leaves out income awaiting confirmation. [Set your payday and cushion](/guides/freelance-income/#before-payday).",
+    label: "Left until your next paycheck",
+    value: "On Mac, Plan takes the bills due before your next income, and any amount you keep aside, off today’s balance. With enough history, it also says whether that should last at your usual spending. Income awaiting confirmation isn’t counted. [Set the date and what you keep aside](/guides/freelance-income/#before-payday).",
   },
   {
-    label: "Try a purchase",
-    value: "On Mac, type an amount and a day in Plan, like “$200 on Wednesday”, to see your new lowest balance and what’s left until payday. Nothing is saved unless you choose Save as Planned Expense.",
+    label: "Can I afford it?",
+    value: "On Mac, enter a price and a day in Plan. Pocket says whether you can afford it, and shows how your lowest balance would change. Nothing is saved unless you choose Log as Spent or Add to Plan.",
   },
   {
     label: "Statement import",
@@ -69,11 +69,11 @@ export const FACTS_ES: Fact[] = [
   },
   {
     label: "Disponible hasta el próximo cobro",
-    value: "En Mac, elige cuándo vuelves a cobrar y qué saldo mínimo quieres mantener. Pocket busca el saldo más bajo previsto antes del cobro y le resta el mínimo que elegiste. El cálculo deja fuera los ingresos sin confirmar y cuenta los gastos habituales si ya tienes suficiente historial. [Configura tu fecha de cobro y saldo mínimo](/guides/freelance-income/#before-payday).",
+    value: "En Mac, Plan resta del saldo de hoy las facturas que vencen antes de tu próximo ingreso y lo que quieras apartar. Si ya tienes suficiente historial, también te dice si debería alcanzarte con tus gastos habituales. Los ingresos sin confirmar no cuentan. [Configura la fecha y lo que apartas](/guides/freelance-income/#before-payday).",
   },
   {
     label: "Prueba una compra",
-    value: "En Mac, escribe un monto y un día en Plan, como “$200 on Wednesday”, para ver tu nuevo saldo más bajo y cuánto te queda hasta el próximo cobro. Pocket no guarda nada hasta que eliges Save as Planned Expense.",
+    value: "En Mac, escribe un precio y elige un día en Plan. Pocket te dice si puedes pagarlo y cómo cambiaría tu saldo más bajo. No guarda nada hasta que eliges Log as Spent o Add to Plan.",
   },
   {
     label: "Importar un extracto",

@@ -60,8 +60,8 @@ const englishJsonLd = [
       "Subscription costs compared by month or year, with a preview of the savings from dropping one",
       "Expected payments that wait for confirmation",
       "Balance forecast for the next 1, 3, 6 or 12 months, including usual everyday spending",
-      "Estimate what you can spend before payday after setting a minimum balance",
-      "Try a purchase to see how it changes your lowest balance before saving it",
+      "See what’s left until your next paycheck, after the bills due first and any amount you keep aside",
+      "Enter a price to find out if you can afford it before saving anything",
       "Import a CSV or PDF bank or card statement with duplicate checks and one-step undo",
       "History search and filters by name, category, amount and date",
       "Local data file with seven daily backups, JSON export/import, CSV export, and CSV and PDF statement import",
@@ -183,8 +183,8 @@ export function HomePage({ locale }: { locale: Locale }) {
             <a className="feature-guide" href="/guides/freelance-income/#before-payday">{copy.planGuide} <span aria-hidden="true">→</span></a>
           </div>
           <picture className="story-screen">
-            <source media="(prefers-color-scheme: dark)" srcSet="/media/plan-1-5-5-dark.webp" />
-            <img src="/media/plan-1-5-5-light.webp" width={1640} height={1270} loading="lazy" alt={copy.planImage} />
+            <source media="(prefers-color-scheme: dark)" srcSet="/media/plan-1-8-3-dark.webp" />
+            <img src="/media/plan-1-8-3-light.webp" width={1640} height={1456} loading="lazy" alt={copy.planImage} />
           </picture>
         </section>
 
