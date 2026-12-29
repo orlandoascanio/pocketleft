@@ -101,6 +101,7 @@ struct MoneyRow: View {
     var rightNegative = false
     var selected = false
     var dimmed = false
+    var handlesHoverBackground = true
     @EnvironmentObject var store: Store
     @State private var hovering = false
 
@@ -145,10 +146,10 @@ struct MoneyRow: View {
         .background(
             // Concentric inside Card (outer 14 = inner 10 + padding 4).
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? Palette.accent.opacity(0.14) : hovering ? Color.primary.opacity(0.045) : .clear)
+                .fill(handlesHoverBackground ? (selected ? Palette.accent.opacity(0.14) : hovering ? Color.primary.opacity(0.045) : .clear) : .clear)
         )
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { if handlesHoverBackground { hovering = $0 } }
     }
 
     private var amountText: Text {
@@ -157,6 +158,43 @@ struct MoneyRow: View {
         let base = (charged.map { Money(currency: $0.currency) } ?? store.money).quietCents(charged?.cents ?? cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
         guard cents > 0 else { return base }
         return Text("\(Text("+").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(quiet))\(base)")
+    }
+}
+
+/// Tactile press-down feedback and concentric hover fill for clickable rows inside `Card`.
+struct MoneyRowButtonStyle: ButtonStyle {
+    var selected = false
+    var onHoverChange: ((Bool) -> Void)? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration, selected: selected, onHoverChange: onHoverChange)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+        let selected: Bool
+        let onHoverChange: ((Bool) -> Void)?
+        @State private var hovering = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            configuration.label
+                .background(
+                    shape.fill(
+                        selected
+                            ? Palette.accent.opacity(configuration.isPressed ? 0.20 : 0.14)
+                            : Color.primary.opacity(configuration.isPressed ? 0.085 : hovering ? 0.045 : 0)
+                    )
+                )
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.992 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
+                .onHover { isHovering in
+                    hovering = isHovering
+                    onHoverChange?(isHovering)
+                }
+        }
     }
 }
 

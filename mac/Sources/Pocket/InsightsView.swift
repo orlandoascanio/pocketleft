@@ -3,19 +3,50 @@ import PocketCore
 import SwiftUI
 
 struct InsightsView: View {
+    struct CategorySelection: Equatable {
+        let category: String
+        let income: Bool
+    }
+
     @EnvironmentObject var store: Store
     var onEdit: (EditTarget) -> Void
+    var onContextDraftChange: ((EntryDraft?) -> Void)?
     @State private var allTime = false
     @State private var month: YearMonth
-    @State private var historyQuery = EntryQuery()
-    @State private var showingCategoryHistory = false
+    @State private var searchQuery = EntryQuery()
+    @State private var selectedCategory: CategorySelection?
     @State private var choosingMonth = false
+    @State private var choosingDetailMonth = false
     @State private var pickerYear = Day.today.year
+    @State private var detailScrolled = false
+    @State private var detailHeaderBottomY: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    init(month: YearMonth = Day.today.yearMonth, onEdit: @escaping (EditTarget) -> Void) {
+    init(
+        month: YearMonth = Day.today.yearMonth,
+        onEdit: @escaping (EditTarget) -> Void,
+        onContextDraftChange: ((EntryDraft?) -> Void)? = nil
+    ) {
         self.onEdit = onEdit
+        self.onContextDraftChange = onContextDraftChange
         _month = State(initialValue: month)
+    }
+
+    private var detailTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .modifier(
+            active: HorizontalSlideModifier(offsetX: 44, opacity: 0),
+            identity: HorizontalSlideModifier(offsetX: 0, opacity: 1)
+        )
+    }
+
+    private var overviewTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .modifier(
+            active: HorizontalSlideModifier(offsetX: -24, opacity: 0),
+            identity: HorizontalSlideModifier(offsetX: 0, opacity: 1)
+        )
     }
 
     var body: some View {
@@ -29,15 +60,46 @@ struct InsightsView: View {
         let summaryData = ledger.summary(in: period)
         let estimated = store.ledger.crossesCurrencies(period)
 
-        Group {
-            if showingCategoryHistory {
-                categoryDetail(money: Money(currency: ledger.currency), summary: summaryData, selected: selected, monthToDate: monthToDate)
+        ZStack {
+            if let selection = selectedCategory {
+                categoryDetail(
+                    selection: selection,
+                    money: Money(currency: ledger.currency),
+                    summary: summaryData,
+                    first: first,
+                    last: last,
+                    selected: selected,
+                    monthToDate: monthToDate,
+                    period: period
+                )
+                .transition(detailTransition)
+                .zIndex(1)
             } else {
                 summaryView(ledger: ledger, estimated: estimated, summary: summaryData, first: first, last: last, selected: selected, monthToDate: monthToDate, period: period)
+                    .transition(overviewTransition)
+                    .zIndex(0)
             }
         }
+        .clipped()
         .environment(\.insightsMoney, Money(currency: ledger.currency))
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1), value: showingCategoryHistory)
+        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 1), value: selectedCategory)
+        .onChange(of: selectedCategory) { _, newValue in
+            detailScrolled = false
+            choosingDetailMonth = false
+            notifyContextDraft(newValue)
+        }
+        .onDisappear {
+            notifyContextDraft(nil)
+        }
+    }
+
+    private func notifyContextDraft(_ selection: CategorySelection?) {
+        guard let selection else {
+            onContextDraftChange?(nil)
+            return
+        }
+        let category = selection.category == Categories.uncategorized ? nil : selection.category
+        onContextDraftChange?(EntryDraft(spent: !selection.income, amount: "", label: "", category: category))
     }
 
     // MARK: - Overview
@@ -99,7 +161,7 @@ struct InsightsView: View {
                         totalCount: s.spendingCount,
                         income: false,
                         emptyMessage: allTime ? "No spending recorded yet." : "No spending in \(periodLabel).",
-                        onSelect: { openCategory($0, income: false, period: period) }
+                        onSelect: { openCategory($0, income: false) }
                     )
 
                     CategoryBreakdownSection(
@@ -109,7 +171,7 @@ struct InsightsView: View {
                         totalCount: s.incomeCount,
                         income: true,
                         emptyMessage: allTime ? "No money in recorded yet." : "No money in recorded for \(periodLabel).",
-                        onSelect: { openCategory($0, income: true, period: period) }
+                        onSelect: { openCategory($0, income: true) }
                     )
                 }
             }
@@ -119,14 +181,13 @@ struct InsightsView: View {
         }
     }
 
-    private func openCategory(_ category: String, income: Bool, period: ClosedRange<Day>?) {
-        historyQuery = EntryQuery(
-            kind: income ? .income : .spending,
-            category: category,
-            from: period?.lowerBound,
-            to: period?.upperBound
-        )
-        showingCategoryHistory = true
+    private func openCategory(_ category: String, income: Bool) {
+        searchQuery = EntryQuery()
+        selectedCategory = CategorySelection(category: category, income: income)
+    }
+
+    private func closeCategory() {
+        selectedCategory = nil
     }
 
     // MARK: - Header & Period Switch
@@ -189,7 +250,7 @@ struct InsightsView: View {
                 .help("Jump to a month")
                 .accessibilityHint("Opens a month picker")
                 .popover(isPresented: $choosingMonth, arrowEdge: .bottom) {
-                    monthPicker(first: first, last: last, selected: selected)
+                    monthPicker(first: first, last: last, selected: selected, dismiss: { choosingMonth = false })
                 }
 
                 Button {
@@ -217,7 +278,7 @@ struct InsightsView: View {
         }
     }
 
-    private func monthPicker(first: YearMonth, last: YearMonth, selected: YearMonth) -> some View {
+    private func monthPicker(first: YearMonth, last: YearMonth, selected: YearMonth, dismiss: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
             HStack {
                 Button { pickerYear -= 1 } label: { Image(systemName: "chevron.left") }
@@ -239,7 +300,7 @@ struct InsightsView: View {
                         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) {
                             month = choice
                         }
-                        choosingMonth = false
+                        dismiss()
                     } label: {
                         Text(choice.first.localDate.formatted(.dateTime.month(.abbreviated)))
                             .font(.callout.weight(choice == selected ? .semibold : .regular))
@@ -258,100 +319,242 @@ struct InsightsView: View {
 
     // MARK: - Category Drill-Down
 
-    private func categoryDetail(money: Money, summary s: Summary, selected: YearMonth, monthToDate: Bool) -> some View {
-        let income = historyQuery.kind == .income
-        let categoryKey = historyQuery.category ?? Categories.uncategorized
+    private func categoryDetail(
+        selection: CategorySelection,
+        money: Money,
+        summary s: Summary,
+        first: YearMonth,
+        last: YearMonth,
+        selected: YearMonth,
+        monthToDate: Bool,
+        period: ClosedRange<Day>?
+    ) -> some View {
+        let income = selection.income
+        let categoryKey = selection.category
         let needsReview = categoryKey == Categories.uncategorized
         let row = (income ? s.incomeByCategory : s.byCategory).first { $0.category == categoryKey }
         let totalPool = income ? s.income : s.spent
         let cents = row?.cents ?? 0
         let count = row?.count ?? 0
         let share = totalPool > 0 ? Int((Double(cents) / Double(totalPool) * 100).rounded()) : 0
-        let periodText = allTime
-            ? "All time"
-            : selected.first.localDate.formatted(.dateTime.month(.wide).year()) + (monthToDate ? " · So far" : "")
+        let periodLabel = allTime
+            ? "all time"
+            : selected.first.localDate.formatted(.dateTime.month(.wide).year())
         let title: String = {
             if needsReview { return income ? "Uncategorized money in" : "Uncategorized spending" }
             return Categories.name(categoryKey)
         }()
         let noun = income ? (count == 1 ? "payment" : "payments") : (count == 1 ? "purchase" : "purchases")
+        let scope = EntryQuery(
+            kind: income ? .income : .spending,
+            category: categoryKey,
+            from: period?.lowerBound,
+            to: period?.upperBound
+        )
 
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Button {
-                    showingCategoryHistory = false
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
-                            .accessibilityHidden(true)
-                        Text("Back to Categories")
-                            .font(.system(size: 13, weight: .semibold))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if store.saveError != nil { SaveFailureView() }
+
+                HStack(alignment: .center, spacing: 14) {
+                    CategoryIcon(category: categoryKey, cents: income ? 1 : -1, size: 42, symbol: needsReview ? "tag" : nil)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(.display(20, .semibold))
+                            .lineLimit(1)
+                        if count > 0 {
+                            Text(needsReview
+                                 ? "\(count) \(noun) · Click any entry below to give it a category"
+                                 : "\(count) \(noun) · \(share)% of \(income ? "money in" : "spending")")
+                                .font(.callout)
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if needsReview {
+                            Text("All caught up — no entries left here.")
+                                .font(.callout)
+                                .foregroundStyle(Palette.accent)
+                        } else {
+                            Text("No \(income ? "money in" : "purchases") in \(periodLabel).")
+                                .font(.callout)
+                                .foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+                    if cents > 0 {
+                        money.quietCents(
+                            cents,
+                            size: 24,
+                            weight: .bold,
+                            color: income ? Palette.accent : Color.primary,
+                            quiet: income ? Palette.accentMuted : Palette.muted,
+                            signed: income
+                        )
+                        .monospacedDigit()
+                        .fixedSize()
+                        .contentTransition(.numericText(value: Double(cents)))
+                        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 1), value: cents)
                     }
                 }
-                .buttonStyle(CategoryNavigationButtonStyle())
-                .keyboardShortcut("[", modifiers: .command)
-                Spacer(minLength: 8)
-                Text(periodText)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Palette.muted)
+                .panel()
+
+                HistoryView(query: $searchQuery, scope: scope, onEdit: onEdit)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if store.saveError != nil { SaveFailureView() }
-
-                    HStack(alignment: .center, spacing: 14) {
-                        CategoryIcon(category: categoryKey, cents: income ? 1 : -1, size: 42, symbol: needsReview ? "tag" : nil)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(title)
-                                .font(.display(20, .semibold))
-                                .lineLimit(1)
-                            if count > 0 {
-                                Text(needsReview
-                                     ? "\(count) \(noun) · Click any entry below to give it a category"
-                                     : "\(count) \(noun) · \(share)% of \(income ? "money in" : "spending")")
-                                    .font(.callout)
-                                    .foregroundStyle(Palette.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                Text("All caught up — no entries left here.")
-                                    .font(.callout)
-                                    .foregroundStyle(Palette.accent)
-                            }
-                        }
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-
-                        if cents > 0 {
-                            money.quietCents(
-                                cents,
-                                size: 24,
-                                weight: .bold,
-                                color: income ? Palette.accent : Color.primary,
-                                quiet: income ? Palette.accentMuted : Palette.muted,
-                                signed: income
-                            )
-                            .monospacedDigit()
-                            .fixedSize()
-                        }
+            .frame(maxWidth: 760)
+            .padding(.horizontal, 32)
+            .padding(.top, 10)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+            .background(alignment: .top) {
+                Color.clear
+                    .frame(height: 0)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        detailHeaderBottomY > 0 && proxy.frame(in: .named("categoryDetailRoot")).minY < detailHeaderBottomY - 4
+                    } action: { scrolled in
+                        if detailScrolled != scrolled { detailScrolled = scrolled }
                     }
-                    .padding(16)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line))
-
-                    HistoryView(query: $historyQuery, onEdit: onEdit)
-                }
-                .frame(maxWidth: 760)
-                .padding(.horizontal, 32).padding(.vertical, 18)
-                .frame(maxWidth: .infinity)
             }
         }
-        .frame(maxWidth: 824)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            detailHeaderBar(first: first, last: last, selected: selected, monthToDate: monthToDate)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named("categoryDetailRoot")).maxY
+                } action: { maxY in
+                    if abs(detailHeaderBottomY - maxY) > 0.5 { detailHeaderBottomY = maxY }
+                }
+        }
+        .coordinateSpace(name: "categoryDetailRoot")
+    }
+
+    private func detailHeaderBar(first: YearMonth, last: YearMonth, selected: YearMonth, monthToDate: Bool) -> some View {
+        HStack(spacing: 12) {
+            Button(action: closeCategory) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text("Back to Categories")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+            }
+            .buttonStyle(CategoryNavigationButtonStyle())
+            .keyboardShortcut("[", modifiers: .command)
+            .padding(.leading, -8)
+
+            Spacer(minLength: 8)
+
+            detailPeriodControl(first: first, last: last, selected: selected, monthToDate: monthToDate)
+        }
+        .frame(maxWidth: 760)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
+        .background {
+            ZStack(alignment: .bottom) {
+                if detailScrolled {
+                    if reduceTransparency {
+                        Palette.bg
+                    } else {
+                        Rectangle().fill(.ultraThinMaterial)
+                        Palette.bg.opacity(0.72)
+                    }
+                    Rectangle()
+                        .fill(Palette.line.opacity(0.7))
+                        .frame(height: 1)
+                } else {
+                    Palette.bg
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: detailScrolled)
+        }
+        .overlay(alignment: .bottom) {
+            if detailScrolled && !reduceTransparency {
+                LinearGradient(
+                    colors: [Palette.bg.opacity(0.32), Palette.bg.opacity(0)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 8)
+                .offset(y: 8)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detailPeriodControl(first: YearMonth, last: YearMonth, selected: YearMonth, monthToDate: Bool) -> some View {
+        if allTime {
+            Text("All time")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Palette.muted)
+        } else {
+            HStack(spacing: 2) {
+                if monthToDate {
+                    Text("So far")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(Palette.chip, in: Capsule())
+                        .padding(.trailing, 4)
+                        .help("Showing entries from the start of the month through today")
+                }
+
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) {
+                        month = selected.adding(-1)
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .disabled(selected <= first)
+                .accessibilityLabel("Previous month")
+
+                Button {
+                    pickerYear = selected.year
+                    choosingDetailMonth = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(selected.first.localDate.formatted(.dateTime.month(.wide).year()))
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                    }
+                }
+                .help("Jump to a month")
+                .accessibilityHint("Opens a month picker")
+                .popover(isPresented: $choosingDetailMonth, arrowEdge: .bottom) {
+                    monthPicker(first: first, last: last, selected: selected, dismiss: { choosingDetailMonth = false })
+                }
+
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) {
+                        month = selected.adding(1)
+                    }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .disabled(selected >= last)
+                .accessibilityLabel("Next month")
+                .padding(.trailing, -8)
+            }
+            .buttonStyle(CategoryNavigationButtonStyle())
+        }
+    }
+}
+
+private struct HorizontalSlideModifier: ViewModifier {
+    let offsetX: CGFloat
+    let opacity: Double
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offsetX)
+            .opacity(opacity)
     }
 }
 

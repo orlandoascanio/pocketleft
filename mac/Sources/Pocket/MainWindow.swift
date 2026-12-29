@@ -66,6 +66,7 @@ struct MainWindow: View {
     @State private var composerOpen = false
     @State private var scrollTarget: String?
     @State private var hoveredSection: AppSection?
+    @State private var insightsNewEntryDraft: EntryDraft?
     @FocusState private var focusedSection: AppSection?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -116,7 +117,7 @@ struct MainWindow: View {
                 case .overview: OverviewView(editor: editor, query: $query, waitingExpanded: $waitingExpanded, composerOpen: $composerOpen, scrollTarget: $scrollTarget, onEdit: { editTarget = $0 })
                 case .plan: PlanView(onEdit: { editTarget = $0 })
                 case .subscriptions: SubscriptionsView(onEdit: { editTarget = $0 })
-                case .insights: InsightsView(onEdit: { editTarget = $0 })
+                case .insights: InsightsView(onEdit: { editTarget = $0 }, onContextDraftChange: { insightsNewEntryDraft = $0 })
                 case .settings: SettingsView()
                 }
                 }
@@ -157,7 +158,7 @@ struct MainWindow: View {
                 .disabled(store.loadError != nil)
             } else if section != .subscriptions {
                 Button(action: newEntry) { Label("New Entry", systemImage: "plus") }
-                    .help("New entry with date, category and repeat · ⌘N")
+                    .help(newEntryHelpText)
                     .disabled(store.loadError != nil)
             }
         }
@@ -177,7 +178,10 @@ struct MainWindow: View {
         .onChange(of: focusedSection) { old, new in
             if old == nil, let new, new != section { focusedSection = section }
         }
-        .onChange(of: section) { _, s in if focusedSection != nil { focusedSection = s } }
+        .onChange(of: section) { _, s in
+            if focusedSection != nil { focusedSection = s }
+            if s != .insights { insightsNewEntryDraft = nil }
+        }
     }
 
     private func updateDockIcon(windowVisible: Bool) {
@@ -194,8 +198,16 @@ struct MainWindow: View {
         }
     }
 
+    private var newEntryHelpText: String {
+        if section == .insights, let category = insightsNewEntryDraft?.category {
+            return "New \(Categories.name(category)) entry · ⌘N"
+        }
+        return "New entry with date, category and repeat · ⌘N"
+    }
+
     private func newEntry() {
-        editTarget = EditTarget(kind: .new(nil))
+        let draft = section == .insights ? insightsNewEntryDraft : nil
+        editTarget = EditTarget(kind: .new(draft))
     }
 
     private func sidebarRow(_ item: AppSection) -> some View {

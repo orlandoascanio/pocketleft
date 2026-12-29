@@ -5,6 +5,9 @@ struct HistoryView: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var query: EntryQuery
+    /// When set (e.g. inside a category drill-down), locks kind, category, and date range to this base scope
+    /// while keeping Search and CSV export scoped to it.
+    var scope: EntryQuery? = nil
     var title: String = "History"
     var onEdit: (EditTarget) -> Void
 
@@ -15,20 +18,41 @@ struct HistoryView: View {
     @State private var showFilters = false
     @State private var historySnapshot = HistorySnapshot()
     @State private var historyLimit = 100
+    @State private var hoveredEntryID: Entry.ID?
     @FocusState private var searchFocused: Bool
 
-    private var hasActiveFilters: Bool {
-        query.kind != .all || query.category != nil || query.from != nil || query.to != nil
+    private var isScoped: Bool { scope != nil }
+
+    private var effectiveQuery: EntryQuery {
+        guard var scoped = scope else { return query }
+        scoped.text = query.text
+        return scoped
     }
-    private var controlsVisible: Bool { showSearch || showFilters || !query.text.isEmpty }
+
+    private var hasUserSearch: Bool { !query.text.allSatisfy(\.isWhitespace) }
+
+    private var hasActiveFilters: Bool {
+        !isScoped && (query.kind != .all || query.category != nil || query.from != nil || query.to != nil)
+    }
+
+    private var controlsVisible: Bool {
+        showSearch || (!isScoped && showFilters) || hasUserSearch
+    }
+
+    private var showsMeta: Bool {
+        isScoped ? hasUserSearch : !query.isEmpty
+    }
+
+    private var showsCategoryNote: Bool { effectiveQuery.category == nil }
+    private var showsRunningBalance: Bool { !isScoped }
 
     var body: some View {
         history
             .onChange(of: store.ledger.entries, initial: true) { _, _ in
-                historySnapshot = HistorySnapshot(ledger: store.ledger, query: query)
+                historySnapshot = HistorySnapshot(ledger: store.ledger, query: effectiveQuery)
                 historyLimit = 100
             }
-            .onChange(of: query) { _, value in
+            .onChange(of: effectiveQuery) { _, value in
                 historySnapshot.filter(value)
                 historyLimit = 100
                 exportMessage = nil
@@ -47,6 +71,7 @@ struct HistoryView: View {
         let shown = historySnapshot.matching
         let groups = historySnapshot.grouped(limit: historyLimit)
         let yesterday = store.today.adding(days: -1)
+        let hasActionableEntries = isScoped ? (!shown.isEmpty || hasUserSearch) : !all.isEmpty
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
@@ -55,7 +80,7 @@ struct HistoryView: View {
                         .font(.display(17, .semibold))
                         .foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
-                    if !query.isEmpty {
+                    if showsMeta {
                         Text(resultsMeta(shown))
                             .font(.callout)
                             .foregroundStyle(Palette.muted)
@@ -63,7 +88,7 @@ struct HistoryView: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if !all.isEmpty {
+                if hasActionableEntries {
                     HStack(spacing: 6) {
                         Button {
                             withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
@@ -85,22 +110,24 @@ struct HistoryView: View {
                         .buttonStyle(HistoryToolPillStyle(active: showSearch || !query.text.isEmpty))
                         .help("Search history · ⌘F")
 
-                        Button {
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
-                                showFilters.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "line.3.horizontal.decrease")
-                                    .font(.system(size: 11, weight: .semibold))
-                                Text("Filter")
-                                if hasActiveFilters {
-                                    Circle().fill(Palette.accent).frame(width: 5, height: 5)
+                        if !isScoped {
+                            Button {
+                                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+                                    showFilters.toggle()
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "line.3.horizontal.decrease")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text("Filter")
+                                    if hasActiveFilters {
+                                        Circle().fill(Palette.accent).frame(width: 5, height: 5)
+                                    }
                                 }
                             }
+                            .buttonStyle(HistoryToolPillStyle(active: showFilters || hasActiveFilters))
+                            .help("Filter by activity type, category, or date range")
                         }
-                        .buttonStyle(HistoryToolPillStyle(active: showFilters || hasActiveFilters))
-                        .help("Filter by activity type, category, or date range")
 
                         exportButton(shown)
                     }
@@ -116,11 +143,11 @@ struct HistoryView: View {
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
 
-            if !all.isEmpty && controlsVisible {
+            if hasActionableEntries && controlsVisible {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         if showSearch || !query.text.isEmpty { searchField }
-                        if showFilters { filterMenus }
+                        if !isScoped && showFilters { filterMenus }
                         clearFilterButton
                     }
                     VStack(alignment: .leading, spacing: 8) {
@@ -130,7 +157,7 @@ struct HistoryView: View {
                                 clearFilterButton
                             }
                         }
-                        if showFilters {
+                        if !isScoped && showFilters {
                             HStack(spacing: 8) {
                                 filterMenus
                                 if !(showSearch || !query.text.isEmpty) { clearFilterButton }
@@ -144,7 +171,13 @@ struct HistoryView: View {
                 Text(exportMessage).font(.callout).foregroundStyle(Palette.muted).padding(.horizontal, 4)
             }
             if groups.isEmpty {
-                Text(all.isEmpty ? "Nothing here yet. Add your first entry to get started." : "Nothing matches. Try other words or clear the filters.")
+                let emptyMessage: String = {
+                    if isScoped {
+                        return hasUserSearch ? "Nothing matches “\(query.text.trimmed)”." : "No entries in this period."
+                    }
+                    return all.isEmpty ? "Nothing here yet. Add your first entry to get started." : "Nothing matches. Try other words or clear the filters."
+                }()
+                Text(emptyMessage)
                     .font(.callout)
                     .foregroundStyle(Palette.muted)
                     .padding(.vertical, 20)
@@ -159,11 +192,13 @@ struct HistoryView: View {
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(Palette.muted)
                         Spacer()
-                        let net = historySnapshot.netByDay[day] ?? 0
-                        Text(money.string(net, signed: true))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(net > 0 ? Palette.accent : Palette.muted)
+                        if entries.count > 1 {
+                            let net = historySnapshot.netByDay[day] ?? 0
+                            Text(money.string(net, signed: true))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(net > 0 ? Palette.accent : Palette.muted)
+                        }
                     }
                     .padding(.horizontal, 6)
                     Card {
@@ -173,18 +208,25 @@ struct HistoryView: View {
                                 MoneyRow(
                                     category: e.category,
                                     title: e.label,
-                                    note: [e.category.map(Categories.name), e.ruleID != nil ? "Scheduled payment" : nil,
+                                    note: [showsCategoryNote ? e.category.map(Categories.name) : nil,
+                                           e.ruleID != nil ? "Scheduled payment" : nil,
                                            // In its day's own currency there's nothing to convert.
-                                           e.charged != nil && e.charged?.currency != money.currency ? "counted as \(store.money.string(abs(e.cents)))" : nil]
+                                           e.charged != nil && e.charged?.currency != money.currency ? "counted as \(money.string(abs(historySnapshot.counted(e))))" : nil]
                                         .compactMap { $0 }.joined(separator: " · "),
                                     cents: e.cents,
                                     charged: e.charged,
-                                    rightNote: "left \(money.string(left))",
-                                    rightNegative: left < 0
+                                    rightNote: showsRunningBalance ? "left \(money.string(left))" : nil,
+                                    rightNegative: showsRunningBalance && left < 0,
+                                    handlesHoverBackground: false
                                 )
                             }
-                            .buttonStyle(.plain)
-                            .help("Edit \(e.label)")
+                            .buttonStyle(MoneyRowButtonStyle(onHoverChange: { isHovering in
+                                if isHovering {
+                                    hoveredEntryID = e.id
+                                } else if hoveredEntryID == e.id {
+                                    hoveredEntryID = nil
+                                }
+                            }))
                             .accessibilityHint("Open to edit this entry")
                             .contextMenu {
                                 Button("Edit…") { onEdit(EditTarget(kind: .entry(e))) }
@@ -202,11 +244,13 @@ struct HistoryView: View {
                             }
                             .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
                             if index < entries.count - 1 {
+                                let hidesDivider = hoveredEntryID == e.id || hoveredEntryID == entries[index + 1].id
                                 Rectangle()
                                     .fill(Palette.line)
                                     .frame(height: 1)
                                     .padding(.leading, 53)
                                     .padding(.trailing, 10)
+                                    .opacity(hidesDivider ? 0 : 1)
                             }
                         }
                     }
@@ -232,6 +276,13 @@ struct HistoryView: View {
         return "\(shown.count) \(shown.count == 1 ? "entry" : "entries") · \(sum)"
     }
 
+    private var searchPlaceholder: String {
+        if let cat = scope?.category, cat != Categories.uncategorized {
+            return "Search \(Categories.name(cat))"
+        }
+        return "Search history"
+    }
+
     private var searchField: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
@@ -240,7 +291,7 @@ struct HistoryView: View {
             TextField(
                 "",
                 text: $query.text,
-                prompt: Text("Search history").foregroundStyle(Palette.placeholder)
+                prompt: Text(searchPlaceholder).foregroundStyle(Palette.placeholder)
             )
             .font(.system(size: 13))
             .foregroundStyle(Palette.ink)
@@ -339,7 +390,14 @@ struct HistoryView: View {
 
     @ViewBuilder
     private var clearFilterButton: some View {
-        if !query.isEmpty {
+        if isScoped {
+            if hasUserSearch {
+                Button("Clear") { query.text = "" }
+                    .buttonStyle(AccentLinkButtonStyle())
+                    .fixedSize()
+                    .help("Clear the search")
+            }
+        } else if !query.isEmpty {
             Button("Clear") { query = EntryQuery() }
                 .buttonStyle(AccentLinkButtonStyle())
                 .fixedSize()
@@ -348,14 +406,20 @@ struct HistoryView: View {
     }
 
     private func exportButton(_ shown: [Entry]) -> some View {
-        Button {
-            exportMessage = saveCSV(store, entries: shown, name: "Pocket \(query.isEmpty ? "" : "search ")\(store.today.iso)")
+        let exportName: String = {
+            if let cat = scope?.category, !hasUserSearch {
+                return "Pocket \(Categories.name(cat)) \(store.today.iso)"
+            }
+            return "Pocket \(effectiveQuery.isEmpty ? "" : "search ")\(store.today.iso)"
+        }()
+        return Button {
+            exportMessage = saveCSV(store, entries: shown, name: exportName)
         } label: {
             Image(systemName: "arrow.down.to.line")
                 .font(.system(size: 11.5, weight: .semibold))
         }
         .buttonStyle(HistoryToolPillStyle(active: false))
-        .help(query.isEmpty ? "Export History as CSV" : "Export these \(shown.count) entries as CSV")
+        .help(effectiveQuery.isEmpty ? "Export History as CSV" : "Export these \(shown.count) entries as CSV")
         .accessibilityLabel("Export as CSV")
         .disabled(shown.isEmpty)
         .opacity(shown.isEmpty ? 0.45 : 1)
