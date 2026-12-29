@@ -139,5 +139,56 @@ do $$ begin
 exception when sqlstate '28000' then null;
 end $$;
 
+-- 11. Switching currency keeps what was paid, converts the balance once, and older clients keep working.
+delete from transactions; delete from recurring; delete from presets;
+update currency_state set currency = null, past = '[]';
+select pocket_add(pg_temp.k(), 1000, 'Start', '2026-10-01', 'start');
+select pocket_add(pg_temp.k(), -20, 'Lunch', '2026-10-02', 'food');
+select pocket_add(pg_temp.k(), -3.33, 'Snack', '2026-10-03', 'food');
+select pocket_preset_save(pg_temp.k(), 'Coffee', -1, 5, 'food');
+select pocket_recurring_add(pg_temp.k(), -10, 'Netflix', 'monthly', '2026-12-20', '2026-12-15', null, 'subscriptions', true, true);
+select pocket_currency_set(pg_temp.k(), 'USD');
+select pocket_currency_switch(pg_temp.k(), 'USD', 'EUR', 0.9, '2026-12-15', -15);
+select pg_temp.eq(pg_temp.bal('2026-12-15'), 864.00::numeric, 'balance is converted, minus the fee');
+select pg_temp.eq((select count(*) from transactions), 4::bigint, 'one line for the fee');
+select pg_temp.eq((select charged_amount::text || charged_currency from transactions where label = 'Lunch'), '-20.00USD', 'lunch stays in dollars');
+select pg_temp.eq((select amount::text || charged_amount || charged_currency from recurring), '-9.00-10.00USD', 'netflix is still billed in dollars');
+select pg_temp.eq((select amount from presets), 4.50::numeric, 'button converted');
+select pg_temp.eq(pocket_currency(pg_temp.k()), 'EUR', 'currency is now euros');
+select pg_temp.eq(pocket_state(pg_temp.k(), '2026-12-15')->'past_currencies'->0->>'until', '2026-12-15', 'switch day is kept');
+do $$ begin
+  perform pocket_currency_switch(pg_temp.k(), 'USD', 'EUR', 0.9, '2026-12-15');
+  raise exception 'FAIL converted twice';
+exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+do $$ begin
+  perform pocket_currency_set(pg_temp.k(), 'GBP');
+  raise exception 'FAIL relabeled a ledger with two currencies';
+exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+select pocket_recurring_rate(pg_temp.k(), (select id from recurring), -9.50, -10, 'USD');
+select pg_temp.eq((select amount from recurring), -9.50::numeric, 'new rate');
+select pocket_recurring_rate(pg_temp.k(), (select id from recurring), -1, -99, 'USD');
+select pg_temp.eq((select amount from recurring), -9.50::numeric, 'a rate for another price is ignored');
+select pocket_state(pg_temp.k(), '2026-12-20');
+select pg_temp.eq((select amount::text || charged_amount from transactions where label = 'Netflix'), '-9.50-10.00', 'logged in both');
+-- An older client corrects what one payment counts as, then changes the price of the schedule.
+select pocket_update(pg_temp.k(), (select id from transactions where label = 'Netflix'), -9.70, 'Netflix', '2026-12-20');
+select pg_temp.eq((select amount::text || charged_amount from transactions where label = 'Netflix'), '-9.70-10.00', 'older edit keeps what was paid');
+select pocket_recurring_update(pg_temp.k(), (select id from recurring), -9.50, 'Netflix HD', 'monthly', '2027-01-20', null, '2026-12-20');
+select pg_temp.eq((select charged_currency from recurring), 'USD', 'older rename keeps the currency');
+select pocket_recurring_update(pg_temp.k(), (select id from recurring), -12, 'Netflix HD', 'monthly', '2027-01-20', null, '2026-12-20');
+select pg_temp.eq((select charged_currency from recurring), null::text, 'older price is in the ledger currency');
+-- And back: what was paid in dollars is exact again.
+select pocket_currency_switch(pg_temp.k(), 'EUR', 'USD', 1.2, '2027-06-01');
+select pg_temp.eq((select amount from transactions where label = 'Start'), 1000.00::numeric, 'dollars restored');
+select pg_temp.eq((select charged_currency from transactions where label = 'Start'), null::text, 'nothing foreign left');
+select pg_temp.eq(json_array_length(pocket_state(pg_temp.k(), '2026-12-20')->'past_currencies'), 2, 'two switches');
+do $$ begin
+  perform pocket_currency_switch('wrong-key-0123456789', 'USD', 'EUR', 0.9, '2027-06-01');
+  raise exception 'FAIL currency switch accepted wrong key';
+exception when sqlstate '28000' then null;
+end $$;
+
 select 'all tests passed' as result;
 rollback;

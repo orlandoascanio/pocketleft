@@ -113,6 +113,8 @@ The test script runs against the linked project and rolls back its changes. Afte
 
 Synced subscription edits require [the subscriptions migration](../supabase/migrations/20261109120000_subscriptions.sql). It preserves the older clients’ RPC arguments and category behavior. Local ledgers work independently of the sync database.
 
+Switching currency on a synced ledger requires [the currencies migration](../supabase/migrations/20261229120000_currencies.sql). Until it is applied, the Mac app refuses to switch or save an amount in another currency while sync is on. Apply it before releasing the Mac version that includes the switch, and update the website’s currency answers and privacy page in the same release.
+
 ## Mobile builds
 
 Follow the [mobile guide](../mobile/README.md) for JavaScript tests, type checking, and simulator builds. For store distribution, configure the Expo EAS project and store credentials, then run `npx eas-cli@latest build` from `mobile/`. Test the resulting build before submitting with `npx eas-cli@latest submit`.
