@@ -34,9 +34,9 @@ Balance privacy hides the amount in both the menu bar and Quick Entry while keep
 
 ### 5. Overview
 
-The main window brings together the current balance, month-to-date spending, runway, quick-add buttons, the entry composer, scheduled-payment status, waiting payments, and searchable transaction history.
+The main window brings together the current balance, a forecast card with the next bill or income, this month's spending by category, waiting payments, and searchable transaction history. Click Add or press Command-N to open quick entry with the quick-add buttons.
 
-![Pocket overview with balance, entry controls, waiting payment, and history](docs/features/05-overview.png)
+![Pocket overview with balance, forecast and spending cards, waiting payment, and history](docs/features/05-overview.png)
 
 ### 6. Confirm or skip a waiting payment
 
@@ -98,7 +98,7 @@ The year ahead shows what you'll have paid by any day of the next year. Drag acr
 
 ### 13. Add or edit a subscription
 
-Set the subscription name, price, currency, next renewal, and billing cycle. More options expose the additional scheduling and categorization controls.
+Set the subscription name, price, billing cycle, next renewal, and category. You can also limit how many renewals are left.
 
 ![Subscription editor for Netflix with price, renewal date, and monthly billing](docs/features/13-subscription-editor.png)
 

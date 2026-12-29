@@ -17,6 +17,26 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.5",
+    date: "2026-12-29",
+    title: "Pay for it in installments.",
+    summary: "Pocket for Mac can now follow a purchase you pay off over time. Overview, the menu bar panel, Settings and every form also have a new design.",
+    theme: "update",
+    highlights: [
+      { title: "Pay in installments", description: "Turn it on for a new expense, or edit a payment that’s already in History to make it the first one. Enter how many payments there are. Pocket shows the total and the payoff date, logs each payment on its day, and stops after the last." },
+      { title: "Your forecast and spending on Overview", description: "One card shows where your balance is headed and your next bill or income. The other shows what you’ve spent this month by category. Click either to open Plan or Categories." },
+      { title: "Dates and repeats in quick entry", description: "Set a date or a repeat schedule right where you type the amount, in the menu bar or on Overview. On Overview, quick entry now opens with the Add button or ⌘N." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "Forms for entries, subscriptions, reminders, statement import and sync share one simpler layout.",
+      "In dark mode, divider lines are visible again and buttons you can’t use yet are readable. Lines get stronger when Increase Contrast is on in macOS.",
+      "Right-click the menu bar item to jump to Plan, Subscriptions, Categories or Settings, or to hide your balance or the Dock icon.",
+      "Settings are grouped into cards, and quick-add buttons can be moved up or down when you’re not syncing.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.5",
+  },
+  {
     version: "1.8.3",
     date: "2026-12-27",
     title: "Find out if you can afford it.",

@@ -54,7 +54,7 @@ export const GUIDES: Guide[] = [
     category: "Start here",
     minutes: 4,
     published: "2026-10-13",
-    updated: "2026-11-22",
+    updated: "2026-12-29",
     image: "/screenshot-overview.png",
     imageAlt: "Pocket Overview with the recorded balance, the entry field, a payment waiting for confirmation and history",
     related: ["quick-add-spending", "expected-income", "back-up-your-data"],
@@ -88,7 +88,8 @@ export const GUIDES: Guide[] = [
         id: "first-plan",
         title: "Add one upcoming bill",
         paragraphs: [
-          "Click Date & repeat under the description, or press Command-N in the Pocket window. It opens the full entry form, where you can set the date, category and repeat schedule. Enter the bill's amount, description and next date. Choose Repeat for a weekly, every-two-weeks, monthly or yearly payment. Leave the number of payments empty if it has no end date.",
+          "In Overview, click Add or press Command-N. Click Category under the description and choose Open full form…, where you can set the date, category and repeat schedule. Enter the bill's amount, description and next date. Choose Repeat for a weekly, every-two-weeks, monthly or yearly payment. Leave the number of payments empty if it has no end date. For a quick date or repeat without the full form, click Date & repeat instead.",
+          "In Pocket for Mac 1.8.5 or later, turn on Pay in installments for a purchase you pay off over time, and enter how many payments there are. If you already logged the first payment, click it in History and turn it on there.",
           "An automatic payment counts on its date. Turn on Confirm each payment if you want to record the actual amount and date yourself. Those payments wait under Waiting for you in Overview, with Paid and Skip buttons. For income that might arrive late or smaller, see [Track expected income before it arrives](/guides/expected-income/).",
           "Open Plan to see your projected balance after each scheduled payment. The chart includes only the money you have recorded or planned.",
           "For streaming services, software and other renewals, see [how to track subscriptions on Mac](/guides/track-subscriptions/) and set a reminder before the next charge.",
@@ -112,7 +113,7 @@ export const GUIDES: Guide[] = [
     category: "Upcoming payments",
     minutes: 4,
     published: "2026-11-22",
-    updated: "2026-12-26",
+    updated: "2026-12-29",
     image: "/media/subscriptions-light-2026-12-26.png",
     imageAlt: "Pocket for Mac Subscriptions tab showing cost totals, tiles sized by cost, and upcoming renewals",
     imageWidth: 2000,
@@ -125,7 +126,7 @@ export const GUIDES: Guide[] = [
         paragraphs: [
           "Gather the name, price and next billing date from each provider's account page or receipt. Start with the services you pay for every month and any yearly plans you might forget.",
           "If you’ve already logged a payment under the Subscriptions category, look for it in Found in your payments at the top of the tab. Choose Add, check the billing cycle and next renewal, and save. The past payment isn’t logged again.",
-          "If you already entered a service in Plan as a repeating expense, it appears automatically when it uses the Subscriptions category. For another category, expand Add from repeating payments and choose Include. Pocket uses the existing schedule in both views.",
+          "If you already entered a service in Plan as a repeating expense, it appears automatically when it uses the Subscriptions category. For another category, expand Other repeating payments and choose Include. Pocket uses the existing schedule in both views.",
         ],
         steps: [
           "Open Subscriptions in the Pocket window and click Add Subscription.",
@@ -174,7 +175,7 @@ export const GUIDES: Guide[] = [
     category: "Everyday spending",
     minutes: 3,
     published: "2026-10-13",
-    updated: "2026-11-22",
+    updated: "2026-12-29",
     image: "/media/quick-add-2026-10-12.jpg",
     imageAlt: "Pocket quick-add buttons above the spending entry field",
     video: "/media/quick-add-2026-10-12.mp4",
@@ -201,7 +202,7 @@ export const GUIDES: Guide[] = [
         paragraphs: [
           "For groceries, rides or anything with a changing price, open Settings and edit its quick-add button. Leave the amount empty and save the button.",
           "The next time you use it, Pocket fills in the description and category and asks you for the amount. Enter what you actually spent, then save the entry.",
-          "To make a button from scratch, open Settings, find Quick-add buttons and choose Add Button, then Spending Button or Money In Button. Use a Money In button for income such as client payments whose amounts vary. For a payment you expect on a particular date, [schedule it as expected income](/guides/expected-income/) instead.",
+          "To make a button from scratch, open Settings, find Quick-add buttons and choose Add button, then Spending button or Money in button. Use a Money in button for income such as client payments whose amounts vary. For a payment you expect on a particular date, [schedule it as expected income](/guides/expected-income/) instead.",
         ],
       },
       {
@@ -209,7 +210,7 @@ export const GUIDES: Guide[] = [
         title: "Use Command-1 through Command-9",
         paragraphs: [
           "Command-1 through Command-9 use the first nine quick-add buttons, from the menu bar panel or any page of the Pocket window. The Quick Add menu at the top of the screen lists every button with its shortcut.",
-          "Drag buttons in Settings to change their order.",
+          "To change their order, use the up and down arrows next to each button in Settings. The arrows appear when this Mac isn't syncing.",
         ],
       },
       {
@@ -237,7 +238,7 @@ export const GUIDES: Guide[] = [
     category: "Upcoming money",
     minutes: 4,
     published: "2026-10-13",
-    updated: "2026-12-27",
+    updated: "2026-12-29",
     image: "/screenshot-plan.png",
     imageAlt: "Pocket Plan with scheduled payments and a projected balance chart",
     related: ["getting-started", "quick-add-spending"],
@@ -253,7 +254,7 @@ export const GUIDES: Guide[] = [
       {
         id: "schedule-income",
         title: "Schedule a payment that needs confirmation",
-        paragraphs: ["Click Date & repeat under the description to open the full entry form. Set a future date or choose a repeating schedule to see the confirmation setting."],
+        paragraphs: ["Click Category under the description and choose Open full form…. Set a future date or choose a repeating schedule to see the confirmation setting."],
         steps: [
           "Choose Got money and enter the expected amount, such as 300.00, with a description such as Client payment.",
           "Set the expected date. Leave Repeat at Once for a single payment, or choose how often it repeats.",
@@ -517,7 +518,7 @@ export const GUIDES: Guide[] = [
     category: "Upcoming money",
     minutes: 5,
     published: "2026-10-13",
-    updated: "2026-12-27",
+    updated: "2026-12-29",
     image: "/screenshot-plan.png",
     imageAlt: "Pocket Plan with expected client payments, bills and a projected balance chart",
     related: ["expected-income", "manual-vs-bank-sync", "quick-add-spending"],
@@ -537,7 +538,7 @@ export const GUIDES: Guide[] = [
         steps: [
           "Start Pocket with the balance of the account your clients pay into.",
           "Add rent, subscriptions and other fixed costs as repeating payments. Leave Confirm each payment off for bills that are always the same.",
-          "For each invoice you send, open the full entry form with Date & repeat, choose Got money, enter the amount and the date you expect it, and keep Confirm when money arrives on.",
+          "For each invoice you send, open the full entry form (click Category, then Open full form…), choose Got money, enter the amount and the date you expect it, and keep Confirm when money arrives on.",
           "For a retainer, choose Repeat → Monthly with confirmation on, so each month's payment waits for you to confirm the actual amount.",
         ],
       },
