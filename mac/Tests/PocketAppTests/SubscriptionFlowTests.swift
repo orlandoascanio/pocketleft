@@ -205,7 +205,7 @@ final class SubscriptionFlowTests: XCTestCase {
                 try chooseYear(host)
                 try click(host, NSPoint(x: 200, y: 300))
                 // Held 6 points right of its center, the handle keeps that distance.
-                try drag(host, [NSPoint(x: 406, y: 981), NSPoint(x: 440, y: 970), NSPoint(x: 566, y: 960)]) {
+                try drag(host, [NSPoint(x: 421, y: 981), NSPoint(x: 455, y: 970), NSPoint(x: 581, y: 960)]) {
                     try png(host).write(to: URL(fileURLWithPath: path + "/held-\(name).png"))
                 }
             }
@@ -245,6 +245,14 @@ final class SubscriptionFlowTests: XCTestCase {
         store.windowRequest = .section(.subscriptions)
         try capture(MainWindow().environmentObject(store), size: NSSize(width: 1000, height: 780), path: path + "/subscriptions-window.png")
         try store.export(to: URL(fileURLWithPath: path + "/demo-ledger.json"))
+    }
+
+    func testTheYearAheadIsMarkedAtRoundAmounts() {
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 69_178), [0, 20_000, 40_000, 60_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 100_000), [0, 20_000, 40_000, 60_000, 80_000, 100_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 250_100), [0, 100_000, 200_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 1_200), [0, 500, 1_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 0), [0])
     }
 
     func testCrossingOffATileChangesTheViewButNeverTheLedger() throws {

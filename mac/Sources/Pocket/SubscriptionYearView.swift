@@ -21,12 +21,16 @@ struct SubscriptionYearView: View {
     /// Room for the handle at both ends and for the logos above the line.
     private static let inset: CGFloat = 12
     private static let top: CGFloat = 28
+    /// Between the amounts and the line, wide enough for the handle on the first day.
+    private static let axisGap: CGFloat = 16
 
     var body: some View {
         let paid = summary.runningTotal(without: without)
         let whole = summary.runningTotal()
         let index = self.index(paid.count)
         let day = store.today.adding(days: index)
+        let ticks = Self.ticks(upTo: whole.last ?? 0)
+        let axis = axisWidth(ticks)
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(title: "The year ahead", inset: 0)
             Card {
@@ -35,9 +39,9 @@ struct SubscriptionYearView: View {
                         HStack(alignment: .top, spacing: 16) { total(paid[index], by: day); Spacer(minLength: 0); month(day.yearMonth, .trailing) }
                         VStack(alignment: .leading, spacing: 12) { total(paid[index], by: day); month(day.yearMonth, .leading) }
                     }
-                    GeometryReader { proxy in plot(paid, whole: whole, index: index, width: proxy.size.width) }
+                    GeometryReader { proxy in plot(paid, whole: whole, index: index, ticks: ticks, axis: axis, width: proxy.size.width) }
                         .frame(height: Self.height)
-                    GeometryReader { proxy in monthLabels(day.yearMonth, days: paid.count, width: proxy.size.width) }
+                    GeometryReader { proxy in monthLabels(day.yearMonth, days: paid.count, axis: axis, width: proxy.size.width) }
                         .frame(height: 16)
                         .accessibilityHidden(true)
                 }
@@ -82,12 +86,31 @@ struct SubscriptionYearView: View {
         .accessibilityElement(children: .combine)
     }
 
+    // MARK: The amounts beside the line
+
+    /// Round amounts from zero up to the year's total, five steps at most.
+    static func ticks(upTo peak: Cents) -> [Cents] {
+        var power = 100
+        while true {
+            for step in [power, 2 * power, 5 * power] where peak <= 5 * step {
+                return Array(stride(from: 0, through: max(0, peak), by: step))
+            }
+            power *= 10
+        }
+    }
+
+    private func axisWidth(_ ticks: [Cents]) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
+        return ticks.map { ceil((store.money.compact($0) as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+    }
+
     // MARK: The line
 
     private var marks: [SubscriptionCharge] { summary.occasionalCharges.filter { !without.contains($0.ruleID) } }
 
-    private func plot(_ paid: [Cents], whole: [Cents], index: Int, width: CGFloat) -> some View {
-        let area = CGRect(x: Self.inset, y: Self.top, width: max(1, width - 2 * Self.inset), height: Self.height - Self.top - 10)
+    private func plot(_ paid: [Cents], whole: [Cents], index: Int, ticks: [Cents], axis: CGFloat, width: CGFloat) -> some View {
+        let left = axis + Self.axisGap
+        let area = CGRect(x: left, y: Self.top, width: max(1, width - left - Self.inset), height: Self.height - Self.top - 10)
         // Always scaled to the whole year, so crossing something off visibly lowers the line.
         let peak = CGFloat(max(1, whole.last ?? 1))
         let line = RunningTotalLine(values: Self.climb(paid, peak), area: area)
@@ -95,6 +118,16 @@ struct SubscriptionYearView: View {
         let x = area.minX + position * area.width + pull
         let handle = CGPoint(x: x, y: area.maxY - level * area.height)
         return ZStack(alignment: .topLeading) {
+            ForEach(ticks, id: \.self) { tick in
+                let y = area.maxY - CGFloat(tick) / peak * area.height
+                if tick > 0 {
+                    Rectangle().fill(Color.primary.opacity(0.07)).frame(width: area.width, height: 1).position(x: area.midX, y: y)
+                }
+                Text(store.money.compact(tick))
+                    .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+                    .fixedSize().frame(width: axis, alignment: .trailing)
+                    .position(x: axis / 2, y: y)
+            }
             Rectangle().fill(Palette.line).frame(width: area.width, height: 1).position(x: area.midX, y: area.maxY)
             if !without.isEmpty {
                 RunningTotalLine(values: Self.climb(whole, peak), area: area)
@@ -200,8 +233,9 @@ struct SubscriptionYearView: View {
         return result
     }
 
-    private func monthLabels(_ selected: YearMonth, days: Int, width: CGFloat) -> some View {
-        let inner = max(1, width - 2 * Self.inset)
+    private func monthLabels(_ selected: YearMonth, days: Int, axis: CGFloat, width: CGFloat) -> some View {
+        let left = axis + Self.axisGap
+        let inner = max(1, width - left - Self.inset)
         let step = inner / 12 < 34 ? 2 : 1
         return ForEach(Array(stride(from: 0, through: 12, by: step)), id: \.self) { offset in
             let month = store.today.yearMonth.adding(offset)
@@ -212,7 +246,7 @@ struct SubscriptionYearView: View {
                     .font(.caption.weight(month == selected ? .semibold : .regular))
                     .foregroundStyle(month == selected ? Color.primary : Palette.muted)
                     .fixedSize()
-                    .position(x: Self.inset + CGFloat(from + to) / 2 / CGFloat(days - 1) * inner, y: 8)
+                    .position(x: left + CGFloat(from + to) / 2 / CGFloat(days - 1) * inner, y: 8)
             }
         }
     }
