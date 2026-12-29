@@ -6,25 +6,55 @@ struct HistorySnapshot {
     let balanceAfter: [Entry.ID: Cents]
     private(set) var matching: [Entry]
     private(set) var netByDay: [Day: Cents] = [:]
+    /// What the matching entries add up to. An estimate when they span a change of currency.
+    private(set) var net: (cents: Cents, currency: String, estimated: Bool) = (0, "USD", false)
+    private let ledger: Ledger
+    /// Entries from before a change of currency, in the currency of their day. Empty when there's only been one.
+    private let amounts: [Entry.ID: Cents]
 
-    init(entries: [Entry] = [], query: EntryQuery = EntryQuery()) {
-        self.entries = Ledger(entries: entries).sortedEntries
+    init(entries: [Entry] = [], query: EntryQuery = EntryQuery()) { self.init(ledger: Ledger(entries: entries), query: query) }
+
+    init(ledger: Ledger, query: EntryQuery) {
+        self.ledger = ledger
+        entries = ledger.sortedEntries
         var balances: [Entry.ID: Cents] = [:]
-        balances.reserveCapacity(self.entries.count)
+        balances.reserveCapacity(entries.count)
         var balance: Cents = 0
-        for entry in self.entries.reversed() {
+        for entry in entries.reversed() {
             balance += entry.cents
             balances[entry.id] = balance
         }
+        // Each earlier stretch adds up in its own currency.
+        var amounts: [Entry.ID: Cents] = [:]
+        var from: Day?
+        for past in ledger.pastCurrencies {
+            var balance: Cents = 0
+            for entry in ledger.expressed(asOf: past.until.adding(days: -1)).sortedEntries.reversed() where entry.day < past.until {
+                balance += entry.cents
+                if let from, entry.day < from { continue }
+                amounts[entry.id] = entry.cents
+                balances[entry.id] = balance
+            }
+            from = past.until
+        }
+        self.amounts = amounts
         balanceAfter = balances
         matching = []
         filter(query)
     }
 
+    func money(on day: Day) -> Money { Money(currency: ledger.currency(on: day)) }
+
     mutating func filter(_ query: EntryQuery) {
         let prepared = query.prepared()
         matching = prepared.isEmpty ? entries : entries.filter(prepared.matches)
-        netByDay = matching.reduce(into: [:]) { $0[$1.day, default: 0] += $1.cents }
+        netByDay = matching.reduce(into: [:]) { $0[$1.day, default: 0] += amounts[$1.id] ?? $1.cents }
+        let currencies = amounts.isEmpty ? [] : Set(matching.map { ledger.currency(on: $0.day) })
+        if let only = currencies.first, currencies.count == 1 {
+            net = (netByDay.values.reduce(0, +), only, false)
+        } else {
+            net = (matching.reduce(0) { $0 + $1.cents }, ledger.currency, currencies.count > 1)
+        }
     }
 
     /// Groups the already newest-first `matching` prefix by day in a single linear pass.

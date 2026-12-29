@@ -6,12 +6,17 @@ struct InsightsView: View {
     @EnvironmentObject var store: Store
     var onEdit: (EditTarget) -> Void
     @State private var allTime = false
-    @State private var month = Day.today.yearMonth
+    @State private var month: YearMonth
     @State private var historyQuery = EntryQuery()
     @State private var showingCategoryHistory = false
     @State private var choosingMonth = false
     @State private var pickerYear = Day.today.year
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(month: YearMonth = Day.today.yearMonth, onEdit: @escaping (EditTarget) -> Void) {
+        self.onEdit = onEdit
+        _month = State(initialValue: month)
+    }
 
     var body: some View {
         let last = store.today.yearMonth
@@ -19,21 +24,27 @@ struct InsightsView: View {
         let selected = min(max(month, first), last)
         let monthToDate = !allTime && selected == last
         let period = allTime ? nil : selected.first...(monthToDate ? store.today : selected.last)
-        let summaryData = store.ledger.summary(in: period)
+        // A month from before a change of currency is shown in the one used then.
+        let ledger = allTime ? store.ledger : store.ledger.expressed(asOf: selected == last ? store.today : selected.last)
+        let summaryData = ledger.summary(in: period)
+        let estimated = store.ledger.crossesCurrencies(period)
 
         Group {
             if showingCategoryHistory {
-                categoryDetail(summary: summaryData, selected: selected, monthToDate: monthToDate)
+                categoryDetail(money: Money(currency: ledger.currency), summary: summaryData, selected: selected, monthToDate: monthToDate)
             } else {
-                summaryView(summary: summaryData, first: first, last: last, selected: selected, monthToDate: monthToDate, period: period)
+                summaryView(ledger: ledger, estimated: estimated, summary: summaryData, first: first, last: last, selected: selected, monthToDate: monthToDate, period: period)
             }
         }
+        .environment(\.insightsMoney, Money(currency: ledger.currency))
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1), value: showingCategoryHistory)
     }
 
     // MARK: - Overview
 
     private func summaryView(
+        ledger: Ledger,
+        estimated: Bool,
         summary s: Summary,
         first: YearMonth,
         last: YearMonth,
@@ -41,14 +52,16 @@ struct InsightsView: View {
         monthToDate: Bool,
         period: ClosedRange<Day>?
     ) -> some View {
-        let previousSummary: (name: String, shortName: String, spent: Cents)? = {
+        let previousSummary: (name: String, shortName: String, spent: Cents, estimated: Bool)? = {
             guard !allTime, let previous = store.ledger.previousSpendingPeriod(for: selected, today: store.today) else { return nil }
-            let prev = store.ledger.summary(in: previous)
+            // Compared in this month's currency.
+            let prev = ledger.summary(in: previous)
             let date = previous.lowerBound.localDate
             return (
                 name: date.formatted(.dateTime.month(.wide)),
                 shortName: date.formatted(.dateTime.month(.abbreviated)),
-                spent: prev.spent
+                spent: prev.spent,
+                estimated: store.ledger.crossesCurrencies(previous.lowerBound...selected.last)
             )
         }()
         let periodLabel = allTime
@@ -69,6 +82,14 @@ struct InsightsView: View {
                     periodLabel: periodLabel,
                     previous: previousSummary
                 )
+
+                if estimated && hasActivity {
+                    Label("Some of this was paid before you switched to \(ledger.currency). It's converted here, so totals are approximate.",
+                          systemImage: "arrow.left.arrow.right")
+                        .font(.callout).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                }
 
                 if hasActivity {
                     CategoryBreakdownSection(
@@ -237,7 +258,7 @@ struct InsightsView: View {
 
     // MARK: - Category Drill-Down
 
-    private func categoryDetail(summary s: Summary, selected: YearMonth, monthToDate: Bool) -> some View {
+    private func categoryDetail(money: Money, summary s: Summary, selected: YearMonth, monthToDate: Bool) -> some View {
         let income = historyQuery.kind == .income
         let categoryKey = historyQuery.category ?? Categories.uncategorized
         let needsReview = categoryKey == Categories.uncategorized
@@ -306,7 +327,7 @@ struct InsightsView: View {
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
                         if cents > 0 {
-                            store.money.quietCents(
+                            money.quietCents(
                                 cents,
                                 size: 24,
                                 weight: .bold,
@@ -338,13 +359,13 @@ struct InsightsView: View {
 
 /// Answers "Did I come out ahead or behind, and how do money in and money out compare?" in one glance.
 private struct CashFlowCard: View {
-    @EnvironmentObject private var store: Store
+    @Environment(\.insightsMoney) private var money
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let summary: Summary
     let monthToDate: Bool
     let allTime: Bool
     let periodLabel: String
-    let previous: (name: String, shortName: String, spent: Cents)?
+    let previous: (name: String, shortName: String, spent: Cents, estimated: Bool)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -435,7 +456,7 @@ private struct CashFlowCard: View {
                     : "You stayed under what came in"
                 return VerdictInfo(
                     eyebrow: "Left over",
-                    amountText: store.money.quietCents(
+                    amountText: money.quietCents(
                         summary.net,
                         size: 32,
                         weight: .bold,
@@ -449,7 +470,7 @@ private struct CashFlowCard: View {
             } else if summary.net == 0 {
                 return VerdictInfo(
                     eyebrow: "Broke even",
-                    amountText: store.money.quietCents(0, size: 32, weight: .bold, color: Color.primary, quiet: Palette.muted),
+                    amountText: money.quietCents(0, size: 32, weight: .bold, color: Color.primary, quiet: Palette.muted),
                     numericValue: 0,
                     explanation: Text("You spent the exact amount that came in")
                 )
@@ -467,7 +488,7 @@ private struct CashFlowCard: View {
                 }()
                 return VerdictInfo(
                     eyebrow: "Spent more than came in",
-                    amountText: store.money.quietCents(
+                    amountText: money.quietCents(
                         summary.net,
                         size: 32,
                         weight: .bold,
@@ -481,14 +502,14 @@ private struct CashFlowCard: View {
         } else if summary.spent > 0 {
             return VerdictInfo(
                 eyebrow: monthToDate ? "Spent so far" : "Total spent",
-                amountText: store.money.quietCents(summary.spent, size: 32, weight: .bold, color: Color.primary, quiet: Palette.muted),
+                amountText: money.quietCents(summary.spent, size: 32, weight: .bold, color: Color.primary, quiet: Palette.muted),
                 numericValue: summary.spent,
                 explanation: Text(allTime ? "No money in recorded yet" : "No money in recorded for this period yet")
             )
         } else {
             return VerdictInfo(
                 eyebrow: monthToDate ? "Money in so far" : "Total money in",
-                amountText: store.money.quietCents(
+                amountText: money.quietCents(
                     summary.income,
                     size: 32,
                     weight: .bold,
@@ -502,13 +523,13 @@ private struct CashFlowCard: View {
         }
     }
 
-    private func comparisonChip(_ prev: (name: String, shortName: String, spent: Cents)) -> some View {
+    private func comparisonChip(_ prev: (name: String, shortName: String, spent: Cents, estimated: Bool)) -> some View {
         let diff = summary.spent - prev.spent
         let less = diff < 0
         let same = diff == 0
         let label = same
             ? "Same spending as \(prev.shortName)"
-            : "\(store.money.string(abs(diff))) \(diff > 0 ? "more" : "less") than \(prev.shortName)"
+            : "\(prev.estimated ? "≈ " : "")\(money.string(abs(diff))) \(diff > 0 ? "more" : "less") than \(prev.shortName)"
         let icon = same ? "equal" : diff > 0 ? "arrow.up.right" : "arrow.down.right"
         let fg: Color = less ? Palette.accent : Palette.muted
         let bg: Color = less ? Palette.accent.opacity(0.10) : Color.primary.opacity(0.055)
@@ -526,8 +547,8 @@ private struct CashFlowCard: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Capsule().fill(bg))
         .fixedSize()
-        .help("\(prev.name) spending: \(store.money.string(prev.spent))")
-        .accessibilityLabel(same ? "Same spending as \(prev.name)" : "\(store.money.string(abs(diff))) \(diff > 0 ? "more" : "less") spent than \(prev.name), which was \(store.money.string(prev.spent))")
+        .help("\(prev.name) spending: \(prev.estimated ? "about " : "")\(money.string(prev.spent))")
+        .accessibilityLabel(same ? "Same spending as \(prev.name)" : "\(money.string(abs(diff))) \(diff > 0 ? "more" : "less") spent than \(prev.name), which was \(money.string(prev.spent))")
     }
 
     private var flowBars: some View {
@@ -544,7 +565,7 @@ private struct CashFlowCard: View {
                 symbol: "arrow.down.left",
                 count: summary.incomeCount,
                 noun: summary.incomeCount == 1 ? "payment" : "payments",
-                amountText: summary.income > 0 ? store.money.string(summary.income, signed: true) : store.money.string(0),
+                amountText: summary.income > 0 ? money.string(summary.income, signed: true) : money.string(0),
                 amountColor: summary.income > 0 ? Palette.accent : Palette.muted,
                 badgeTint: Palette.accent,
                 badgeBackground: Palette.accent.opacity(0.13),
@@ -558,7 +579,7 @@ private struct CashFlowCard: View {
                 symbol: "arrow.up.right",
                 count: summary.spendingCount,
                 noun: summary.spendingCount == 1 ? "purchase" : "purchases",
-                amountText: store.money.string(summary.spent),
+                amountText: money.string(summary.spent),
                 amountColor: summary.spent > 0 ? Color.primary : Palette.muted,
                 badgeTint: Color.primary,
                 badgeBackground: Color.primary.opacity(0.08),
@@ -639,7 +660,7 @@ private struct CashFlowCard: View {
 // MARK: - Breakdown Section (Stacked Bar + Category Rows)
 
 private struct CategoryBreakdownSection: View {
-    @EnvironmentObject private var store: Store
+    @Environment(\.insightsMoney) private var money
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     let rows: [CategoryTotal]
@@ -751,7 +772,7 @@ private struct CategoryBreakdownSection: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if total > 0 {
-                store.money.quietCents(
+                money.quietCents(
                     total,
                     size: 14,
                     weight: .semibold,
@@ -773,7 +794,7 @@ private struct CategoryBreakdownSection: View {
 
 /// Interactive proportional stacked bar. Hovering a segment cross-highlights its row below; clicking opens it.
 private struct CategoryStackedBar: View {
-    @EnvironmentObject private var store: Store
+    @Environment(\.insightsMoney) private var money
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let rows: [CategoryTotal]
     let total: Cents
@@ -814,8 +835,8 @@ private struct CategoryStackedBar: View {
                                 }
                             }
                         }
-                        .help("\(Categories.name(row.category)) · \(pct)% (\(store.money.string(row.cents)))")
-                        .accessibilityLabel("\(Categories.name(row.category)), \(pct)%, \(store.money.string(row.cents))")
+                        .help("\(Categories.name(row.category)) · \(pct)% (\(money.string(row.cents)))")
+                        .accessibilityLabel("\(Categories.name(row.category)), \(pct)%, \(money.string(row.cents))")
                     }
                 }
                 .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 1), value: rows.map(\.cents))
@@ -850,7 +871,7 @@ private struct CategoryStackedBar: View {
 }
 
 private struct CategoryBreakdownRow: View {
-    @EnvironmentObject private var store: Store
+    @Environment(\.insightsMoney) private var money
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let total: CategoryTotal
     let share: Double
@@ -866,7 +887,7 @@ private struct CategoryBreakdownRow: View {
         let percent = Int((share * 100).rounded())
         let countText = "\(total.count) \(noun)"
         let name = Categories.name(total.category)
-        let amount = store.money.string(total.cents, signed: income)
+        let amount = money.string(total.cents, signed: income)
         let needsReview = total.category == Categories.uncategorized
         let subtitle = subtitleText(countText: countText)
 
@@ -1071,4 +1092,9 @@ private extension Money {
         let smallFont = Font.system(size: useSmall ? (size * 0.58).rounded() : size, weight: weight)
         return Text("\(Text("+").font(smallFont).foregroundStyle(quiet))\(base)")
     }
+}
+
+private extension EnvironmentValues {
+    /// The currency of the period on screen, which isn't always today's.
+    @Entry var insightsMoney = Money(currency: "USD")
 }

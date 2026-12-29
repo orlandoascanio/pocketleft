@@ -104,7 +104,7 @@ public struct EntryQuery: Equatable, Sendable {
                 if label.contains(word) { continue }
                 if let catName, catName.contains(word) { continue }
                 let formatted = amount ?? {
-                    let s = Money.edit(e.cents)
+                    let s = Money.edit(e.cents) + (e.charged.map { " " + Money.edit($0.cents) + " " + EntryQuery.fold($0.currency) } ?? "")
                     amount = s
                     return s
                 }()
@@ -158,14 +158,17 @@ extension Ledger {
 /// Entries as a spreadsheet file.
 public enum CSV {
     /// Oldest first, one row per entry. Amounts are plain numbers (negative = spent) so spreadsheets can add them up.
+    /// What was paid in another currency is listed in that one, with one more column for what it counts as.
     public static func entries(_ entries: [Entry], currency: String) -> String {
+        let mixed = entries.contains { $0.charged != nil }
         var rows: [String] = []
         rows.reserveCapacity(entries.count + 1)
-        rows.append("Date,Description,Category,Amount,Currency,Type,Scheduled")
+        rows.append("Date,Description,Category,Amount,Currency,Type,Scheduled" + (mixed ? ",Amount in \(currency)" : ""))
         for e in entries.sorted(by: { ($0.day, $0.created) < ($1.day, $1.created) }) {
             let type = e.category == Categories.start ? "Starting balance" : e.cents < 0 ? "Spent" : "Money in"
-            rows.append([e.day.iso, text(e.label), text(e.category == nil ? "" : Categories.name(e.category)),
-                         amount(e.cents), currency, type, e.ruleID == nil ? "No" : "Yes"].joined(separator: ","))
+            let row = [e.day.iso, text(e.label), text(e.category == nil ? "" : Categories.name(e.category)),
+                         amount(e.charged?.cents ?? e.cents), e.charged?.currency ?? currency, type, e.ruleID == nil ? "No" : "Yes"]
+            rows.append((mixed ? row + [amount(e.cents)] : row).joined(separator: ","))
         }
         // The byte order mark tells Excel the file is UTF-8, so names with accents open correctly.
         return "\u{FEFF}" + rows.joined(separator: "\r\n") + "\r\n"

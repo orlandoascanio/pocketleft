@@ -46,7 +46,7 @@ Expected income and unpaid expenses wait here without changing the balance. Conf
 
 ### 7. Schedule repeating income or bills
 
-The detailed entry editor supports an amount, description, category, first payment date, spent/received direction, currency, and a repeating cadence. A repeating payment can also be limited to a fixed number of payments.
+The detailed entry editor supports an amount, description, category, first payment date, spent/received direction, currency, and a repeating cadence. A repeating payment can also be limited to a fixed number of payments. An amount in another currency also shows what it counts as in yours, looked up at today’s rate and editable.
 
 **Pay in installments** covers a purchase you pay off over time. Turn it on for a new entry, or edit a payment that's already in History to make it the first one. Enter how many payments there are, and Pocket shows the total and the payoff date, logs each payment on its day, and stops after the last.
 
@@ -120,7 +120,9 @@ Categories opens with a cash-flow card comparing money in against money out, wit
 
 ### 16. Configure Pocket and manage local data
 
-Settings includes Pocket Sync, display currency, quick-add button editing and ordering, balance privacy, Dock icon visibility, payment reminders, launch at login, and anonymous usage/crash-report preferences.
+Settings includes Pocket Sync, currency, quick-add button editing and ordering, balance privacy, Dock icon visibility, payment reminders, launch at login, and anonymous usage/crash-report preferences.
+
+Choosing another currency switches the ledger from that day on. Pocket looks up the exchange rate, and you can change the rate or the new balance. Past payments and months stay in the currency they were paid in, and subscriptions stay in the currency they bill in. While no other currency has been used, you can change only the symbol instead.
 
 The Your data section exports and imports Pocket backups, imports CSV or PDF bank statements, exports all entries as CSV, restores daily backups, reveals the data file in Finder, and offers a destructive start-over action. Backup and privacy text explains what stays on the Mac.
 

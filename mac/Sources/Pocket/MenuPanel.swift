@@ -250,7 +250,8 @@ struct MenuPanel: View {
                                 title: entry.label,
                                 note: [entry.category.map(Categories.name), entry.day == store.today ? "Today" : entry.day.localDate.formatted(.dateTime.month(.abbreviated).day())]
                                     .compactMap { $0 }.joined(separator: " · "),
-                                cents: entry.cents
+                                cents: entry.cents,
+                                charged: entry.charged
                             )
                         }
                         .buttonStyle(.plain)

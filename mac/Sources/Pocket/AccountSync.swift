@@ -123,6 +123,8 @@ struct PendingOp: Codable, Identifiable, Equatable {
     var message: String?
     /// Undo of an in-flight add waits for the server's transaction ID.
     var undoOf: UUID?
+    /// What its amount is in. If the account moved to another currency meanwhile, sending it would mix the two.
+    var currency: String?
 }
 
 /// Outbox and id translations, saved next to the account copy.
@@ -130,6 +132,8 @@ struct SyncJournal: Codable {
     var outbox: [PendingOp] = []
     var ids: [UUID: UUID] = [:]
     var lastSync: Date?
+    /// Whether the server can keep more than one currency. nil until it says.
+    var currencies: Bool?
 }
 
 struct Device: Decodable, Identifiable, Equatable {
@@ -155,6 +159,8 @@ struct ServerState: Decodable {
         let created_at: String?
         let recurring_id: UUID?
         let category: String?
+        let charged_amount: Double?
+        let charged_currency: String?
     }
     struct Recurring: Decodable {
         let id: UUID
@@ -168,6 +174,9 @@ struct ServerState: Decodable {
         let remaining: Int?
         let subscription: Bool?
         let once: Bool?
+        let charged_amount: Double?
+        let charged_currency: String?
+        let charged_fixed: Bool?
     }
     struct Button: Decodable {
         let id: UUID
@@ -180,8 +189,16 @@ struct ServerState: Decodable {
     let recurring: [Recurring]
     let presets: [Button]?
     let subscription_tracking: Bool?
+    let currencies: Bool?
+    let currency: String?
+    let past_currencies: [PastCurrency]?
 
     static func cents(_ amount: Double) -> Cents { Int((amount * 100).rounded()) }
+
+    private static func charge(_ amount: Double?, _ currency: String?, fixed: Bool? = nil) -> Charge? {
+        guard let amount, let currency else { return nil }
+        return Charge(currency: currency, cents: cents(amount), fixed: fixed == true ? true : nil)
+    }
 
     private static let fallbackLock = NSLock()
     private static let fallbackFractional: ISO8601DateFormatter = {
@@ -278,6 +295,7 @@ struct ServerState: Decodable {
     private static func date(_ text: String?) -> Date? { parseISO8601(text) }
 
     /// Repeating payments come as "next date + payments left", which is exactly a rule anchored at its next payment.
+    /// `currency` is what this Mac uses, for an account that hasn't said.
     func ledger(currency: String) -> Ledger {
         let count = transactions.count
         let entries = transactions.enumerated().compactMap { i, t -> Entry? in
@@ -285,18 +303,20 @@ struct ServerState: Decodable {
             // The server lists newest first; keep that order even when two share a timestamp.
             let created = ServerState.date(t.created_at) ?? Date(timeIntervalSince1970: TimeInterval(count - i))
             return Entry(id: t.id, cents: ServerState.cents(t.amount), label: t.label, day: day,
-                         category: t.category, ruleID: t.recurring_id, created: created)
+                         category: t.category, ruleID: t.recurring_id, created: created,
+                         charged: ServerState.charge(t.charged_amount, t.charged_currency))
         }
         let rules = recurring.compactMap { r -> Rule? in
             guard let cadence = Cadence(rawValue: r.cadence), let next = Day(iso: r.next_on) else { return nil }
             return Rule(id: r.id, cents: ServerState.cents(r.amount), label: r.label, cadence: cadence, anchor: next,
                         total: r.remaining, active: r.active ?? true, auto: r.auto ?? true, category: r.category,
-                        subscription: r.subscription, once: r.subscription == true ? false : r.once)
+                        subscription: r.subscription, once: r.subscription == true ? false : r.once,
+                        charged: ServerState.charge(r.charged_amount, r.charged_currency, fixed: r.charged_fixed))
         }
         let buttons = (presets ?? []).map {
             Preset(id: $0.id, label: $0.label, cents: $0.amount.map(ServerState.cents), sign: $0.sign, category: $0.category)
         }
-        return Ledger(currency: currency, entries: entries, rules: rules, presets: buttons)
+        return Ledger(currency: self.currency ?? currency, entries: entries, rules: rules, presets: buttons, pastCurrencies: past_currencies ?? [])
     }
 }
 

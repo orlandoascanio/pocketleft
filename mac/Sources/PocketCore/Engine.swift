@@ -35,7 +35,7 @@ extension Ledger {
             var guardCount = 0
             while !rules[i].finished, rules[i].next <= today, guardCount < 400 {
                 let r = rules[i]
-                let e = Entry(cents: r.cents, label: r.label, day: r.next, category: r.category, ruleID: r.id)
+                let e = Entry(cents: r.cents, label: r.label, day: r.next, category: r.category, ruleID: r.id, charged: r.charged?.logged)
                 entries.append(e)
                 logged.append(e)
                 rules[i].posted += 1
@@ -62,8 +62,10 @@ extension Ledger {
 
     /// Edit a rule. Changing how often or the next date restarts the schedule from `next`;
     /// `left` counts the payments still to come, including the next one (nil = no end).
+    /// `charged` replaces what it's billed in (nil = the ledger's own currency).
     public mutating func updateRule(_ id: UUID, cents: Cents, label: String, cadence: Cadence, next: Day,
-                                    left: Int?, category: String?, auto: Bool, today: Day, subscription: Bool? = nil, once: Bool? = nil) {
+                                    left: Int?, category: String?, auto: Bool, today: Day, subscription: Bool? = nil, once: Bool? = nil,
+                                    charged: Charge? = nil) {
         guard let i = rules.firstIndex(where: { $0.id == id }) else { return }
         if cadence != rules[i].cadence || next != rules[i].next {
             rules[i].anchor = next
@@ -74,6 +76,7 @@ extension Ledger {
             rules[i].total = left.map { rules[i].posted + $0 }
         }
         rules[i].cents = cents
+        rules[i].charged = charged
         rules[i].label = label
         rules[i].category = category
         rules[i].auto = auto
@@ -93,7 +96,7 @@ extension Ledger {
     public mutating func settle(_ id: UUID, cents: Cents? = nil, on day: Day, today: Day) -> Entry? {
         guard let i = rules.firstIndex(where: { $0.id == id }), !rules[i].finished else { return nil }
         let r = rules[i]
-        let e = Entry(cents: cents ?? r.cents, label: r.label, day: day, category: r.category, ruleID: r.id)
+        let e = Entry(cents: cents ?? r.cents, label: r.label, day: day, category: r.category, ruleID: r.id, charged: r.charged?.logged)
         entries.append(e)
         rules[i].posted += 1
         postDue(today: today)
@@ -135,7 +138,7 @@ extension Ledger {
                 let d = r.occurrence(r.posted + g)
                 if d > horizon { break }
                 out.append(Occurrence(ruleID: r.id, label: r.label, cents: r.cents, category: r.category,
-                                      day: d, overdue: d <= today, isNext: g == 0))
+                                      day: d, overdue: d <= today, isNext: g == 0, charged: r.charged))
             }
         }
         return out.sorted { ($0.day, $0.label) < ($1.day, $1.label) }
@@ -148,7 +151,7 @@ extension Ledger {
             let d = r.next
             if d <= today {
                 out.append(Occurrence(ruleID: r.id, label: r.label, cents: r.cents, category: r.category,
-                                      day: d, overdue: true, isNext: true))
+                                      day: d, overdue: true, isNext: true, charged: r.charged))
             }
         }
         return out.sorted { ($0.day, $0.label) < ($1.day, $1.label) }

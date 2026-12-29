@@ -69,8 +69,17 @@ final class EditorState: ObservableObject {
                 }
             }
             if error != nil { error = nil }
+            if amount != oldValue { recount() }
         }
     }
+    /// What it's paid in, when that isn't the ledger's own currency.
+    @Published private(set) var currency: String?
+    /// What `amount` comes to in the ledger's currency. Only used with `currency`.
+    @Published private(set) var counted = ""
+    /// `counted` was typed, not converted.
+    @Published private(set) var countedByHand = false
+    @Published private(set) var rate: Double?
+    @Published private(set) var lookingUpRate = false
     @Published var label = "" {
         didSet {
             if error != nil { error = nil }
@@ -111,6 +120,74 @@ final class EditorState: ObservableObject {
     var isPlanned: Bool { frequency != .once || isFuture || waitsNow }
     var editingEntry: Bool { if case .entry = mode { return true } else { return false } }
     var editingRule: Rule? { if case .rule(let r) = mode { return r } else { return nil } }
+
+    var shownCurrency: String { currency ?? store?.ledger.currency ?? "USD" }
+    /// The amount in the ledger's currency.
+    private var homeCents: Cents? { currency == nil ? Money.parse(amount) : Money.parse(counted) }
+
+    func pick(currency code: String) {
+        guard let store else { return }
+        let picked = code == store.ledger.currency ? nil : code
+        guard picked != currency else { return }
+        currency = picked
+        error = nil
+        useTodaysRate()
+    }
+
+    func useTodaysRate() {
+        countedByHand = false
+        rate = todaysRate
+        recount()
+        guard let store, let code = currency else { return }
+        lookingUpRate = rate == nil
+        Task {
+            await store.refreshRates()
+            guard currency == code else { return }
+            lookingUpRate = false
+            guard !countedByHand, let fresh = todaysRate, fresh != rate else { return }
+            rate = fresh
+            recount()
+        }
+    }
+
+    private var todaysRate: Double? {
+        guard let store, let currency else { return nil }
+        return store.rates?.rate(from: currency, to: store.ledger.currency)
+    }
+
+    /// Someone typed what it came to. Changing the amount afterwards keeps that proportion.
+    func count(as text: String) {
+        guard text != counted else { return }
+        counted = text
+        countedByHand = true
+        error = nil
+        if let paid = Money.parse(amount), let home = Money.parse(text) { rate = Double(home) / Double(paid) }
+    }
+
+    private func recount() {
+        guard currency != nil, let store else { return }
+        guard let paid = Money.parse(amount), let rate else {
+            if !countedByHand { counted = "" }
+            return
+        }
+        counted = Money.edit(Exchange.convert(paid, rate: rate, to: store.ledger.currency))
+    }
+
+    private func load(_ charged: Charge?, cents: Cents) {
+        amount = Money.edit(charged?.cents ?? cents)
+        guard let charged, charged.cents != 0 else { return }
+        currency = charged.currency
+        rate = abs(Double(cents) / Double(charged.cents))
+        counted = Money.edit(cents)
+        countedByHand = charged.fixed == true
+    }
+
+    /// `signed` is the sign the amount is saved with.
+    private func charge(spent: Bool, repeating: Bool) -> Charge? {
+        guard let currency, let paid = Money.parse(amount) else { return nil }
+        return Charge(currency: currency, cents: spent ? -paid : paid, fixed: repeating && countedByHand ? true : nil)
+    }
+
     private var renewalCount: Int? { Int(times.trimmed) }
     private var hasValidRenewalCount: Bool {
         frequency == .once || times.trimmed.isEmpty || (1...1_000_000).contains(renewalCount ?? 0)
@@ -141,7 +218,7 @@ final class EditorState: ObservableObject {
     /// Preview just this schedule using the same posting rules as a save.
     var subscriptionChargesOnSave: [Entry] {
         guard subscriptionOnly, let store, day <= store.today, let cadence = frequency.cadence,
-              !label.trimmed.isEmpty, let cents = Money.parse(amount), hasValidRenewalCount else { return [] }
+              !label.trimmed.isEmpty, let cents = homeCents, hasValidRenewalCount else { return [] }
 
         var preview = Ledger()
         if let original = editingRule {
@@ -149,10 +226,12 @@ final class EditorState: ObservableObject {
                   let current = store.ledger.rules.first(where: { $0.id == original.id }), current.active else { return [] }
             preview.rules.append(current)
             preview.updateRule(current.id, cents: -cents, label: label, cadence: cadence, next: day,
-                               left: renewalCount, category: category, auto: original.auto, today: store.today)
+                               left: renewalCount, category: category, auto: original.auto, today: store.today,
+                               charged: charge(spent: true, repeating: true))
         } else {
             preview.addRule(Rule(cents: -cents, label: label, cadence: cadence, anchor: day, total: renewalCount,
-                                 category: category, subscription: true, once: false), today: store.today)
+                                 category: category, subscription: true, once: false,
+                                 charged: charge(spent: true, repeating: true)), today: store.today)
         }
         // Store also processes due charges after the rule mutation.
         preview.postDue(today: store.today)
@@ -167,6 +246,11 @@ final class EditorState: ObservableObject {
         mode = .new
         spent = true
         frequency = .once
+        currency = nil
+        counted = ""
+        countedByHand = false
+        rate = nil
+        lookingUpRate = false
         amount = ""
         label = ""
         category = nil
@@ -188,7 +272,7 @@ final class EditorState: ObservableObject {
         showDetails = true
         mode = .entry(e)
         spent = e.cents < 0
-        amount = Money.edit(e.cents)
+        load(e.charged, cents: e.cents)
         label = e.label
         category = e.category
         categoryTouched = true
@@ -201,7 +285,7 @@ final class EditorState: ObservableObject {
         mode = .rule(r)
         spent = r.cents < 0
         frequency = r.isOnce ? .once : Frequency(rawValue: r.cadence.rawValue) ?? .monthly
-        amount = Money.edit(r.cents)
+        load(r.charged, cents: r.cents)
         label = r.label
         category = r.category
         categoryTouched = true
@@ -231,7 +315,7 @@ final class EditorState: ObservableObject {
     func startSubscription(from suggestion: SubscriptionSuggestion, today: Day) {
         startSubscription()
         label = suggestion.label
-        amount = Money.edit(suggestion.centsPerRenewal)
+        load(suggestion.chargedPerRenewal, cents: suggestion.centsPerRenewal)
         category = suggestion.category ?? "subscriptions"
         frequency = Frequency(rawValue: suggestion.cadence.rawValue) ?? .monthly
         date = suggestion.nextRenewal(cadence: suggestion.cadence, today: today).localDate
@@ -270,7 +354,11 @@ final class EditorState: ObservableObject {
         // Return pressed again while the sheet slides away must not save twice.
         guard let store, !(closesOnSave && saved > 0) else { return false }
         let startingBalance = editingEntry && category == Categories.start
-        guard let cents = Money.parse(amount, allowZero: startingBalance) else { error = "Enter an amount, like 9.99"; return false }
+        guard let entered = Money.parse(amount, allowZero: startingBalance) else { error = "Enter an amount, like 9.99"; return false }
+        guard let cents = currency == nil || entered == 0 ? entered : homeCents else {
+            error = "Enter what it comes to in \(store.ledger.currency)."
+            return false
+        }
         let l = label.trimmed
         guard !l.isEmpty else {
             error = subscriptionOnly ? "Enter the subscription name." : "Say what it was"
@@ -286,13 +374,15 @@ final class EditorState: ObservableObject {
             return false
         }
         let signed = spent ? -cents : cents
+        let charged = charge(spent: spent, repeating: isPlanned || installments || editingRule != nil)
         let success: Bool
         switch mode {
         case .entry(let e) where installments:
             success = store.payInInstallments(e.id, Rule(cents: signed, label: l, cadence: frequency.cadence ?? .monthly, anchor: day,
-                                                         total: count, category: category, subscription: installmentMembership))
+                                                         total: count, category: category, subscription: installmentMembership, charged: charged))
         case .entry(var e):
             e.cents = signed
+            e.charged = charged
             e.label = l
             e.day = day
             e.category = category
@@ -302,7 +392,7 @@ final class EditorState: ObservableObject {
             success = store.updateRule(r.id, cents: signed, label: l, cadence: frequency.cadence ?? .monthly, next: day,
                              left: frequency == .once ? 1 : count, category: category, auto: subscriptionOnly ? r.auto : !confirm,
                              subscription: spent && frequency != .once ? membership : (r.subscription == nil ? nil : false),
-                             once: frequency == .once)
+                             once: frequency == .once, charged: charged)
         case .new:
             if isPlanned {
                 // A one-time entry in the future is a rule with a single payment, so it counts on its day.
@@ -310,10 +400,10 @@ final class EditorState: ObservableObject {
                                    total: frequency == .once ? 1 : count, auto: subscriptionOnly || (!waitsNow && !confirm),
                                    category: category,
                                    subscription: installments ? installmentMembership : spent && frequency != .once ? subscription : nil,
-                                   once: subscriptionOnly ? false : nil))
+                                   once: subscriptionOnly ? false : nil, charged: charged))
             } else {
                 let preset = savePreset ? Preset(label: l, cents: cents, sign: spent ? -1 : 1, category: category) : nil
-                success = store.addEntry(cents: signed, label: l, day: day, category: category, preset: preset) != nil
+                success = store.addEntry(cents: signed, label: l, day: day, category: category, preset: preset, charged: charged) != nil
             }
         }
         guard success else {
@@ -444,7 +534,7 @@ struct EntryEditor: View {
         let focused = amountFocused || labelFocused
         return VStack(spacing: 0) {
             HStack(spacing: 3) {
-                Text(store.money.symbol)
+                Text(Money(currency: state.shownCurrency).symbol)
                     .font(.system(size: 25, weight: .semibold, design: .rounded))
                     .foregroundStyle(state.spent ? Palette.muted : Palette.accent)
                     .accessibilityHidden(true)
@@ -453,9 +543,13 @@ struct EntryEditor: View {
                     if state.label.trimmed.isEmpty { labelFocused = true } else { save() }
                 }
                 .frame(height: 42)
-                Text(store.ledger.currency).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.muted)
+                AmountCurrencyMenu(state: state)
             }
             .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 7)
+            if state.currency != nil {
+                Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 14)
+                CountsAsRow(state: state)
+            }
             Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 14)
             TextField("Description", text: $state.label, prompt: Text(placeholder).foregroundStyle(Palette.placeholder))
                 .labelsHidden().textFieldStyle(.plain).font(.system(size: 14))
@@ -488,7 +582,7 @@ struct EntryEditor: View {
         guard state.installments else { return "For a purchase you pay off over several months." }
         guard let plan = state.installmentPlan else { return "The amount above is one payment. Pocket logs the rest until it's paid off." }
         let last = plan.last.localDate.formatted(.dateTime.month(.abbreviated).day().year())
-        let sum = "\(store.money.string(plan.total)) in all, paid off on \(last)."
+        let sum = "\(Money(currency: state.shownCurrency).string(plan.total)) in all, paid off on \(last)."
         guard plan.due > 1, state.editingEntry || !state.confirm else { return sum }
         return sum + " \(plan.due) payments are due by now, so Pocket logs each one in History."
     }
@@ -568,7 +662,7 @@ struct EntryEditor: View {
 
     private var deleteMessage: String {
         switch state.mode {
-        case .entry(let e): "\(store.money.string(e.cents, signed: true)) on \(e.day.localDate.formatted(date: .abbreviated, time: .omitted)). This can't be undone."
+        case .entry(let e): "\(store.string(e.cents, e.charged)) on \(e.day.localDate.formatted(date: .abbreviated, time: .omitted)). This can't be undone."
         case .rule: "Payments already logged stay in your history."
         case .new: ""
         }

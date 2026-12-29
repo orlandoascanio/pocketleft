@@ -77,7 +77,7 @@ struct SubscriptionEditor: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
             Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 14)
             HStack(spacing: 3) {
-                Text(store.money.symbol)
+                Text(Money(currency: state.shownCurrency).symbol)
                     .font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(Palette.muted)
                     .accessibilityHidden(true)
                 AmountField(text: $state.amount, focused: $amountFocused, size: 28, placeholder: store.money.placeholder,
@@ -87,9 +87,13 @@ struct SubscriptionEditor: View {
                     if state.label.trimmed.isEmpty { nameFocused = true } else { save() }
                 }
                 .frame(height: 38)
-                Text("\(store.ledger.currency) per renewal").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.muted)
+                AmountCurrencyMenu(state: state, suffix: " per renewal")
             }
             .padding(.horizontal, 14).padding(.vertical, 7)
+            if state.currency != nil {
+                Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 14)
+                CountsAsRow(state: state)
+            }
         }
         .modifier(SurfaceElevationModifier(
             radius: 14,
@@ -115,16 +119,20 @@ struct SubscriptionEditor: View {
         .padding(.horizontal, 4)
     }
 
+    private func price(_ cents: Cents, _ charged: Charge?) -> String {
+        store.string(abs(cents), charged.map { Charge(currency: $0.currency, cents: abs($0.cents)) }, signed: false)
+    }
+
     private func suggestionNote(_ suggestion: SubscriptionSuggestion) -> String {
         let paid = "Filled in from your payment on \(suggestion.lastPaid.localDate.formatted(.dateTime.month(.abbreviated).day()))."
         guard let months = suggestion.unmatchedMonths else { return paid + " Check the billing cycle before you add it." }
-        return paid + " It covered \(months) months, so \(store.money.string(abs(suggestion.centsPerRenewal))) is the price for one."
+        return paid + " It covered \(months) months, so \(price(suggestion.centsPerRenewal, suggestion.chargedPerRenewal)) is the price for one."
     }
 
     @ViewBuilder private var savingNotice: some View {
         let charges = state.subscriptionChargesOnSave
         if let first = charges.first {
-            let price = store.money.string(abs(first.cents))
+            let price = price(first.cents, first.charged)
             if charges.count > 1 {
                 note("Saving will record \(charges.count) payments of \(price) each in History.", symbol: "info.circle")
             } else if first.day == store.today {

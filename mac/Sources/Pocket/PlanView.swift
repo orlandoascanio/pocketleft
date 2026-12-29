@@ -216,7 +216,11 @@ struct PlanView: View {
 
     private func when(_ r: Rule) -> String {
         if r.isOnce { return "One time · \(r.next.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))" }
-        return "\(r.cadence.name) · next \(r.next.short)" + (r.remaining.map { $0 == 1 ? " · last one" : " · \($0) left, \(store.money.string(abs(r.cents) * $0))" } ?? "")
+        return "\(r.cadence.name) · next \(r.next.short)" + (r.remaining.map { left in
+            guard left > 1 else { return " · last one" }
+            let total = r.charged.map { Charge(currency: $0.currency, cents: abs($0.cents) * left) }
+            return " · \(left) left, \(store.string(abs(r.cents) * left, total, signed: false))"
+        } ?? "")
     }
 
     private func edit(_ r: Rule) { onEdit(EditTarget(kind: .rule(r))) }
@@ -296,7 +300,7 @@ private struct PlanRow<Actions: View>: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(store.money.string(rule.cents, signed: true)).font(.system(size: 15, weight: .semibold))
+                Text(store.string(rule.cents, rule.charged)).font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(rule.cents > 0 ? Palette.accent : Color.primary)
                 Text(amountNote).font(.caption).foregroundStyle(amountNoteNegative ? Palette.negative : Palette.muted)
             }

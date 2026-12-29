@@ -133,7 +133,7 @@ struct SubscriptionsView: View {
                 Card {
                     ForEach(rules) { rule in
                         HStack(spacing: 4) {
-                            MoneyRow(category: rule.category, title: rule.label, note: rule.cadence.name, cents: rule.cents, dimmed: !rule.active)
+                            MoneyRow(category: rule.category, title: rule.label, note: rule.cadence.name, cents: rule.cents, charged: rule.charged, dimmed: !rule.active)
                             Button("Include") { store.setSubscription(rule.id, true) }
                                 .buttonStyle(SettingsButtonStyle(tone: .accent))
                                 .help("Show \(rule.label) in Subscriptions without changing its category")
@@ -161,7 +161,7 @@ struct SubscriptionsView: View {
                         }
                         .padding(.leading, 4)
                         Spacer(minLength: 8)
-                        store.money.quietCents(-suggestion.cents, size: 15).monospacedDigit()
+                        store.quiet(suggestion.cents, suggestion.charged, size: 15).monospacedDigit()
                         Button {
                             if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
                             else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
@@ -339,9 +339,10 @@ struct SubscriptionRow: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                store.money.quietCents(-rule.cents, size: 17).monospacedDigit()
+                store.quiet(rule.cents, rule.charged, size: 17).monospacedDigit()
                     .strikethrough(crossedOff)
-                Text(rule.cadence.name).font(.caption).foregroundStyle(Palette.muted)
+                Text(rule.charged == nil ? rule.cadence.name : "\(rule.cadence.name) · ≈ \(store.money.string(-rule.cents))")
+                    .font(.caption).foregroundStyle(Palette.muted).monospacedDigit()
             }
         }
         .opacity(!rule.active || crossedOff ? 0.55 : 1)
@@ -397,18 +398,19 @@ struct SubscriptionDetails: View {
         let later = (1...3).filter { n in rule.remaining.map { n < $0 } ?? true }.map { rule.occurrence(rule.posted + $0) }
         let logged = store.ledger.entries.filter { $0.ruleID == rule.id && $0.cents < 0 }
         return VStack(spacing: 14) {
-            PopoverHeader(title: rule.label, note: (rule.next < store.today ? "Overdue since " : "Renews ") + short(rule.next), cents: rule.cents) {
+            PopoverHeader(title: rule.label, note: (rule.next < store.today ? "Overdue since " : "Renews ") + short(rule.next), cents: rule.cents,
+                          charged: rule.charged) {
                 SubscriptionBadge(label: rule.label, color: color)
             }
             if !later.isEmpty || !logged.isEmpty {
                 PopoverRows {
                     ForEach(Array(later.enumerated()), id: \.element) { index, day in
                         if index > 0 { PopoverDivider() }
-                        charge(index == 0 ? "Then \(short(day))" : short(day), rule.cents)
+                        charge(index == 0 ? "Then \(short(day))" : short(day), store.string(rule.cents, rule.charged))
                     }
                     if !logged.isEmpty {
                         if !later.isEmpty { PopoverDivider() }
-                        charge("Paid so far, \(logged.count) \(logged.count == 1 ? "time" : "times")", logged.reduce(0) { $0 + $1.cents })
+                        charge("Paid so far, \(logged.count) \(logged.count == 1 ? "time" : "times")", store.money.string(logged.reduce(0) { $0 + $1.cents }, signed: true))
                     }
                 }
             }
@@ -432,8 +434,8 @@ struct SubscriptionDetails: View {
                                                                                  : .dateTime.month(.abbreviated).day().year())
     }
 
-    private func charge(_ title: String, _ cents: Cents) -> some View {
-        PopoverRow(title: title) { Text(store.money.string(cents, signed: true)).fontWeight(.medium).monospacedDigit() }
+    private func charge(_ title: String, _ amount: String) -> some View {
+        PopoverRow(title: title) { Text(amount).fontWeight(.medium).monospacedDigit() }
             .accessibilityElement(children: .combine)
     }
 }

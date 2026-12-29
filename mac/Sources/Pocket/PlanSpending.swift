@@ -163,7 +163,7 @@ struct PaydayEditor: View {
     @ViewBuilder private var header: some View {
         let away = SubscriptionRow.countdown(to: proposed, today: store.today)
         if let income = store.income(on: proposed), let rule = store.ledger.rules.first(where: { $0.id == income.ruleID }) {
-            PopoverHeader(title: income.label, note: away, cents: income.cents) { RuleIcon(rule: rule) }
+            PopoverHeader(title: income.label, note: away, cents: income.cents, charged: income.charged) { RuleIcon(rule: rule) }
         } else {
             PopoverHeader(title: "No income planned", note: away, cents: nil) {
                 CategoryIcon(category: nil, cents: 0, size: 34, placeholder: "calendar")

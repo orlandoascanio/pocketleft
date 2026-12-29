@@ -177,6 +177,13 @@ final class Store: ObservableObject {
     /// Whether the server stores subscription membership. Nil until it answers for the first time since launch.
     private var subscriptionSyncAvailable: Bool?
     var connected: Bool { accountKey != nil }
+
+    // MARK: exchange rates
+    @Published private(set) var rates: ExchangeRates? {
+        didSet { defaults.set(try? JSONEncoder().encode(rates), forKey: "exchangeRates") }
+    }
+    private let rateLoader: ExchangeRateSource.Loader?
+    private var rateTask: Task<Void, Never>?
     /// Changes still on their way to the account, and ones that need a look before retrying.
     var outbox: [PendingOp] { journal.outbox }
     private var nextSyncWrite: PendingOp? {
@@ -328,7 +335,7 @@ final class Store: ObservableObject {
     init(directory: URL? = nil, defaults suppliedDefaults: UserDefaults? = nil, servicesEnabled: Bool = true,
          session: URLSession = .shared, keyStore: AccountKeyStore? = nil,
          reminderClient: ReminderClient? = nil, reminderNow: @escaping () -> Date = Date.init,
-         usageTransport: UsageAnalytics.Transport? = nil) {
+         usageTransport: UsageAnalytics.Transport? = nil, rateLoader: ExchangeRateSource.Loader? = nil) {
         // POCKET_DATA_DIR (development only) points the app at a separate folder, e.g. demo data.
         let env = ProcessInfo.processInfo.environment
         self.servicesEnabled = servicesEnabled && directory == nil && env["POCKET_DATA_DIR"] == nil
@@ -348,6 +355,8 @@ final class Store: ObservableObject {
         // The real Keychain only for the installed app; tests and demo folders keep keys in memory.
         self.keyStore = keyStore ?? (directory == nil && env["POCKET_DATA_DIR"] == nil ? .keychain : .memory())
         self.session = session
+        self.rateLoader = rateLoader ?? (directory == nil ? ExchangeRateSource.network(session) : nil)
+        rates = self.defaults.data(forKey: "exchangeRates").flatMap { try? JSONDecoder().decode(ExchangeRates.self, from: $0) }
         // Tests pass a capture; demo folders and test stores without one never send.
         usage = UsageAnalytics(defaults: self.defaults,
                                transport: usageTransport ?? (self.servicesEnabled ? UsageAnalytics.network(session) : nil))
@@ -512,6 +521,14 @@ final class Store: ObservableObject {
         try fm.copyItem(at: fileURL, to: fileURL.deletingLastPathComponent().appendingPathComponent(name))
     }
 
+    /// A copy next to the daily ones that isn't replaced, for before a change that touches everything.
+    private func keepCopy(named name: String) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return }
+        try? fm.createDirectory(at: backupsDirectory, withIntermediateDirectories: true)
+        try? fm.copyItem(at: fileURL, to: backupsDirectory.appendingPathComponent("\(name)-\(Int(Date().timeIntervalSince1970)).json"))
+    }
+
     /// Keeps a copy per day for the last 7 days, next to the data file.
     private func backupOncePerDay() {
         let fm = FileManager.default
@@ -540,6 +557,7 @@ final class Store: ObservableObject {
         }
         scheduleReminders()
         usage.recordActive(on: today.iso)
+        if ledger.rules.contains(where: { $0.charged != nil && $0.charged?.fixed != true && $0.active }) { Task { await refreshRates() } }
         if connected { Task { await syncNow(automatically: true) } }
     }
 
@@ -569,19 +587,20 @@ final class Store: ObservableObject {
     // MARK: actions
 
     @discardableResult
-    func addEntry(cents: Cents, label: String, day: Day, category: String?, preset: Preset? = nil) -> UUID? {
-        let entry = Entry(cents: cents, label: label, day: day, category: category)
+    func addEntry(cents: Cents, label: String, day: Day, category: String?, preset: Preset? = nil, charged: Charge? = nil) -> UUID? {
+        guard canSave(charged) else { return nil }
+        let entry = Entry(cents: cents, label: label, day: day, category: category, charged: charged)
         guard mutate(category: category, {
             $0.add(entry)
             if let preset { $0.presets.append(preset) }
         }) else { return nil }
-        send("pocket_add", ["p_amount": dollars(cents), "p_label": label, "p_on": day.iso, "p_category": category ?? NSNull()],
-             label: label, localID: entry.id)
+        send("pocket_add", ["p_amount": dollars(cents), "p_label": label, "p_on": day.iso, "p_category": category ?? NSNull()]
+             .merging(arguments(charged)) { $1 }, label: label, localID: entry.id)
         if let preset {
             send("pocket_preset_save", ["p_label": preset.label, "p_sign": preset.sign, "p_amount": preset.cents.map(dollars) ?? NSNull(),
                                         "p_category": preset.category ?? ""], label: preset.label, localID: preset.id)
         }
-        receipt = EntryReceipt(text: "Added \(money.string(cents, signed: true)) · \(label)", target: .editEntry(entry.id))
+        receipt = EntryReceipt(text: "Added \(string(cents, charged)) · \(label)", target: .editEntry(entry.id))
         earnSharePrompt(gotPaid: false)
         usage.capture(.entryAdded)
         return entry.id
@@ -589,9 +608,10 @@ final class Store: ObservableObject {
 
     @discardableResult
     func updateEntry(_ entry: Entry) -> Bool {
-        guard mutate(category: entry.category, { $0.update(entry) }) else { return false }
+        guard canSave(entry.charged), mutate(category: entry.category, { $0.update(entry) }) else { return false }
         send("pocket_update", ["p_id": entry.id.uuidString, "p_amount": dollars(entry.cents), "p_label": entry.label,
-                               "p_on": entry.day.iso, "p_category": entry.category ?? ""], label: entry.label)
+                               "p_on": entry.day.iso, "p_category": entry.category ?? ""]
+             .merging(arguments(entry.charged, replacing: true)) { $1 }, label: entry.label)
         return true
     }
 
@@ -626,11 +646,11 @@ final class Store: ObservableObject {
 
     @discardableResult
     func addRule(_ rule: Rule) -> Bool {
-        guard canSaveSubscription(rule.subscription) else { return false }
+        guard canSaveSubscription(rule.subscription), canSave(rule.charged) else { return false }
         let before = ledger.balance
         guard mutate(category: rule.category, { $0.addRule(rule, today: today) }) else { return false }
         sendNew(rule)
-        receipt = EntryReceipt(text: "Scheduled \(money.string(rule.cents, signed: true)) · \(rule.label)", target: .editRule(rule.id))
+        receipt = EntryReceipt(text: "Scheduled \(string(rule.cents, rule.charged)) · \(rule.label)", target: .editRule(rule.id))
         if ledger.balance == before {
             say(Lines.shared.line(rule.cents > 0 ? "waiting" : "planned"), face: rule.cents > 0 ? .hope : .happy)
         }
@@ -644,19 +664,20 @@ final class Store: ObservableObject {
                                    "p_start": rule.anchor.iso, "p_today": today.iso, "p_category": rule.category ?? NSNull(), "p_auto": rule.auto]
         if let total = rule.total { args["p_times"] = total }
         if let subscription = rule.subscription { args["p_subscription"] = subscription }
+        args.merge(arguments(rule.charged, rule: true)) { $1 }
         send("pocket_recurring_add", args, label: rule.label, localID: rule.id)
     }
 
     /// A payment in History becomes the first installment of `rule`, and the rest are scheduled after it.
     @discardableResult
     func payInInstallments(_ entryID: UUID, _ rule: Rule) -> Bool {
-        guard canSaveSubscription(rule.subscription),
+        guard canSaveSubscription(rule.subscription), canSave(rule.charged),
               let entry = ledger.entries.first(where: { $0.id == entryID }) else { return false }
         guard mutate(category: rule.category, { $0.replaceEntry(entryID, with: rule, today: today) }) else { return false }
         // The schedule goes first, so a dropped connection in between can't lose the payment.
         sendNew(rule)
         send("pocket_delete", ["p_id": entryID.uuidString], label: entry.label)
-        receipt = EntryReceipt(text: "Scheduled \(money.string(rule.cents, signed: true)) · \(rule.label)", target: .editRule(rule.id))
+        receipt = EntryReceipt(text: "Scheduled \(string(rule.cents, rule.charged)) · \(rule.label)", target: .editRule(rule.id))
         usage.capture(.paymentScheduled)
         return true
     }
@@ -677,21 +698,23 @@ final class Store: ObservableObject {
     func setCategory(_ category: String?, ofRule id: UUID) -> Bool {
         guard let r = ledger.rules.first(where: { $0.id == id }) else { return false }
         guard r.category != category else { return true }
-        return updateRule(id, cents: r.cents, label: r.label, cadence: r.cadence, next: r.next, left: r.remaining, category: category, auto: r.auto)
+        return updateRule(id, cents: r.cents, label: r.label, cadence: r.cadence, next: r.next, left: r.remaining, category: category, auto: r.auto,
+                          charged: r.charged)
     }
 
     @discardableResult
     func updateRule(_ id: UUID, cents: Cents, label: String, cadence: Cadence, next: Day, left: Int?,
-                    category: String?, auto: Bool, subscription: Bool? = nil, once: Bool? = nil) -> Bool {
-        guard canSaveSubscription(subscription) else { return false }
+                    category: String?, auto: Bool, subscription: Bool? = nil, once: Bool? = nil, charged: Charge?) -> Bool {
+        guard canSaveSubscription(subscription), canSave(charged) else { return false }
         guard mutate(category: category, {
             $0.updateRule(id, cents: cents, label: label, cadence: cadence, next: next, left: left,
-                          category: category, auto: auto, today: today, subscription: subscription, once: once)
+                          category: category, auto: auto, today: today, subscription: subscription, once: once, charged: charged)
         }) else { return false }
         var args: [String: Any] = ["p_id": id.uuidString, "p_amount": dollars(cents), "p_label": label, "p_cadence": cadence.rawValue,
                                    "p_next": next.iso, "p_today": today.iso, "p_category": category ?? "", "p_auto": auto]
         if let left { args["p_left"] = left }
         if let subscription { args["p_subscription"] = subscription }
+        args.merge(arguments(charged, rule: true, replacing: true)) { $1 }
         send("pocket_recurring_update", args, label: label)
         return true
     }
@@ -703,7 +726,7 @@ final class Store: ObservableObject {
         if connected && !included && rule.remaining == 1 && rule.subscription == true {
             // The membership RPC treats a single charge as one-time. Its normal schedule edit supports this change.
             return updateRule(id, cents: rule.cents, label: rule.label, cadence: rule.cadence, next: rule.next,
-                              left: rule.remaining, category: rule.category, auto: rule.auto, subscription: false)
+                              left: rule.remaining, category: rule.category, auto: rule.auto, subscription: false, charged: rule.charged)
         }
         guard mutate({ ledger in
             guard let index = ledger.rules.firstIndex(where: { $0.id == id }) else { return }
@@ -832,7 +855,92 @@ final class Store: ObservableObject {
     }
 
     func movePresets(from: IndexSet, to: Int) { mutate { $0.presets.move(fromOffsets: from, toOffset: to) } }
-    func setCurrency(_ code: String) { mutate { $0.currency = code } }
+
+    // MARK: currency
+
+    /// Whether the currency can be renamed without touching an amount: nothing here is in another one yet.
+    var canRenameCurrency: Bool { !ledger.usesOtherCurrencies }
+
+    /// Fixes a currency picked by mistake. The numbers stay the same.
+    @discardableResult
+    func setCurrency(_ code: String) -> Bool {
+        guard canRenameCurrency, mutate({ $0.currency = code }) else { return false }
+        if journal.currencies == true { send("pocket_currency_set", ["p_currency": code], label: "Currency") }
+        return true
+    }
+
+    /// Moves everything to another currency from today on. `balance` is what someone really has in it, when that isn't
+    /// exactly the converted amount. Returns what went wrong.
+    func switchCurrency(to code: String, rate: Double, balance: Cents? = nil) -> String? {
+        guard loadError == nil else { return saveError }
+        guard code != ledger.currency, rate > 0, rate.isFinite else { return "Enter an exchange rate." }
+        if connected && journal.currencies != true { return Self.serverNeedsCurrencies }
+        var candidate = ledger
+        candidate.postDue(today: today)
+        let from = candidate.currency
+        let adjustment = balance.map { $0 - Exchange.convert(candidate.balance, rate: rate, to: code) } ?? 0
+        candidate.switchCurrency(to: code, rate: rate, adjustment: adjustment, day: today)
+        do { try candidate.validate() } catch { return "Some amounts are too large for Pocket in \(code)." }
+        keepCopy(named: "ledger-before-\(from)-to-\(code)")
+        guard persist(candidate) else { return saveError ?? "Couldn't save. Try again." }
+        receipt = nil
+        ledger = candidate
+        scheduleReminders()
+        send("pocket_currency_switch", ["p_from": from, "p_to": code, "p_rate": rate, "p_on": today.iso, "p_adjust": dollars(adjustment),
+                                        "p_decimals": Exchange.decimals(code)], label: "Switch to \(code)")
+        say("All in \(code) now", face: .happy)
+        return nil
+    }
+
+    private static let serverNeedsCurrencies = "Your sync server can't keep more than one currency yet. Update its SQL, sync again, then try once more."
+
+    private func canSave(_ charged: Charge?) -> Bool {
+        guard connected && charged != nil && journal.currencies != true else { return true }
+        saveError = Self.serverNeedsCurrencies
+        return false
+    }
+
+    /// What the account needs to know about an amount in another currency. `replacing` also says when there's none anymore.
+    private func arguments(_ charged: Charge?, rule: Bool = false, replacing: Bool = false) -> [String: Any] {
+        guard let charged else { return replacing && journal.currencies == true ? ["p_charged_currency": ""] : [:] }
+        var args: [String: Any] = ["p_charged_amount": dollars(charged.cents), "p_charged_currency": charged.currency]
+        if rule { args["p_charged_fixed"] = charged.fixed == true }
+        return args
+    }
+
+    /// An amount in the currency it was paid or billed in: "−$10.00".
+    func string(_ cents: Cents, _ charged: Charge?, signed: Bool = true) -> String {
+        charged.map { Money(currency: $0.currency).string($0.cents, signed: signed) } ?? money.string(cents, signed: signed)
+    }
+
+    /// Today's rates, unless the ones here are recent. Repeating payments billed in another currency are converted again.
+    func refreshRates() async {
+        if let rates, abs(rates.fetched.timeIntervalSinceNow) < ExchangeRateSource.freshFor { return applyRates() }
+        guard let rateLoader else { return }
+        if rateTask == nil {
+            rateTask = Task { [weak self] in
+                let fresh = try? await rateLoader()
+                guard let self else { return }
+                if let fresh { self.rates = fresh }
+                self.rateTask = nil
+                self.applyRates()
+            }
+        }
+        await rateTask?.value
+    }
+
+    private func applyRates() {
+        guard let rates, loadError == nil, !connected || journal.currencies == true else { return }
+        var candidate = ledger
+        let changed = candidate.apply(rates)
+        guard !changed.isEmpty, persist(candidate) else { return }
+        ledger = candidate
+        for rule in changed {
+            guard let charged = rule.charged else { continue }
+            send("pocket_recurring_rate", ["p_id": rule.id.uuidString, "p_amount": dollars(rule.cents), "p_charged_amount": dollars(charged.cents),
+                                           "p_charged_currency": charged.currency], label: rule.label)
+        }
+    }
 
     @discardableResult
     func start(currency: String, cents: Cents, openAtLogin: Bool) -> Bool {
@@ -959,7 +1067,8 @@ final class Store: ObservableObject {
     private func send(_ fn: String, _ args: [String: Any], label: String, localID: UUID? = nil, start: Bool = true,
                       undoOf: UUID? = nil) {
         guard connected, let data = try? JSONSerialization.data(withJSONObject: args) else { return }
-        journal.outbox.append(PendingOp(function: fn, arguments: data, label: label, localID: localID, undoOf: undoOf))
+        journal.outbox.append(PendingOp(function: fn, arguments: data, label: label, localID: localID, undoOf: undoOf,
+                                        currency: args["p_amount"] is Double ? ledger.currency : nil))
         saveJournal()
         if start { Task { await syncNow() } }
     }
@@ -998,6 +1107,7 @@ final class Store: ObservableObject {
                 let state = try Store.decoder().decode(ServerState.self, from: data)
                 subscriptionSyncAvailable = state.subscription_tracking == true
                 guard key == accountKey else { return }
+                journal.currencies = state.currencies == true
                 // A change made while the request was out goes first; the next round picks up the result.
                 if nextSyncWrite != nil { syncAgain = true; continue }
                 guard adopt(state.ledger(currency: ledger.currency)) else {
@@ -1073,7 +1183,19 @@ final class Store: ObservableObject {
     }
 
     private func flush(_ key: String) async throws {
+        // Another device may have switched currency since these were made.
+        var currency: String?
+        if journal.currencies == true, journal.outbox.contains(where: { $0.currency != nil && !$0.needsReview }) {
+            currency = try JSONDecoder().decode(String?.self, from: await client.rpc("pocket_currency", key: key))
+            guard key == accountKey else { return }
+        }
         while let op = nextSyncWrite {
+            if let currency, let made = op.currency, made != currency, let i = journal.outbox.firstIndex(where: { $0.id == op.id }) {
+                journal.outbox[i].needsReview = true
+                journal.outbox[i].message = "Made in \(made), but your account uses \(currency) now. Discard it and add it again in \(currency)."
+                saveJournal()
+                continue
+            }
             var args = (try JSONSerialization.jsonObject(with: op.arguments)) as? [String: Any] ?? [:]
             // Something added on this Mac moments ago is known to the account by the account's id.
             if let id = (args["p_id"] as? String).flatMap(UUID.init(uuidString:)), let mapped = journal.ids[id] {
@@ -1090,6 +1212,7 @@ final class Store: ObservableObject {
                     journal.ids[local] = remote
                     remapStatementEntry(local, to: remote)
                 }
+                if let changed = (args["p_to"] ?? args["p_currency"]) as? String { currency = changed }
                 journal.outbox.removeAll { $0.id == op.id }
                 saveJournal()
             } catch let e as URLError {
@@ -1150,7 +1273,7 @@ final class Store: ObservableObject {
         keyStore.save(key)
         use(target)
         accountKey = key
-        journal = SyncJournal(lastSync: Date())
+        journal = SyncJournal(lastSync: Date(), currencies: state.currencies == true)
         saveJournal()
         receipt = nil
         ledger = copy
@@ -1197,16 +1320,22 @@ final class Store: ObservableObject {
         accountKey = key
         journal = SyncJournal()
         guard persist(local) else { throw APIError(badKey: false, message: saveError ?? "Couldn't save on this Mac.") }
+        if local.usesOtherCurrencies {
+            send("pocket_currency_set", ["p_currency": local.currency, "p_past": local.pastCurrencies.map {
+                ["currency": $0.currency, "until": $0.until.iso, "rate": $0.rate] as [String: Any]
+            }], label: "Currency", start: false)
+        }
         // Oldest first, so the account lists them in the same order.
         for e in local.entries.sorted(by: { ($0.day, $0.created) < ($1.day, $1.created) }) where e.cents != 0 {
             send("pocket_add", ["p_amount": dollars(e.cents), "p_label": String(e.label.prefix(120)), "p_on": e.day.iso,
-                                "p_category": e.category ?? NSNull()], label: e.label, localID: e.id, start: false)
+                                "p_category": e.category ?? NSNull()].merging(arguments(e.charged)) { $1 }, label: e.label, localID: e.id, start: false)
         }
         for r in local.rules where !r.finished {
             var args: [String: Any] = ["p_amount": dollars(r.cents), "p_label": String(r.label.prefix(120)), "p_cadence": r.cadence.rawValue,
                                        "p_start": r.next.iso, "p_today": today.iso, "p_category": r.category ?? NSNull(), "p_auto": r.auto]
             if let left = r.remaining { args["p_times"] = left }
             if let subscription = r.subscription { args["p_subscription"] = subscription }
+            args.merge(arguments(r.charged, rule: true)) { $1 }
             send("pocket_recurring_add", args, label: r.label, localID: r.id, start: false)
             if !r.active {
                 send("pocket_recurring_set_active", ["p_id": r.id.uuidString, "p_active": false, "p_today": today.iso], label: r.label, start: false)

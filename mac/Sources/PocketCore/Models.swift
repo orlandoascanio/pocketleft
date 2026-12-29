@@ -61,9 +61,11 @@ public struct Entry: Codable, Identifiable, Equatable, Sendable {
     /// Set when a repeating payment logged it.
     public var ruleID: UUID?
     public var created: Date
+    /// What was really paid, when that was in another currency.
+    public var charged: Charge?
 
     public init(id: UUID = UUID(), cents: Cents, label: String, day: Day, category: String? = nil,
-                ruleID: UUID? = nil, created: Date = Date()) {
+                ruleID: UUID? = nil, created: Date = Date(), charged: Charge? = nil) {
         self.id = id
         self.cents = cents
         self.label = label
@@ -71,6 +73,7 @@ public struct Entry: Codable, Identifiable, Equatable, Sendable {
         self.category = category
         self.ruleID = ruleID
         self.created = created
+        self.charged = charged
     }
 }
 
@@ -95,10 +98,12 @@ public struct Rule: Codable, Identifiable, Equatable, Sendable {
     /// The server distinguishes a one-time payment from the last renewal of a finite schedule.
     public var once: Bool?
     public var created: Date
+    /// What it's billed in, when that's another currency. `cents` is then an estimate until each payment is logged.
+    public var charged: Charge?
 
     public init(id: UUID = UUID(), cents: Cents, label: String, cadence: Cadence, anchor: Day, posted: Int = 0,
                 total: Int? = nil, active: Bool = true, auto: Bool = true, category: String? = nil,
-                created: Date = Date(), subscription: Bool? = nil, once: Bool? = nil) {
+                created: Date = Date(), subscription: Bool? = nil, once: Bool? = nil, charged: Charge? = nil) {
         self.id = id
         self.cents = cents
         self.label = label
@@ -112,6 +117,7 @@ public struct Rule: Codable, Identifiable, Equatable, Sendable {
         self.subscription = subscription
         self.once = once
         self.created = created
+        self.charged = charged
     }
 
     public var isOnce: Bool { once ?? (total == 1) }
@@ -123,7 +129,7 @@ public struct Rule: Codable, Identifiable, Equatable, Sendable {
 
     /// The next payment, the one "Got it" and "Skip" act on.
     public func nextOccurrence(today: Day) -> Occurrence {
-        Occurrence(ruleID: id, label: label, cents: cents, category: category, day: next, overdue: next <= today, isNext: true)
+        Occurrence(ruleID: id, label: label, cents: cents, category: category, day: next, overdue: next <= today, isNext: true, charged: charged)
     }
 }
 
@@ -156,6 +162,8 @@ public struct Occurrence: Identifiable, Equatable, Sendable {
     public var overdue: Bool
     /// The next payment of its rule (the one "Got it" / "Skip" act on).
     public var isNext: Bool
+    /// What it's billed in, when that's another currency.
+    public var charged: Charge? = nil
 
     public var id: String { ruleID.uuidString + day.iso }
 }
@@ -167,19 +175,26 @@ public struct Ledger: Codable, Equatable, Sendable {
     public var entries: [Entry]
     public var rules: [Rule]
     public var presets: [Preset]
+    /// Use `pastCurrencies`. Optional so files from before there were any still open.
+    var past: [PastCurrency]?
 
-    public init(currency: String = "USD", entries: [Entry] = [], rules: [Rule] = [], presets: [Preset] = []) {
+    public init(currency: String = "USD", entries: [Entry] = [], rules: [Rule] = [], presets: [Preset] = [],
+                pastCurrencies: [PastCurrency] = []) {
         self.version = 1
         self.currency = currency
         self.entries = entries
         self.rules = rules
         self.presets = presets
+        self.past = pastCurrencies.isEmpty ? nil : pastCurrencies
     }
 
     /// Check external data before it can replace the saved ledger or reach money arithmetic.
     public func validate() throws {
         guard version == 1 else { throw LedgerError("This file uses an unsupported Pocket version.") }
-        guard Locale.commonISOCurrencyCodes.contains(currency) else { throw LedgerError("This file has an unrecognized currency.") }
+        let known = Set(Locale.commonISOCurrencyCodes)
+        guard known.contains(currency), pastCurrencies.allSatisfy({ known.contains($0.currency) && $0.rate.isFinite && $0.rate > 0 }) else {
+            throw LedgerError("This file has an unrecognized currency.")
+        }
         guard Set(entries.map(\.id)).count == entries.count,
               Set(rules.map(\.id)).count == rules.count,
               Set(presets.map(\.id)).count == presets.count else { throw LedgerError("This file contains duplicate identifiers.") }
@@ -191,13 +206,24 @@ public struct Ledger: Codable, Equatable, Sendable {
             guard !overflow else { throw LedgerError("The totals in this file are too large.") }
             exposure = total
         }
-        for entry in entries { try include(entry.cents) }
+        func check(_ charged: Charge?, with cents: Cents) throws {
+            guard let charged else { return }
+            guard known.contains(charged.currency) else { throw LedgerError("This file has an unrecognized currency.") }
+            guard amountRange.contains(charged.cents), charged.cents.signum() * cents.signum() >= 0 else {
+                throw LedgerError("This file contains an amount outside Pocket's supported range.")
+            }
+        }
+        for entry in entries {
+            try include(entry.cents)
+            try check(entry.charged, with: entry.cents)
+        }
         for rule in rules {
             guard (0...1_000_000).contains(rule.posted),
                   rule.total.map({ (0...1_000_000).contains($0) && rule.posted <= $0 }) ?? true else {
                 throw LedgerError("This file contains an invalid payment schedule.")
             }
             try include(rule.cents, multiplier: 400)
+            try check(rule.charged, with: rule.cents)
         }
         for preset in presets {
             guard [-1, 1].contains(preset.sign), preset.cents.map({ $0 > 0 && amountRange.contains($0) }) ?? true else {

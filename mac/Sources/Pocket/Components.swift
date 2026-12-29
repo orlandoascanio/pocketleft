@@ -95,6 +95,8 @@ struct MoneyRow: View {
     var tag: String? = nil
     var note: String
     var cents: Cents
+    /// Shown instead of `cents` when it was paid in another currency.
+    var charged: Charge? = nil
     var rightNote: String? = nil
     var rightNegative = false
     var selected = false
@@ -152,7 +154,7 @@ struct MoneyRow: View {
     private var amountText: Text {
         let color = cents > 0 ? Palette.accent : Palette.ink
         let quiet = cents > 0 ? Palette.accentMuted : Palette.muted
-        let base = store.money.quietCents(cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
+        let base = (charged.map { Money(currency: $0.currency) } ?? store.money).quietCents(charged?.cents ?? cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
         guard cents > 0 else { return base }
         return Text("\(Text("+").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(quiet))\(base)")
     }

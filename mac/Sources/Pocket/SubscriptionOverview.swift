@@ -100,6 +100,13 @@ struct SubscriptionCostHeader<Action: View>: View {
     }
 }
 
+extension Store {
+    /// What something costs, as a positive amount in the currency it's billed in.
+    func quiet(_ cents: Cents, _ charged: Charge?, size: CGFloat) -> Text {
+        (charged.map { Money(currency: $0.currency) } ?? money).quietCents(-(charged?.cents ?? cents), size: size)
+    }
+}
+
 extension Money {
     /// An amount whose whole units stand out: the currency sign and the cents are gray, and smaller in the big figures.
     func quietCents(_ cents: Cents, size: CGFloat, weight: Font.Weight = .semibold, color: Color? = nil, quiet: Color = Palette.muted,

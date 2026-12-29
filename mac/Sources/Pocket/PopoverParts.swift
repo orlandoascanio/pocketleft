@@ -18,6 +18,7 @@ struct PopoverHeader<Icon: View>: View {
     let title: String
     let note: String
     let cents: Cents?
+    var charged: Charge? = nil
     @ViewBuilder var icon: Icon
 
     var body: some View {
@@ -29,7 +30,7 @@ struct PopoverHeader<Icon: View>: View {
             }
             Spacer(minLength: 8)
             if let cents {
-                Text(store.money.string(cents, signed: true)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                Text(store.string(cents, charged)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(cents > 0 ? Palette.accent : Palette.ink).fixedSize()
             }
         }

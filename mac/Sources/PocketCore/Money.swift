@@ -13,6 +13,11 @@ public struct Money: Sendable {
     // Formatters are mutable, so cache separate modes and keep every use under the cache lock.
     private static let formatters = CurrencyFormatters()
 
+    /// False for a currency without cents, like yen.
+    public var usesDecimals: Bool {
+        Self.formatters.use(currency: currency, locale: locale, mode: .standard) { $0.maximumFractionDigits > 0 }
+    }
+
     /// Input precision follows the ledger's integer cents, regardless of display currency.
     public var fractionDigits: Int { 2 }
 

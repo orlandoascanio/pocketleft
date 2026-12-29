@@ -612,7 +612,8 @@ struct WaitingCard: View {
     private var waitingAmountText: Text {
         let color = income ? Palette.accent : Palette.ink
         let quiet = income ? Palette.accentMuted : Palette.muted
-        let base = store.money.quietCents(occurrence.cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
+        let charged = occurrence.charged
+        let base = (charged.map { Money(currency: $0.currency) } ?? store.money).quietCents(charged?.cents ?? occurrence.cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
         guard income else { return base }
         return Text("\(Text("+").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(quiet))\(base)")
     }

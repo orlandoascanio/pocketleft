@@ -58,7 +58,8 @@ struct PaymentDetails: View {
 
     private func header(_ rule: Rule) -> some View {
         PopoverHeader(title: occurrence.label,
-                      note: occurrence.day.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()), cents: occurrence.cents) {
+                      note: occurrence.day.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()), cents: occurrence.cents,
+                      charged: occurrence.charged) {
             RuleIcon(rule: rule)
         }
     }

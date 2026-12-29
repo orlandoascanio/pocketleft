@@ -24,8 +24,8 @@ struct HistoryView: View {
 
     var body: some View {
         history
-            .onChange(of: store.ledger.entries, initial: true) { _, entries in
-                historySnapshot = HistorySnapshot(entries: entries, query: query)
+            .onChange(of: store.ledger.entries, initial: true) { _, _ in
+                historySnapshot = HistorySnapshot(ledger: store.ledger, query: query)
                 historyLimit = 100
             }
             .onChange(of: query) { _, value in
@@ -37,7 +37,7 @@ struct HistoryView: View {
                 get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { e in
                 Button("Delete", role: .destructive) { store.deleteEntry(e.id) }
             } message: { e in
-                Text("\(store.money.string(e.cents, signed: true)) on \(e.day.localDate.formatted(date: .abbreviated, time: .omitted)). This can't be undone.")
+                Text("\(store.string(e.cents, e.charged)) on \(e.day.localDate.formatted(date: .abbreviated, time: .omitted)). This can't be undone.")
             }
     }
 
@@ -151,6 +151,7 @@ struct HistoryView: View {
                     .frame(maxWidth: .infinity)
             }
             ForEach(groups, id: \.day) { day, entries in
+                let money = historyMoney(day)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(day == store.today ? "Today" : day == yesterday ? "Yesterday"
@@ -159,7 +160,7 @@ struct HistoryView: View {
                             .foregroundStyle(Palette.muted)
                         Spacer()
                         let net = historySnapshot.netByDay[day] ?? 0
-                        Text(store.money.string(net, signed: true))
+                        Text(money.string(net, signed: true))
                             .font(.system(size: 12.5, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(net > 0 ? Palette.accent : Palette.muted)
@@ -172,10 +173,13 @@ struct HistoryView: View {
                                 MoneyRow(
                                     category: e.category,
                                     title: e.label,
-                                    note: [e.category.map(Categories.name), e.ruleID != nil ? "Scheduled payment" : nil]
+                                    note: [e.category.map(Categories.name), e.ruleID != nil ? "Scheduled payment" : nil,
+                                           // In its day's own currency there's nothing to convert.
+                                           e.charged != nil && e.charged?.currency != money.currency ? "counted as \(store.money.string(abs(e.cents)))" : nil]
                                         .compactMap { $0 }.joined(separator: " · "),
                                     cents: e.cents,
-                                    rightNote: "left \(store.money.string(left))",
+                                    charged: e.charged,
+                                    rightNote: "left \(money.string(left))",
                                     rightNegative: left < 0
                                 )
                             }
@@ -218,9 +222,14 @@ struct HistoryView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.ledger.entries.count)
     }
 
+    private func historyMoney(_ day: Day) -> Money {
+        store.ledger.pastCurrencies.isEmpty ? store.money : historySnapshot.money(on: day)
+    }
+
     private func resultsMeta(_ shown: [Entry]) -> String {
-        let net = shown.reduce(0) { $0 + $1.cents }
-        return "\(shown.count) \(shown.count == 1 ? "entry" : "entries") · \(store.money.string(net, signed: true))"
+        let net = historySnapshot.net
+        let sum = (net.estimated ? "≈ " : "") + (store.ledger.pastCurrencies.isEmpty ? store.money : Money(currency: net.currency)).string(net.cents, signed: true)
+        return "\(shown.count) \(shown.count == 1 ? "entry" : "entries") · \(sum)"
     }
 
     private var searchField: some View {

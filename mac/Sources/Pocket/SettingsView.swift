@@ -17,11 +17,8 @@ struct SettingsView: View {
     @State private var pendingUndo: StatementBatch?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let currencies: [String] = {
-        let common = ["USD", "EUR", "GBP", "CAD", "AUD", "MXN", "COP", "ARS", "BRL", "CLP", "PEN", "JPY", "KRW", "CHF", "INR"]
-        let rest = Locale.commonISOCurrencyCodes.filter { !common.contains($0) }.sorted()
-        return common + rest
-    }()
+    @State private var switchingTo: CurrencyTarget?
+    private struct CurrencyTarget: Identifiable { let id: String }
 
     var body: some View {
         ScrollView {
@@ -65,6 +62,7 @@ struct SettingsView: View {
         } message: { _ in
             Text("What's in Pocket now is replaced by that day's copy. Export first if you want to keep it.")
         }
+        .sheet(item: $switchingTo) { CurrencySwitchSheet(target: $0.id).environmentObject(store) }
         .sheet(item: $statement) { file in
             StatementImportSheet(file: file) { message = $0 }
         }
@@ -91,26 +89,20 @@ struct SettingsView: View {
     private var moneySection: some View {
         SettingsGroup(
             title: "Money",
-            footer: "Changing currency changes how amounts are displayed. It doesn't convert your entries."
+            footer: "Moving to another country? Switch here. What you've already paid stays in the currency you paid it in."
         ) {
             SettingsRow(title: "Currency") {
                 Menu {
-                    ForEach(Self.currencies, id: \.self) { code in
-                        Button {
-                            store.setCurrency(code)
-                        } label: {
-                            let label = "\(code) · \(Locale.current.localizedString(forCurrencyCode: code) ?? code)"
-                            if store.ledger.currency == code {
-                                Label(label, systemImage: "checkmark")
-                            } else {
-                                Text(label)
-                            }
-                        }
+                    CurrencyChoices(current: store.ledger.currency) { code in
+                        guard code != store.ledger.currency else { return }
+                        // Nothing to convert yet.
+                        if store.ledger.entries.isEmpty && store.ledger.rules.isEmpty { store.setCurrency(code) }
+                        else { switchingTo = CurrencyTarget(id: code) }
                     }
                 } label: {
                     let current = store.ledger.currency
                     HStack(spacing: 6) {
-                        Text("\(current) · \(Locale.current.localizedString(forCurrencyCode: current) ?? current)")
+                        Text(CurrencyList.title(current))
                             .lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 9.5, weight: .semibold))
@@ -185,7 +177,7 @@ struct SettingsView: View {
         SettingsGroup(title: "General") {
             SettingsRow(
                 title: "Hide balance in the menu bar and Quick Entry",
-                subtitle: "Replaces the dollar amount in your menu bar with a wallet icon."
+                subtitle: "Replaces the amount in your menu bar with a wallet icon."
             ) {
                 Toggle("Hide balance in the menu bar and Quick Entry", isOn: $store.hideDesktopBalance)
                     .toggleStyle(.switch)

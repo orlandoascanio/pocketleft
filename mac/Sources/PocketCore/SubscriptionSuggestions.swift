@@ -14,8 +14,14 @@ public struct SubscriptionSuggestion: Identifiable, Equatable, Sendable {
     public let cadence: Cadence
     /// Months the last payment covered, when no billing cycle in Pocket matches ("Spotify (2 months)").
     public let unmatchedMonths: Int?
+    /// What it was paid in, when that was another currency.
+    public var charged: Charge? = nil
     /// The price for one `cadence`. A payment for a period Pocket can't repeat is spread over its months.
-    public var centsPerRenewal: Int {
+    public var centsPerRenewal: Int { perRenewal(cents) }
+    /// The same price in the currency it was paid in.
+    public var chargedPerRenewal: Charge? { charged.map { Charge(currency: $0.currency, cents: perRenewal($0.cents)) } }
+
+    private func perRenewal(_ cents: Cents) -> Cents {
         guard let months = unmatchedMonths, months > 0 else { return cents }
         return Int((Double(cents) / Double(months)).rounded())
     }
@@ -57,7 +63,8 @@ extension Ledger {
             return SubscriptionSuggestion(
                 id: key, label: rule?.label ?? name.display, cents: rule?.cents ?? last.cents, category: last.category, lastPaid: last.day, rule: rule,
                 cadence: rule?.cadence ?? named ?? (name.months == nil ? earlier.flatMap { Cadence(days: $0.day.days(until: last.day)) } : nil) ?? .monthly,
-                unmatchedMonths: rule == nil && named == nil ? name.months : nil)
+                unmatchedMonths: rule == nil && named == nil ? name.months : nil,
+                charged: rule == nil ? last.charged : rule?.charged)
         }
         .sorted { ($1.lastPaid, $0.label) < ($0.lastPaid, $1.label) }
     }
@@ -73,7 +80,8 @@ extension Ledger {
         return SubscriptionSuggestion(id: name.key, label: rule?.label ?? name.display, cents: rule?.cents ?? entry.cents,
                                       category: entry.category, lastPaid: entry.day, rule: rule,
                                       cadence: rule?.cadence ?? named ?? .monthly,
-                                      unmatchedMonths: rule == nil && named == nil ? name.months : nil)
+                                      unmatchedMonths: rule == nil && named == nil ? name.months : nil,
+                charged: rule == nil ? entry.charged : rule?.charged)
     }
 }
 
