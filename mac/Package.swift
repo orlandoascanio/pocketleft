@@ -15,6 +15,8 @@ let package = Package(
         .executableTarget(name: "Pocket", dependencies: [
             "PocketCore",
             .product(name: "SentrySPM", package: "sentry-cocoa"),
+        ], resources: [
+            .process("Resources"),
         ]),
         .testTarget(name: "PocketCoreTests", dependencies: ["PocketCore"]),
         .testTarget(name: "PocketAppTests", dependencies: ["Pocket"]),

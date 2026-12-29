@@ -95,31 +95,37 @@ struct MoneyRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            CategoryIcon(category: category, cents: cents, symbol: symbol)
+        HStack(spacing: 11) {
+            CategoryIcon(category: category, cents: cents, size: 32, symbol: symbol)
                 .opacity(dimmed ? 0.55 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title).lineLimit(1)
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
                     if let tag {
-                        Text(tag).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(tag).font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
                             .padding(.horizontal, 5).padding(.vertical, 1)
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line))
+                            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Palette.line))
                     }
                 }
                 if !note.isEmpty {
-                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(note)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
                 }
             }
             .opacity(dimmed ? 0.55 : 1)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(store.money.string(cents, signed: true))
-                    .fontWeight(.medium).monospacedDigit()
-                    .foregroundStyle(cents > 0 ? Palette.accent : Color.primary)
+                amountText
+                    .monospacedDigit()
+                    .fixedSize()
                 if let rightNote {
-                    Text(rightNote).font(.caption).monospacedDigit()
-                        .foregroundStyle(rightNegative ? Palette.negative : .secondary)
+                    Text(rightNote).font(.system(size: 11.5)).monospacedDigit()
+                        .foregroundStyle(rightNegative ? Palette.negative : Palette.muted)
                 }
             }
             .opacity(dimmed ? 0.55 : 1)
@@ -127,22 +133,57 @@ struct MoneyRow: View {
         .padding(.vertical, 7)
         .padding(.horizontal, 10)
         .background(
+            // Concentric inside Card (outer 14 = inner 10 + padding 4).
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? Palette.accent.opacity(0.14) : hovering ? Color.primary.opacity(0.05) : .clear)
+                .fill(selected ? Palette.accent.opacity(0.14) : hovering ? Color.primary.opacity(0.045) : .clear)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }
+
+    private var amountText: Text {
+        let color = cents > 0 ? Palette.accent : Palette.ink
+        let quiet = cents > 0 ? Palette.accentMuted : Palette.muted
+        let base = store.money.quietCents(cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
+        guard cents > 0 else { return base }
+        return Text("\(Text("+").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(quiet))\(base)")
+    }
 }
 
-/// A rounded card like the web app's.
+/// Layered surface elevation: subtle ring + lift + ambient shadow in light mode, crisp hairline ring in dark mode.
+struct SurfaceElevationModifier: ViewModifier {
+    var radius: CGFloat = 14
+    var borderColor: Color? = nil
+    var borderWidth: CGFloat = 1
+    var focusRingColor: Color? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let stroke = borderColor ?? (colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07))
+        content
+            .background(Palette.surface, in: shape)
+            .overlay(shape.strokeBorder(stroke, lineWidth: borderWidth))
+            .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.05), radius: 2, y: 1)
+            .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.03), radius: 5, y: 2)
+            .overlay {
+                if let focusRingColor {
+                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+                        .strokeBorder(focusRingColor.opacity(0.18), lineWidth: 3)
+                        .padding(-2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+/// A rounded card like the web app's, with concentric inner padding (outer 14 = inner 10 + padding 4).
 struct Card<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
-            .padding(6)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line))
+            .padding(4)
+            .modifier(SurfaceElevationModifier(radius: 14))
     }
 }
 
@@ -150,8 +191,7 @@ extension View {
     /// The surface of a card that holds figures rather than rows. Same as the cash-flow card in Categories.
     func panel() -> some View {
         padding(.horizontal, 18).padding(.vertical, 16)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.line))
+            .modifier(SurfaceElevationModifier(radius: 16))
     }
 }
 
@@ -262,22 +302,41 @@ struct QuickBar: View {
     var body: some View {
         HStack(spacing: 4) {
             PresetScroller(state: scroll, presets: store.ledger.presets, money: store.money, onUse: use)
-            .frame(height: 34)
-            if scroll.overflows {
-                Button { scroll.page(-1) } label: {
-                    Image(systemName: "chevron.left").foregroundStyle(Color.secondary.opacity(scroll.canScrollBack ? 1 : 0.35))
+                .frame(height: 34)
+                .mask {
+                    HStack(spacing: 0) {
+                        if scroll.canScrollBack {
+                            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 14)
+                        }
+                        Color.black
+                        if scroll.canScrollForward {
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 16)
+                        }
+                    }
                 }
-                    .buttonStyle(RoundButtonStyle())
+            if scroll.overflows {
+                HStack(spacing: 1) {
+                    Button { scroll.page(-1) } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Palette.muted.opacity(scroll.canScrollBack ? 1 : 0.35))
+                    }
+                    .buttonStyle(RoundButtonStyle(size: 24))
                     .disabled(!scroll.canScrollBack)
                     .help("Previous quick-add buttons")
                     .accessibilityLabel("Previous quick-add buttons")
-                Button { scroll.page(1) } label: {
-                    Image(systemName: "chevron.right").foregroundStyle(Color.secondary.opacity(scroll.canScrollForward ? 1 : 0.35))
-                }
-                    .buttonStyle(RoundButtonStyle())
+                    Button { scroll.page(1) } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Palette.muted.opacity(scroll.canScrollForward ? 1 : 0.35))
+                    }
+                    .buttonStyle(RoundButtonStyle(size: 24))
                     .disabled(!scroll.canScrollForward)
                     .help("Next quick-add buttons")
                     .accessibilityLabel("Next quick-add buttons")
+                }
             }
         }
     }
@@ -339,42 +398,97 @@ struct SharePromptView: View {
     }
 }
 
-/// "Added −$6.50 · Coffee", with entry actions.
+/// "Added −$6.50 · Coffee", with entry actions in a calm completion banner.
 struct EntryReceiptView: View {
     @EnvironmentObject var store: Store
     @State private var undoError: String?
     var onEdit: (WindowRequest) -> Void
+
     var body: some View {
         if let receipt = store.receipt {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Label(receipt.text, systemImage: "checkmark.circle")
-                        .font(.callout).lineLimit(2)
-                    Spacer(minLength: 0)
-                    if case .editEntry(let id) = receipt.target,
-                       let entry = store.ledger.entries.first(where: { $0.id == id }) {
-                        Button("Undo") { undoError = store.undoEntryReceipt(id) }
-                            .buttonStyle(.link)
-                            .fixedSize()
-                            .help("Undo the entry just added")
-                        if store.canSaveAsPreset(entry) {
-                            Button("Save as Button") { store.saveAsPreset(id) }
-                                .buttonStyle(.link)
-                                .fixedSize()
-                                .help("Make a quick-add button for “\(entry.label)”, so next time it's one click or ⌘-number")
-                        }
+            let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+            VStack(alignment: .leading, spacing: 5) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 10) {
+                        receiptMessage(receipt.text).fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        actions(for: receipt)
                     }
-                    Button("Edit") { onEdit(receipt.target) }
-                        .buttonStyle(.link)
-                        .fixedSize()
-                        .accessibilityLabel(receipt.target == .section(.settings) ? "Edit quick-add buttons" : "Edit the entry just saved")
+                    VStack(alignment: .leading, spacing: 5) {
+                        receiptMessage(receipt.text)
+                        actions(for: receipt)
+                            .padding(.leading, 20)
+                    }
                 }
                 if let undoError {
                     Text(undoError).font(.caption).foregroundStyle(Palette.negative)
+                        .padding(.leading, 20)
                 }
             }
-            .foregroundStyle(Palette.accent)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.accent.opacity(0.08), in: shape)
+            .overlay(shape.strokeBorder(Palette.accent.opacity(0.18), lineWidth: 1))
             .onChange(of: receipt.target) { undoError = nil }
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private func receiptMessage(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Palette.ink)
+                .monospacedDigit()
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    @ViewBuilder
+    private func actions(for receipt: EntryReceipt) -> some View {
+        HStack(spacing: 12) {
+            if case .editEntry(let id) = receipt.target,
+               let entry = store.ledger.entries.first(where: { $0.id == id }) {
+                Button("Undo") { undoError = store.undoEntryReceipt(id) }
+                    .buttonStyle(ReceiptActionButtonStyle(prominent: true))
+                    .fixedSize()
+                    .help("Undo the entry just added")
+                if store.canSaveAsPreset(entry) {
+                    Button("Save as button") { store.saveAsPreset(id) }
+                        .buttonStyle(ReceiptActionButtonStyle())
+                        .fixedSize()
+                        .help("Make a quick-add button for “\(entry.label)”, so next time it's one click or ⌘-number")
+                }
+            }
+            Button("Edit") { onEdit(receipt.target) }
+                .buttonStyle(ReceiptActionButtonStyle())
+                .fixedSize()
+                .accessibilityLabel(receipt.target == .section(.settings) ? "Edit quick-add buttons" : "Edit the entry just saved")
+        }
+    }
+}
+
+private struct ReceiptActionButtonStyle: ButtonStyle {
+    var prominent = false
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration, prominent: prominent) }
+    private struct Label: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @State private var hover = false
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: prominent ? .semibold : .medium))
+                .foregroundStyle(Palette.accent)
+                .underline(hover, color: Palette.accent)
+                .opacity(configuration.isPressed ? 0.65 : 1)
+                .contentShape(Rectangle())
+                .onHover { hover = $0 }
         }
     }
 }
@@ -405,6 +519,84 @@ struct RoundButtonStyle: ButtonStyle {
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
                 .animation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Semantic pill showing balance runway (green when safe, red when warning), clickable to open Plan.
+struct RunwayStatusPill: View {
+    let runway: Projection.Runway
+    let range: Int
+    var fontSize: CGFloat = 11.5
+    var action: () -> Void
+
+    var body: some View {
+        let words = runway.text(range)
+        let tone = runway.warn ? Palette.negative : Palette.accent
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: runway.warn ? "chart.line.downtrend.xyaxis" : "chart.line.uptrend.xyaxis")
+                    .font(.system(size: fontSize - 1, weight: .semibold))
+                    .foregroundStyle(tone)
+                Text(words.lead)
+                    .foregroundStyle(runway.warn ? tone.opacity(0.88) : Palette.muted)
+                Text(words.strong)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(tone)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: max(8.5, fontSize - 2.5), weight: .bold))
+                    .foregroundStyle(tone.opacity(0.65))
+                    .padding(.leading, 1)
+            }
+            .font(.system(size: fontSize, weight: .medium))
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .buttonStyle(StatusPillButtonStyle(tone: tone))
+        .help("Open Plan to see the forecast")
+    }
+}
+
+struct StatusPillButtonStyle: ButtonStyle {
+    let tone: Color
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration, tone: tone) }
+    private struct Label: View {
+        let configuration: Configuration
+        let tone: Color
+        @State private var hover = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            configuration.label
+                .padding(.leading, 8)
+                .padding(.trailing, 7)
+                .padding(.vertical, 4)
+                .background(shape.fill(tone.opacity(configuration.isPressed ? 0.16 : hover ? 0.13 : 0.085)))
+                .overlay(shape.strokeBorder(tone.opacity(hover ? 0.24 : 0.16), lineWidth: 1))
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+struct QuietInlineLinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
+    private struct Label: View {
+        let configuration: Configuration
+        @State private var hover = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+            configuration.label
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.09 : hover ? 0.05 : 0)))
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
                 .onHover { hover = $0 }
         }
     }
@@ -658,6 +850,85 @@ struct AmountField: NSViewRepresentable {
     }
 }
 
+/// Compact sliding toggle between money out (−) and money in (+). Responds on pointer-down.
+private struct DirectionSwitch: View {
+    @Binding var spent: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let optionWidth: CGFloat = 26
+
+    var body: some View {
+        let index = spent ? 0 : 1
+        HStack(spacing: 0) {
+            Image(systemName: "minus")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(spent ? Palette.ink : Palette.muted)
+                .frame(width: optionWidth, height: 24)
+            Image(systemName: "plus")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(spent ? Palette.muted : Palette.onAccent)
+                .frame(width: optionWidth, height: 24)
+        }
+        .background(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                .fill(spent ? (colorScheme == .dark ? Color.white.opacity(0.18) : Color.white) : Palette.accent)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0 : (spent ? 0.10 : 0.12)), radius: 1.5, y: 1)
+                .frame(width: optionWidth, height: 24)
+                .offset(x: optionWidth * CGFloat(index))
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            let nextSpent = drag.location.x < optionWidth
+            guard nextSpent != spent else { return }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) { spent = nextSpent }
+        })
+        .padding(2)
+        // Concentric: inner thumb 6.5 + padding 2 = outer 8.5.
+        .background(RoundedRectangle(cornerRadius: 8.5, style: .continuous).fill(Color.primary.opacity(0.065)))
+        .fixedSize()
+        .help(spent ? "Money out. Click +, or type +, for money in." : "Money in. Click −, or type −, for money out.")
+        .accessibilityElement()
+        .accessibilityLabel(spent ? "Spent" : "Got money")
+        .accessibilityHint("Switches between money out and money in")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) { spent.toggle() }
+        }
+    }
+}
+
+/// Subtle pill button used inside the Composer's bottom metadata row.
+private struct ComposerChipStyle: ButtonStyle {
+    var tinted: Color? = nil
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration, tinted: tinted) }
+    private struct Label: View {
+        let configuration: Configuration
+        let tinted: Color?
+        @State private var hover = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+            configuration.label
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(tinted ?? Palette.muted)
+                .padding(.leading, 7)
+                .padding(.trailing, 9)
+                .padding(.vertical, 4)
+                .background {
+                    if let tinted {
+                        shape.fill(tinted.opacity(configuration.isPressed ? 0.18 : hover ? 0.15 : 0.11))
+                    } else {
+                        shape.fill(Color.primary.opacity(configuration.isPressed ? 0.10 : hover ? 0.06 : 0.035))
+                    }
+                }
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
+    }
+}
+
 /// Amount-first entry, shared by the menu and the window: direction, a large amount, then what it was for.
 struct Composer: View {
     @EnvironmentObject var store: Store
@@ -666,93 +937,260 @@ struct Composer: View {
     var showSaveTitle = false
     var onMore: (() -> Void)? = nil
     @State private var amountFocused = false
+    @State private var pickingDate = false
     @FocusState private var labelFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var canSave: Bool { Money.parse(state.amount) != nil }
+    private var isFocused: Bool { amountFocused || labelFocused }
     private var categories: [PocketCore.Category] { state.spent ? Categories.spending : Categories.income }
-    private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.25, bounce: 0) }
+    private var spring: Animation? { reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1) }
+    private var hasScheduleOverride: Bool { state.frequency != .once || state.day != store.today }
+
+    private var dateLabel: String {
+        let d = state.day
+        if d == store.today { return "Today" }
+        if d == store.today.adding(days: -1) { return "Yesterday" }
+        if d == store.today.adding(days: 1) { return "Tomorrow" }
+        return d.localDate.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    private var scheduleChipTitle: String {
+        switch (state.frequency != .once, state.day != store.today) {
+        case (false, false): "Date & repeat"
+        case (false, true): dateLabel
+        case (true, false): state.frequency.name
+        case (true, true): "\(state.frequency.name) · \(dateLabel)"
+        }
+    }
+
+    private var placeholderNS: NSColor {
+        NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return dark ? NSColor(white: 0.45, alpha: 1) : NSColor(red: 0.62, green: 0.61, blue: 0.59, alpha: 1)
+        }
+    }
 
     var body: some View {
+        let amountTextColor: NSColor = state.spent ? NSColor(Palette.ink) : NSColor(Palette.accent)
+        let borderColor: Color? = state.error != nil ? Palette.negative : isFocused ? Palette.accent.opacity(0.78) : nil
+        let borderWidth: CGFloat = (state.error != nil || isFocused) ? 1.25 : 1
+
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button { withAnimation(spring) { state.spent.toggle() } } label: {
-                    Image(systemName: state.spent ? "minus" : "plus")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(state.spent ? Color.primary : Color.white)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(state.spent ? Color.primary.opacity(0.08) : Palette.accent))
-                        .contentTransition(.symbolEffect(.replace))
+                DirectionSwitch(spent: $state.spent)
+                HStack(spacing: 2) {
+                    Text(store.money.symbol)
+                        .font(.system(size: (amountSize * 0.78).rounded(), weight: .semibold, design: .rounded))
+                        .foregroundStyle(state.spent ? Palette.muted : Palette.accent)
+                        .accessibilityHidden(true)
+                    AmountField(
+                        text: $state.amount,
+                        focused: $amountFocused,
+                        size: amountSize,
+                        placeholder: store.money.placeholder,
+                        textColor: amountTextColor,
+                        placeholderColor: placeholderNS,
+                        showFocusRing: false
+                    ) {
+                        if state.label.trimmed.isEmpty { labelFocused = true } else { save() }
+                    }
+                    .frame(height: (amountSize * 1.32).rounded())
                 }
-                .buttonStyle(PressStyle())
-                .help(state.spent ? "Money out. Click, or type +, for money in." : "Money in. Click, or type -, for money out.")
-                .accessibilityLabel(state.spent ? "Spent" : "Got money")
-                .accessibilityHint("Switches between money out and money in")
-                Text(store.money.symbol)
-                    .font(.system(size: amountSize, weight: .semibold, design: .rounded))
-                    .foregroundStyle(state.spent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Palette.accent))
-                AmountField(text: $state.amount, focused: $amountFocused, size: amountSize, placeholder: store.money.placeholder) {
-                    if state.label.trimmed.isEmpty { labelFocused = true } else { save() }
-                }
-                .frame(height: (amountSize * 1.4).rounded())
                 if canSave && !showSaveTitle {
                     Button(action: save) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: amountSize * 0.93))
+                            .font(.system(size: amountSize * 0.9))
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color.white, Palette.accent)
+                            .foregroundStyle(Palette.onAccent, Palette.accent)
                     }
                     .buttonStyle(PressStyle())
                     .keyboardShortcut(.defaultAction)
                     .help(state.spent ? "Add spending · Return" : "Add money in · Return")
                     .accessibilityLabel(state.spent ? "Add spending" : "Add money in")
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
+            .padding(.horizontal, 12)
+            .padding(.top, 9)
+            .padding(.bottom, 7)
             .animation(spring, value: canSave)
-            Rectangle().fill(Palette.line).frame(height: 1).padding(.leading, 44)
+
+            Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 12)
+
+            TextField(
+                "",
+                text: $state.label,
+                prompt: Text(state.spent ? "What was it for?" : "Where's it from?").foregroundStyle(Palette.placeholder)
+            )
+                .font(.system(size: 13.5))
+                .foregroundStyle(Palette.ink)
+                .textFieldStyle(.plain)
+                .focused($labelFocused)
+                .onSubmit(save)
+                .accessibilityLabel("Description")
+                .padding(.horizontal, 12)
+                .padding(.top, 9)
+                .padding(.bottom, 7)
+
             HStack(spacing: 8) {
                 categoryMenu
-                TextField(state.spent ? "What was it for?" : "Where's it from?", text: $state.label)
-                    .textFieldStyle(.plain)
-                    .focused($labelFocused)
-                    .onSubmit(save)
-                    .accessibilityLabel("Description")
+                Spacer(minLength: 4)
+                Button {
+                    withAnimation(spring) { state.showDetails.toggle() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: state.frequency != .once ? "repeat" : "calendar")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(scheduleChipTitle)
+                            .lineLimit(1)
+                        Image(systemName: state.showDetails ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .opacity(0.65)
+                    }
+                }
+                .buttonStyle(ComposerChipStyle(tinted: (hasScheduleOverride || state.showDetails) ? Palette.accent : nil))
+                .help("Choose a date or repeat schedule right here")
+                .accessibilityLabel("Date and repeat, \(scheduleChipTitle)")
             }
-            .padding(.horizontal, 10).padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .padding(.bottom, (showSaveTitle || state.showDetails) ? 8 : 9)
+            .padding(.top, 1)
+
+            if state.showDetails {
+                inlineScheduleDrawer
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             if showSaveTitle {
                 Button(state.spent ? "Add expense" : "Add money in", action: save)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AccentButtonStyle(fullWidth: true))
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
-                    .padding(.horizontal, 12).padding(.bottom, 9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let onMore {
-                HStack {
-                    Spacer()
-                    Button(action: onMore) {
-                        Label("Date & repeat", systemImage: "calendar")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help("Open the entry form to choose a date, category or repeat schedule")
-                    .accessibilityHint("Opens the full entry form and keeps what you have typed")
-                }
-                .padding(.horizontal, 12).padding(.bottom, 9)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
             }
         }
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
+        .modifier(SurfaceElevationModifier(
+            radius: 14,
+            borderColor: borderColor,
+            borderWidth: borderWidth,
+            focusRingColor: state.error != nil ? Palette.negative : isFocused ? Palette.accent : nil
+        ))
         .animation(spring, value: state.spent)
+        .animation(spring, value: state.showDetails)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isFocused)
         .onChange(of: state.focusAmount) { _, _ in amountFocused = true }
         .onAppear { state.store = store }
     }
 
+    private var inlineScheduleDrawer: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 12)
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(state.frequency == .once ? "Date" : "Starts")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Palette.muted)
+                    Spacer(minLength: 8)
+                    Button { pickingDate = true } label: {
+                        HStack(spacing: 5) {
+                            Text(dateLabel)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(Palette.ink)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(state.frequency == .once ? "Date" : "Starts") \(state.date.formatted(date: .long, time: .omitted))")
+                    .popover(isPresented: $pickingDate, arrowEdge: .bottom) {
+                        DayCalendar(label: "Date", date: Binding(
+                            get: { state.date },
+                            set: { state.date = $0; state.dateTouched = true; pickingDate = false }
+                        ))
+                        .padding(12)
+                        .presentationBackground(Palette.surface)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Text("Repeat")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Palette.muted)
+                    Spacer(minLength: 8)
+                    Menu {
+                        ForEach(Frequency.allCases) { f in
+                            Button {
+                                withAnimation(spring) { state.frequency = f }
+                            } label: {
+                                if state.frequency == f {
+                                    Label(f.name, systemImage: "checkmark")
+                                } else {
+                                    Text(f.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(state.frequency.name)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(state.frequency == .once ? Palette.ink : Palette.accent)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            (state.frequency == .once ? Color.primary.opacity(0.05) : Palette.accent.opacity(0.11)),
+                            in: RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        )
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("Repeat, \(state.frequency.name)")
+                }
+
+                if state.isPlanned {
+                    HStack(spacing: 6) {
+                        Toggle(isOn: Binding(
+                            get: { state.confirm },
+                            set: { state.confirm = $0; state.confirmTouched = true }
+                        )) {
+                            Text("Ask me before logging")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        Spacer(minLength: 4)
+                        if let onMore {
+                            Button("More…", action: onMore)
+                                .buttonStyle(AccentLinkButtonStyle())
+                                .font(.system(size: 12))
+                                .help("Open full entry options in the Pocket window")
+                        }
+                    }
+                    .padding(.top, 1)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 9)
+            .padding(.bottom, 10)
+        }
+    }
+
     private var categoryMenu: some View {
-        Menu {
+        let chosen = state.category.flatMap(Categories.find)
+        let tint: Color? = chosen.map { Categories.tint($0.id, cents: state.spent ? -1 : 1) }
+        return Menu {
             ForEach(categories) { c in
                 Button { state.category = c.id; state.categoryTouched = true } label: { Label(c.name, systemImage: c.symbol) }
             }
@@ -760,21 +1198,29 @@ struct Composer: View {
             Button("No category") { state.category = nil; state.categoryTouched = true }
             if let onMore {
                 Divider()
-                Button("Date, repeat and more…", action: onMore)
+                Button("Open full form…", action: onMore)
             }
         } label: {
-            CategoryIcon(category: state.category, cents: state.spent ? -1 : 1, size: 26, placeholder: "tag")
+            HStack(spacing: 5) {
+                Image(systemName: chosen?.symbol ?? "tag")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(chosen?.name ?? "Category")
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .opacity(0.65)
+            }
         }
         .menuStyle(.button)
-        .buttonStyle(PressStyle())
+        .buttonStyle(ComposerChipStyle(tinted: tint))
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(state.category.map(Categories.name) ?? "Category")
-        .accessibilityLabel("Category, " + (state.category.map(Categories.name) ?? "none"))
+        .help(chosen?.name ?? "Choose a category")
+        .accessibilityLabel("Category, " + (chosen?.name ?? "none"))
     }
 
     private func save() {
-        state.date = Date()
+        if !state.dateTouched { state.date = Date() }
         if state.label.trimmed.isEmpty && Money.parse(state.amount) != nil {
             labelFocused = true
             state.error = state.spent ? "Say what it was for." : "Say where it's from."

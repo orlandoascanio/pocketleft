@@ -70,6 +70,7 @@ final class EditorState: ObservableObject {
     @Published var subscription: Bool?
     @Published var categoryTouched = false
     @Published var date = Date()
+    @Published var dateTouched = false
     @Published var times = ""
     @Published var confirm = false
     @Published var confirmTouched = false
@@ -133,6 +134,7 @@ final class EditorState: ObservableObject {
         subscription = nil
         categoryTouched = false
         date = Date()
+        dateTouched = false
         times = ""
         confirm = false
         confirmTouched = false

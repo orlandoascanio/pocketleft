@@ -5,14 +5,22 @@ struct HistoryView: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var query: EntryQuery
+    var title: String = "History"
     var onEdit: (EditTarget) -> Void
 
     @State private var pendingDelete: Entry?
     @State private var exportMessage: String?
     @State private var choosingDates = false
+    @State private var showSearch = false
+    @State private var showFilters = false
     @State private var historySnapshot = HistorySnapshot()
     @State private var historyLimit = 100
     @FocusState private var searchFocused: Bool
+
+    private var hasActiveFilters: Bool {
+        query.kind != .all || query.category != nil || query.from != nil || query.to != nil
+    }
+    private var controlsVisible: Bool { showSearch || showFilters || !query.text.isEmpty }
 
     var body: some View {
         history
@@ -40,83 +48,171 @@ struct HistoryView: View {
         let groups = historySnapshot.grouped(limit: historyLimit)
         let yesterday = store.today.adding(days: -1)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "History", meta: query.isEmpty ? nil : resultsMeta(shown)).padding(.top, 6)
-            if !all.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        searchField
-                        filterMenus
-                        historyActions(shown)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            searchField
-                            historyActions(shown)
-                        }
-                        HStack(spacing: 8) { filterMenus }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title)
+                        .font(.display(17, .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    if !query.isEmpty {
+                        Text(resultsMeta(shown))
+                            .font(.callout)
+                            .foregroundStyle(Palette.muted)
+                            .monospacedDigit()
                     }
                 }
-                .background {
-                    Button("Search History") { searchFocused = true }
-                        .keyboardShortcut("f", modifiers: .command)
-                        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                Spacer(minLength: 8)
+                if !all.isEmpty {
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+                                if showSearch && query.text.isEmpty {
+                                    showSearch = false
+                                    searchFocused = false
+                                } else {
+                                    showSearch = true
+                                    DispatchQueue.main.async { searchFocused = true }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text("Search")
+                            }
+                        }
+                        .buttonStyle(HistoryToolPillStyle(active: showSearch || !query.text.isEmpty))
+                        .help("Search history · ⌘F")
+
+                        Button {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+                                showFilters.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "line.3.horizontal.decrease")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text("Filter")
+                                if hasActiveFilters {
+                                    Circle().fill(Palette.accent).frame(width: 5, height: 5)
+                                }
+                            }
+                        }
+                        .buttonStyle(HistoryToolPillStyle(active: showFilters || hasActiveFilters))
+                        .help("Filter by activity type, category, or date range")
+
+                        exportButton(shown)
+                    }
                 }
             }
-            if let exportMessage { Text(exportMessage).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 4) }
+            .padding(.horizontal, 4)
+            .background {
+                Button("Search History") {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) { showSearch = true }
+                    DispatchQueue.main.async { searchFocused = true }
+                }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+
+            if !all.isEmpty && controlsVisible {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        if showSearch || !query.text.isEmpty { searchField }
+                        if showFilters { filterMenus }
+                        clearFilterButton
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        if showSearch || !query.text.isEmpty {
+                            HStack(spacing: 8) {
+                                searchField
+                                clearFilterButton
+                            }
+                        }
+                        if showFilters {
+                            HStack(spacing: 8) {
+                                filterMenus
+                                if !(showSearch || !query.text.isEmpty) { clearFilterButton }
+                            }
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            if let exportMessage {
+                Text(exportMessage).font(.callout).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+            }
             if groups.isEmpty {
                 Text(all.isEmpty ? "Nothing here yet. Add your first entry to get started." : "Nothing matches. Try other words or clear the filters.")
-                    .foregroundStyle(.secondary).padding(.vertical, 20).frame(maxWidth: .infinity)
+                    .font(.callout)
+                    .foregroundStyle(Palette.muted)
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: .infinity)
             }
             ForEach(groups, id: \.day) { day, entries in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(day == store.today ? "Today" : day == yesterday ? "Yesterday"
                              : day.localDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                            .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
                         Spacer()
                         let net = historySnapshot.netByDay[day] ?? 0
                         Text(store.money.string(net, signed: true))
-                            .font(.callout).monospacedDigit()
-                            .foregroundStyle(net > 0 ? Palette.accent : Color.secondary)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(net > 0 ? Palette.accent : Palette.muted)
                     }
                     .padding(.horizontal, 6)
                     Card {
-                        ForEach(entries) { e in
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, e in
                             let left = after[e.id] ?? 0
                             Button { onEdit(EditTarget(kind: .entry(e))) } label: {
-                            MoneyRow(category: e.category, title: e.label,
-                                     note: [e.category.map(Categories.name), e.ruleID != nil ? "Scheduled payment" : nil]
+                                MoneyRow(
+                                    category: e.category,
+                                    title: e.label,
+                                    note: [e.category.map(Categories.name), e.ruleID != nil ? "Scheduled payment" : nil]
                                         .compactMap { $0 }.joined(separator: " · "),
-                                     cents: e.cents, rightNote: "left \(store.money.string(left))", rightNegative: left < 0)
+                                    cents: e.cents,
+                                    rightNote: "left \(store.money.string(left))",
+                                    rightNegative: left < 0
+                                )
                             }
-                                .buttonStyle(.plain)
-                                .help("Edit \(e.label)")
-                                .accessibilityHint("Open to edit this entry")
-                                .contextMenu {
-                                    Button("Edit…") { onEdit(EditTarget(kind: .entry(e))) }
-                                    if store.canSaveAsPreset(e) {
-                                        Button("Save as Quick-Add Button") { store.saveAsPreset(e.id) }
-                                    }
-                                    if let suggestion = store.ledger.subscriptionSuggestion(for: e, today: store.today) {
-                                        Button(suggestion.rule == nil ? "Add to Subscriptions…" : "Show in Subscriptions") {
-                                            if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
-                                            else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
-                                        }
-                                    }
-                                    Divider()
-                                    Button("Delete…", role: .destructive) { pendingDelete = e }
+                            .buttonStyle(.plain)
+                            .help("Edit \(e.label)")
+                            .accessibilityHint("Open to edit this entry")
+                            .contextMenu {
+                                Button("Edit…") { onEdit(EditTarget(kind: .entry(e))) }
+                                if store.canSaveAsPreset(e) {
+                                    Button("Save as Quick-Add Button") { store.saveAsPreset(e.id) }
                                 }
-                                .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
+                                if let suggestion = store.ledger.subscriptionSuggestion(for: e, today: store.today) {
+                                    Button(suggestion.rule == nil ? "Add to Subscriptions…" : "Show in Subscriptions") {
+                                        if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
+                                        else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
+                                    }
+                                }
+                                Divider()
+                                Button("Delete…", role: .destructive) { pendingDelete = e }
+                            }
+                            .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
+                            if index < entries.count - 1 {
+                                Rectangle()
+                                    .fill(Palette.line)
+                                    .frame(height: 1)
+                                    .padding(.leading, 53)
+                                    .padding(.trailing, 10)
+                            }
                         }
                     }
                 }
             }
             if shown.count > historyLimit {
                 Button("Show \(min(100, shown.count - historyLimit)) more") { historyLimit += 100 }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(HistoryControlStyle())
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.ledger.entries.count)
@@ -128,22 +224,38 @@ struct HistoryView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search history", text: $query.text, prompt: Text("Search history"))
-                .textFieldStyle(.plain)
-                .focused($searchFocused)
-                .onExitCommand { query.text = ""; searchFocused = false }
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.muted)
+            TextField(
+                "",
+                text: $query.text,
+                prompt: Text("Search history").foregroundStyle(Palette.placeholder)
+            )
+            .font(.system(size: 13))
+            .foregroundStyle(Palette.ink)
+            .textFieldStyle(.plain)
+            .focused($searchFocused)
+            .onExitCommand { query.text = ""; searchFocused = false }
             if !query.text.isEmpty {
-                Button { query.text = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.tertiary)
-                    .accessibilityLabel("Clear search")
+                Button { query.text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                }
+                .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 10)
-        .frame(minWidth: 180, minHeight: 32)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(searchFocused ? Palette.accent : Palette.line))
+        .frame(minWidth: 180, minHeight: 34)
+        .modifier(SurfaceElevationModifier(
+            radius: 9,
+            borderColor: searchFocused ? Palette.accent.opacity(0.78) : nil,
+            borderWidth: searchFocused ? 1.25 : 1,
+            focusRingColor: searchFocused ? Palette.accent : nil
+        ))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: searchFocused)
         .help("Search labels, categories and amounts · ⌘F")
     }
 
@@ -204,34 +316,40 @@ struct HistoryView: View {
     }
 
     private func filterLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon).accessibilityHidden(true)
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .accessibilityHidden(true)
             Text(title)
             Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 8.5, weight: .bold))
+                .opacity(0.6)
                 .accessibilityHidden(true)
         }
     }
 
-    private func historyActions(_ shown: [Entry]) -> some View {
-        HStack(spacing: 8) {
-            if !query.isEmpty {
-                Button("Clear filters") { query = EntryQuery() }
-                    .buttonStyle(HistoryControlStyle())
-                    .help("Clear the search and all History filters")
-            }
-            Button {
-                exportMessage = saveCSV(store, entries: shown, name: "Pocket \(query.isEmpty ? "" : "search ")\(store.today.iso)")
-            } label: {
-                Label("CSV", systemImage: "arrow.down.to.line")
-            }
-            .buttonStyle(HistoryControlStyle())
-            .help(query.isEmpty ? "Export History as CSV" : "Export these \(shown.count) entries as CSV")
-            .accessibilityLabel("Export as CSV")
-            .disabled(shown.isEmpty)
+    @ViewBuilder
+    private var clearFilterButton: some View {
+        if !query.isEmpty {
+            Button("Clear") { query = EntryQuery() }
+                .buttonStyle(AccentLinkButtonStyle())
+                .fixedSize()
+                .help("Clear the search and all History filters")
         }
-        .fixedSize()
+    }
+
+    private func exportButton(_ shown: [Entry]) -> some View {
+        Button {
+            exportMessage = saveCSV(store, entries: shown, name: "Pocket \(query.isEmpty ? "" : "search ")\(store.today.iso)")
+        } label: {
+            Image(systemName: "arrow.down.to.line")
+                .font(.system(size: 11.5, weight: .semibold))
+        }
+        .buttonStyle(HistoryToolPillStyle(active: false))
+        .help(query.isEmpty ? "Export History as CSV" : "Export these \(shown.count) entries as CSV")
+        .accessibilityLabel("Export as CSV")
+        .disabled(shown.isEmpty)
+        .opacity(shown.isEmpty ? 0.45 : 1)
     }
 
     private var datesPopover: some View {
@@ -252,6 +370,30 @@ struct HistoryView: View {
     }
 }
 
+private struct HistoryToolPillStyle: ButtonStyle {
+    var active = false
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration, active: active) }
+    private struct Label: View {
+        let configuration: Configuration
+        let active: Bool
+        @State private var hover = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            configuration.label
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(active ? Palette.accent : (hover ? Palette.ink : Palette.muted))
+                .padding(.horizontal, 9)
+                .frame(height: 27)
+                .background(shape.fill(active ? Palette.accent.opacity(hover ? 0.14 : 0.10) : Color.primary.opacity(configuration.isPressed ? 0.10 : hover ? 0.07 : 0.045)))
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
+    }
+}
+
 private struct HistoryControlStyle: ButtonStyle {
     var active = false
 
@@ -263,29 +405,39 @@ private struct HistoryControlStyle: ButtonStyle {
         let configuration: Configuration
         let active: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var hovering = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 8)
+            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
             configuration.label
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(active ? Palette.accent : Color.primary)
-                .padding(.horizontal, 9)
-                .frame(minHeight: 32)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(active ? Palette.accent : Palette.ink)
+                .padding(.leading, 9)
+                .padding(.trailing, 8)
+                .frame(minHeight: 34)
                 .background {
-                    shape.fill(Palette.surface)
-                    shape.fill((active ? Palette.accent : Color.primary).opacity(tintOpacity))
+                    shape.fill(active ? Palette.accent.opacity(hovering ? 0.14 : 0.09) : Palette.surface)
+                    if !active {
+                        shape.fill(Color.primary.opacity(configuration.isPressed ? 0.08 : hovering ? 0.035 : 0))
+                    } else if configuration.isPressed {
+                        shape.fill(Palette.accent.opacity(0.08))
+                    }
                 }
-                .overlay(shape.strokeBorder(active ? Palette.accent.opacity(0.24) : Palette.line))
+                .overlay(
+                    shape.strokeBorder(
+                        active ? Palette.accent.opacity(0.24)
+                            : (colorScheme == .dark ? Color.white.opacity(hovering ? 0.14 : 0.09) : Color.black.opacity(hovering ? 0.12 : 0.07)),
+                        lineWidth: 1
+                    )
+                )
+                .shadow(color: (colorScheme == .dark || active) ? .clear : .black.opacity(0.04), radius: 2, y: 1)
                 .contentShape(shape)
-                .opacity(isEnabled ? 1 : 0.48)
+                .opacity(isEnabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
                 .onHover { hovering = $0 }
-        }
-
-        private var tintOpacity: Double {
-            if configuration.isPressed { return 0.16 }
-            if hovering && isEnabled { return 0.09 }
-            return active ? 0.05 : 0
         }
     }
 }

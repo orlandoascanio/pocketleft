@@ -18,78 +18,148 @@ struct SyncSection: View {
     }
 
     private var local: some View {
-        Section {
-            LabeledContent {
+        SettingsGroup(title: "Sync") {
+            SettingsRow(
+                title: "Use Pocket on your phone too",
+                subtitle: "Your entries sync with the Pocket web app. This Mac keeps a full copy and works offline."
+            ) {
                 Button("Connect…") { connecting = true }
-            } label: {
-                Text("Use Pocket on your phone too")
-                Text("Your entries sync with the Pocket web app. This Mac keeps a full copy and works offline.")
+                    .buttonStyle(SettingsButtonStyle(tone: .accent))
             }
-        } header: {
-            Text("Sync")
         }
         .sheet(isPresented: $connecting) { ConnectSheet() }
     }
 
     @ViewBuilder private var connected: some View {
-        Section {
-            LabeledContent("Status") { SyncStatusLabel() }
-            LabeledContent("Server", value: store.server == .original ? "Pocket" : store.server.host)
-            LabeledContent("Phone and web") {
+        SettingsGroup(
+            title: "Sync",
+            footer: store.outbox.isEmpty
+                ? "Your account is the main copy; this Mac keeps a full copy in Application Support and works offline."
+                : "Sending what's on this Mac to your account. It keeps going after a lost connection.",
+            accessory: {
+                Button { Task { await store.syncNow() } } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                }
+                .buttonStyle(RoundButtonStyle(size: 24))
+                .help("Sync now")
+                .accessibilityLabel("Sync now")
+            }
+        ) {
+            SettingsRow(title: "Status") { SyncStatusLabel().font(.system(size: 13)) }
+            SettingsDivider()
+            SettingsRow(title: "Server") {
+                Text(store.server == .original ? "Pocket" : store.server.host)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.muted)
+            }
+            SettingsDivider()
+            SettingsRow(title: "Phone and web") {
                 Link("Open Web App", destination: store.server.webLink(code: nil, currency: store.ledger.currency))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.accent)
             }
             ForEach(store.outbox) { op in
-                LabeledContent {
-                    HStack {
-                        if op.needsReview { Button("Retry…") { store.retry(op.id) } }
-                        Button("Discard") { store.discard(op.id) }
-                    }
-                } label: {
-                    Label {
+                SettingsDivider()
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: op.needsReview ? "exclamationmark.triangle" : "icloud.and.arrow.up")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(op.needsReview ? Palette.cautionIcon : Palette.muted)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(op.label)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(Palette.ink)
                         Text(op.needsReview ? (op.message ?? "Check before retrying.") : "Waiting to sync")
-                    } icon: {
-                        Image(systemName: op.needsReview ? "exclamationmark.triangle" : "icloud.and.arrow.up")
-                            .foregroundStyle(op.needsReview ? Color.orange : Color.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        if op.needsReview {
+                            Button("Retry…") { store.retry(op.id) }
+                                .buttonStyle(SettingsButtonStyle(tone: .accent))
+                        }
+                        Button("Discard") { store.discard(op.id) }
+                            .buttonStyle(SettingsButtonStyle(tone: .destructive))
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
             }
-        } header: {
-            HStack {
-                Text("Sync")
-                Spacer()
-                Button { Task { await store.syncNow() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Sync now")
-            }
-        } footer: {
-            Text(store.outbox.isEmpty
-                 ? "Your account is the main copy; this Mac keeps a full copy in Application Support and works offline."
-                 : "Sending what's on this Mac to your account. It keeps going after a lost connection.")
         }
-        Section {
-            if devices == nil { HStack { ProgressView().controlSize(.small); Text("Loading devices…").foregroundStyle(.secondary) } }
+
+        SettingsGroup(
+            title: "Devices",
+            footer: error == nil ? "A removed device is locked out until you pair it again." : nil
+        ) {
+            if devices == nil {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading devices…")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                SettingsDivider()
+            }
             if devices?.master == true {
-                LabeledContent { EmptyView() } label: { Label("Main key", systemImage: "key") }
+                HStack(spacing: 10) {
+                    Image(systemName: "key")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Palette.accent)
+                        .frame(width: 22)
+                    Text("Main key")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                SettingsDivider()
             }
             ForEach(devices?.devices ?? []) { d in
-                LabeledContent {
-                    Button("Remove…") { removing = d }
-                } label: {
-                    Label {
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: (d.name ?? "").range(of: "phone|ipad|android", options: [.regularExpression, .caseInsensitive]) != nil ? "iphone" : "laptopcomputer")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text((d.name ?? "Device") + (d.this ? " (this Mac)" : ""))
-                        if let seen = d.last_seen.flatMap(Self.date) { Text("Active \(seen.formatted(.relative(presentation: .named)))") }
-                    } icon: {
-                        Image(systemName: (d.name ?? "").range(of: "phone|ipad|android", options: [.regularExpression, .caseInsensitive]) != nil ? "iphone" : "laptopcomputer")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(Palette.ink)
+                        if let seen = d.last_seen.flatMap(Self.date) {
+                            Text("Active \(seen.formatted(.relative(presentation: .named)))")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Palette.muted)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Remove…") { removing = d }
+                        .buttonStyle(SettingsButtonStyle())
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                SettingsDivider()
             }
-            LabeledContent("Add another device") { Button("Pair…") { pairing = true } }
-            LabeledContent("This Mac") { Button("Disconnect…", role: .destructive) { confirmDisconnect = true } }
-        } header: {
-            Text("Devices")
-        } footer: {
-            if let error { Text(error).foregroundStyle(Palette.negative) }
-            else { Text("A removed device is locked out until you pair it again.") }
+            SettingsRow(title: "Add another device") {
+                Button("Pair…") { pairing = true }
+                    .buttonStyle(SettingsButtonStyle(tone: .accent))
+            }
+            SettingsDivider()
+            SettingsRow(title: "This Mac") {
+                Button("Disconnect…") { confirmDisconnect = true }
+                    .buttonStyle(SettingsButtonStyle(tone: .destructive))
+            }
+            if let error {
+                SettingsDivider()
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.negative)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+            }
         }
         .task { await loadDevices() }
         .sheet(isPresented: $pairing) { PairSheet() }

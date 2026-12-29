@@ -70,6 +70,7 @@ struct MainWindow: View {
     @State private var editTarget: EditTarget?
     @State private var query = EntryQuery()
     @State private var waitingExpanded = false
+    @State private var composerOpen = false
     @State private var scrollTarget: String?
     @State private var hoveredSection: AppSection?
     @FocusState private var focusedSection: AppSection?
@@ -118,7 +119,7 @@ struct MainWindow: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else {
                 switch section {
-                case .overview: OverviewView(editor: editor, query: $query, waitingExpanded: $waitingExpanded, scrollTarget: $scrollTarget, onEdit: { editTarget = $0 })
+                case .overview: OverviewView(editor: editor, query: $query, waitingExpanded: $waitingExpanded, composerOpen: $composerOpen, scrollTarget: $scrollTarget, onEdit: { editTarget = $0 })
                 case .plan: PlanView(onEdit: { editTarget = $0 })
                 case .subscriptions: SubscriptionsView(onEdit: { editTarget = $0 })
                 case .insights: InsightsView(onEdit: { editTarget = $0 })
@@ -134,7 +135,33 @@ struct MainWindow: View {
         .toolbarBackground(Palette.bg, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
         .toolbar {
-            if section != .subscriptions {
+            if section == .overview {
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) {
+                        composerOpen.toggle()
+                    }
+                    if composerOpen {
+                        scrollTarget = "entry"
+                        DispatchQueue.main.async { editor.focusAmount += 1 }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: composerOpen ? "xmark" : "plus")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(composerOpen ? "Close" : "Add")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundStyle(composerOpen ? Palette.ink : Palette.onAccent)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule().fill(composerOpen ? Color.primary.opacity(0.08) : Palette.accent)
+                    )
+                }
+                .buttonStyle(PressStyle())
+                .help(composerOpen ? "Hide quick entry" : "Add spending or money in · ⌘N")
+                .disabled(store.loadError != nil)
+            } else if section != .subscriptions {
                 Button(action: newEntry) { Label("New Entry", systemImage: "plus") }
                     .help("New entry with date, category and repeat · ⌘N")
                     .disabled(store.loadError != nil)
@@ -226,6 +253,7 @@ struct MainWindow: View {
         case .firstEntry:
             section = .overview
             query = EntryQuery()
+            composerOpen = true
             scrollTarget = "entry"
             DispatchQueue.main.async {
                 editor.reset()
@@ -233,6 +261,7 @@ struct MainWindow: View {
             }
         case .quickAdd(let preset):
             section = .overview
+            composerOpen = true
             scrollTarget = "entry"
             // After the switch, so the Overview's amount field exists to take focus.
             DispatchQueue.main.async { editor.start(from: preset) }
@@ -297,28 +326,50 @@ struct OverviewView: View {
     let editor: EditorState
     @Binding var query: EntryQuery
     @Binding var waitingExpanded: Bool
+    @Binding var composerOpen: Bool
     @Binding var scrollTarget: String?
     var onEdit: (EditTarget) -> Void
 
+    @State private var width: CGFloat = 760
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var showComposer: Bool { composerOpen || !store.hasRecordedEntries }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    hero
-                    if store.saveError != nil { SaveFailureView() }
-                    OverviewComposerSection(editor: editor, onEdit: onEdit)
-                        .frame(maxWidth: 520, alignment: .leading)
-                        .id("entry")
-                    if store.showSharePrompt { SharePromptView().frame(maxWidth: 520, alignment: .leading) }
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        hero
+                        if store.saveError != nil { SaveFailureView() }
+                        if showComposer {
+                            OverviewComposerSection(editor: editor, onEdit: onEdit)
+                                .id("entry")
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if store.receipt != nil && !showComposer {
+                            EntryReceiptView { store.windowRequest = $0 }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if store.loadError == nil {
+                            OverviewBentoGrid(
+                                wide: width >= 580,
+                                onOpenPlan: { store.windowRequest = .section(.plan) },
+                                onOpenCategories: { store.windowRequest = .section(.insights) }
+                            )
+                        }
+                        if store.showSharePrompt { SharePromptView() }
+                    }
                     if !store.waiting.isEmpty { waiting.id("waiting") }
-                    HistoryView(query: $query, onEdit: onEdit).id("history")
+                    HistoryView(query: $query, title: "Recent activity", onEdit: onEdit).id("history")
                 }
-                .frame(maxWidth: 700)
+                .frame(maxWidth: 760)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .padding(.horizontal, 32).padding(.vertical, 24)
                 .frame(maxWidth: .infinity)
             }
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1), value: showComposer)
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1), value: store.receipt?.text)
             .onChange(of: scrollTarget) { _, target in
                 guard let target else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(target, anchor: .top) }
@@ -328,51 +379,77 @@ struct OverviewView: View {
                 if let target = scrollTarget { proxy.scrollTo(target, anchor: .top); scrollTarget = nil }
             }
         }
-
     }
 
     private var hero: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Money left").font(.title3).foregroundStyle(.secondary)
-                Text(store.loadError == nil ? store.money.string(store.balance) : "—")
-                    .font(.display(60, .bold)).tracking(-1.2)
+                Text("Money left")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                if store.loadError == nil {
+                    store.money.quietCents(
+                        store.balance,
+                        size: 52,
+                        weight: .bold,
+                        color: store.balance < 0 ? Palette.negative : Palette.ink,
+                        quiet: store.balance < 0 ? Palette.negative.opacity(0.75) : Palette.muted
+                    )
                     .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.45)
                     .accessibilityLabel("Money left")
-                    .accessibilityValue(store.loadError == nil ? store.money.string(store.balance) : "Unavailable until your saved data can be opened")
+                    .accessibilityValue(store.money.string(store.balance))
                     .contentTransition(.numericText(value: Double(store.balance)))
-                    .foregroundStyle(store.balance < 0 ? Palette.negative : Color.primary)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: store.balance)
+                    .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 1), value: store.balance)
+                } else {
+                    Text("—")
+                        .font(.display(52, .bold))
+                        .foregroundStyle(Palette.muted)
+                        .accessibilityLabel("Money left")
+                        .accessibilityValue("Unavailable until your saved data can be opened")
+                }
                 if store.loadError == nil {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 14) { balanceContext }
-                        VStack(alignment: .leading, spacing: 6) { balanceContext }
-                    }
-                    .padding(.top, 2)
+                    heroVerdict
+                        .padding(.top, 3)
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: 12)
-            PocketStage(width: 96)
+            PocketStage(width: 92)
+                .zIndex(1)
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     @ViewBuilder
-    private var balanceContext: some View {
-        Text("\(store.money.string(store.spentThisMonth)) spent this month")
-            .foregroundStyle(.secondary).monospacedDigit().fixedSize()
+    private var heroVerdict: some View {
         if let runway = store.runway {
+            let words = runway.text(store.range)
+            let tone = runway.warn ? Palette.negative : Palette.accent
             Button { store.windowRequest = .section(.plan) } label: {
-                HStack(spacing: 4) {
-                    RunwayLine(runway: runway, range: store.range)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(tone)
+                        .frame(width: 7, height: 7)
+                    HStack(spacing: 4) {
+                        Text(runway.warn ? "At your usual pace, \(words.lead.lowercased())" : words.lead)
+                            .foregroundStyle(Palette.muted)
+                        Text(words.strong)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(tone)
+                    }
                 }
-                .contentShape(Rectangle())
+                .font(.system(size: 13))
+                .lineLimit(1)
             }
-            .buttonStyle(.plain)
-            .help("Open Plan to see the forecast")
+            .buttonStyle(QuietInlineLinkStyle())
+            .padding(.leading, -6)
+            .help("Open Plan to see the full forecast")
+        } else {
+            Text(store.hasRecordedEntries ? "\(store.money.string(store.spentThisMonth)) spent this month" : "Add an expense or income to start tracking.")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.muted)
+                .monospacedDigit()
         }
     }
 
@@ -380,19 +457,18 @@ struct OverviewView: View {
     private var waiting: some View {
         let all = store.waiting
         let shown = waitingExpanded ? all : Array(all.prefix(3))
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Waiting for you", meta: all.count == 1 ? "Did it arrive?" : "\(all.count) payments")
             ForEach(shown) { WaitingCard(occurrence: $0) }
             if all.count > 3 {
                 Button(waitingExpanded ? "Show less" : "Show all \(all.count)") {
-                    withAnimation(reduceMotion ? nil : .snappy) { waitingExpanded.toggle() }
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) { waitingExpanded.toggle() }
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(AccentLinkButtonStyle())
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+                .padding(.vertical, 2)
             }
         }
-        .padding(.top, 6)
     }
 }
 
@@ -405,10 +481,10 @@ private struct OverviewComposerSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !store.hasRecordedEntries {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Keep your balance current").font(.headline)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Keep your balance current").font(.headline).foregroundStyle(Palette.ink)
                     Text("Add an expense or money you received. Your balance updates when you save.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -419,9 +495,9 @@ private struct OverviewComposerSection: View {
                 onEdit(EditTarget(kind: .new(draft)))
             })
             if let error = editor.error {
-                Text(error).font(.callout).foregroundStyle(Palette.negative).padding(.horizontal, 4)
+                Text(error).font(.callout.weight(.medium)).foregroundStyle(Palette.negative).padding(.horizontal, 4)
             }
-            if store.receipt != nil { EntryReceiptView { store.windowRequest = $0 }.padding(.horizontal, 4) }
+            if store.receipt != nil { EntryReceiptView { store.windowRequest = $0 } }
         }
     }
 }
@@ -461,42 +537,53 @@ struct WaitingCard: View {
                 CategoryIcon(category: occurrence.category, cents: occurrence.cents, size: 32,
                              symbol: occurrence.category == nil ? "clock" : nil)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(occurrence.label).fontWeight(.medium).lineLimit(2)
-                    Text(due).font(.caption).foregroundStyle(.secondary)
+                    Text(occurrence.label)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                    Text(due)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Palette.muted)
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                Text(store.money.string(occurrence.cents, signed: true))
-                    .fontWeight(.medium).monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
-                    .foregroundStyle(income ? Palette.accent : Color.primary)
+                waitingAmountText
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
                 if !confirming {
-                    Button("Skip", action: skip)
-                        .help("Skip this payment. It won't count.")
-                        .accessibilityLabel("Skip \(occurrence.label)")
-                    Button(confirmTitle) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { confirming = true } }
-                        .buttonStyle(.borderedProminent)
+                    HStack(spacing: 6) {
+                        Button("Skip", action: skip)
+                            .buttonStyle(WaitingActionButtonStyle(prominent: false))
+                            .help("Skip this payment. It won't count.")
+                            .accessibilityLabel("Skip \(occurrence.label)")
+                        Button(confirmTitle) {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 1)) { confirming = true }
+                        }
+                        .buttonStyle(WaitingActionButtonStyle(prominent: true))
                         .help(income ? "Log it with the amount and date it actually arrived" : "Log it with the amount and date you actually paid")
                         .accessibilityLabel("\(confirmTitle): \(occurrence.label)")
+                    }
                 }
             }
             if confirming {
                 HStack(spacing: 8) {
-                    Text(income ? "Arrived" : "Paid").foregroundStyle(.secondary)
+                    Text(income ? "Arrived" : "Paid").font(.callout).foregroundStyle(Palette.muted)
                     TextField("Amount", text: $amount, prompt: Text(store.money.placeholder))
                         .textFieldStyle(.roundedBorder).frame(width: 110).monospacedDigit()
                         .focused($amountFocused)
                         .amountInput($amount)
                         .accessibilityLabel(income ? "Amount that arrived" : "Amount paid")
                         .onSubmit(confirm)
-                    Text("on").foregroundStyle(.secondary)
+                    Text("on").font(.callout).foregroundStyle(Palette.muted)
                     DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
                         .labelsHidden().accessibilityLabel(income ? "Date it arrived" : "Date paid")
                     Spacer(minLength: 4)
                     Button("Cancel") {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { confirming = false }
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 1)) { confirming = false }
                         error = nil
                     }
-                    Button("Log It", action: confirm).buttonStyle(.borderedProminent)
+                    .buttonStyle(WaitingActionButtonStyle(prominent: false))
+                    Button("Log It", action: confirm)
+                        .buttonStyle(WaitingActionButtonStyle(prominent: true))
                 }
                 .controlSize(.regular)
                 .transition(.opacity)
@@ -505,10 +592,17 @@ struct WaitingCard: View {
             if let error { Text(error).font(.caption).foregroundStyle(Palette.negative) }
         }
         .padding(compact ? 10 : 12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
+        .modifier(SurfaceElevationModifier(radius: 14))
         .accessibilityElement(children: .contain)
         .onAppear { amount = Money.edit(occurrence.cents) }
+    }
+
+    private var waitingAmountText: Text {
+        let color = income ? Palette.accent : Palette.ink
+        let quiet = income ? Palette.accentMuted : Palette.muted
+        let base = store.money.quietCents(occurrence.cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
+        guard income else { return base }
+        return Text("\(Text("+").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(quiet))\(base)")
     }
 
     private func skip() {
@@ -525,5 +619,32 @@ struct WaitingCard: View {
             return
         }
         error = nil
+    }
+}
+
+private struct WaitingActionButtonStyle: ButtonStyle {
+    let prominent: Bool
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration, prominent: prominent) }
+    private struct Label: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @State private var hover = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            configuration.label
+                .font(.system(size: 12.5, weight: prominent ? .semibold : .medium))
+                .foregroundStyle(prominent ? Palette.onAccent : Palette.ink)
+                .padding(.horizontal, 11)
+                .frame(height: 28)
+                .background {
+                    shape.fill(prominent ? Palette.accent : Color.primary.opacity(0.06))
+                    shape.fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hover ? 0.06 : 0))
+                }
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
     }
 }

@@ -215,24 +215,51 @@ struct PocketFront: View {
     }
 }
 
-/// The pocket character: a coin tucked into a pocket with a face that reacts to money.
+/// Loads the 3D Pocket mascot artwork safely across app bundles, `swift run`, and `swift test`.
+enum PocketMascotArt {
+    static let image: NSImage? = {
+        let candidates: [URL?] = [
+            Bundle.main.url(forResource: "pocket-mascot", withExtension: "png"),
+            Bundle.main.resourceURL?
+                .appendingPathComponent("Pocket_Pocket.bundle")
+                .appendingPathComponent("pocket-mascot.png"),
+            Bundle.main.bundleURL
+                .appendingPathComponent("Pocket_Pocket.bundle")
+                .appendingPathComponent("pocket-mascot.png"),
+        ]
+        for url in candidates.compactMap({ $0 }) {
+            if let img = NSImage(contentsOf: url) { return img }
+        }
+        for bundle in Bundle.allBundles where bundle.bundleURL.lastPathComponent == "Pocket_Pocket.bundle" {
+            if let url = bundle.url(forResource: "pocket-mascot", withExtension: "png"),
+               let img = NSImage(contentsOf: url) { return img }
+        }
+        if let url = Bundle.module.url(forResource: "pocket-mascot", withExtension: "png") {
+            return NSImage(contentsOf: url)
+        }
+        return nil
+    }()
+}
+
+/// The pocket character: the 3D stitched pocket with its gold coin that reacts to money.
 /// Drives its own animations from the store's balance changes and speech.
 struct PocketStage: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.controlActiveState) private var activeState
+    @Environment(\.colorScheme) private var colorScheme
 
     var width: CGFloat = 104
     /// Fixed face (onboarding, empty states); nil = react to the balance.
     var fixedFace: Face?
+    /// Optional preview bubble (used by tests to inspect bubble placement).
+    var previewBubble: String? = nil
 
     @State private var transient: Face?
     @State private var bubble: String?
-    @State private var blink = false
     @State private var drops = 0
     @State private var pops = 0
     @State private var squishes = 0
-    @State private var flips = 0
+    @State private var tilts = 0
     @State private var floatText: String?
     @State private var floatPositive = true
     @State private var bubbleTask: Task<Void, Never>?
@@ -243,102 +270,105 @@ struct PocketStage: View {
     private var base: Face { store.balance < 0 ? .worried : .happy }
     private var face: Face { fixedFace ?? transient ?? base }
     private var unit: CGFloat { width / 104 }
-    private var shouldBlink: Bool { !reduceMotion && fixedFace == nil && activeState != .inactive }
+    private var activeBubble: String? { previewBubble ?? bubble }
+    private var stageHeight: CGFloat { (width * 1.04).rounded() }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // coin resting on the pocket's rim
-            CoinView(size: 50 * unit)
-                .keyframeAnimator(initialValue: CoinMotion(), trigger: flips) { content, v in
-                    content.rotation3DEffect(.degrees(v.spin), axis: (x: 0, y: 1, z: 0), perspective: 0.5).offset(y: v.y)
-                } keyframes: { _ in
-                    KeyframeTrack(\.spin) { CubicKeyframe(720, duration: 0.8) }
-                    KeyframeTrack(\.y) {
-                        CubicKeyframe(-24 * unit, duration: 0.35)
-                        SpringKeyframe(0, duration: 0.45, spring: .bouncy)
-                    }
-                }
-                .offset(x: 41 * unit, y: 2 * unit)
-
             // a coin falling in (money in)
-            CoinView(size: 50 * unit)
+            CoinView(size: 44 * unit)
                 .keyframeAnimator(initialValue: CoinMotion(opacity: 0), trigger: drops) { content, v in
                     content.rotation3DEffect(.degrees(v.spin), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
                         .offset(y: v.y).opacity(v.opacity)
                 } keyframes: { _ in
                     KeyframeTrack(\.y) {
-                        LinearKeyframe(-120 * unit, duration: 0.001)
-                        CubicKeyframe(44 * unit, duration: 0.62)
+                        LinearKeyframe(-64 * unit, duration: 0.001)
+                        CubicKeyframe(26 * unit, duration: 0.56)
                     }
-                    KeyframeTrack(\.spin) { LinearKeyframe(0, duration: 0.001); CubicKeyframe(720, duration: 0.62) }
+                    KeyframeTrack(\.spin) { LinearKeyframe(0, duration: 0.001); CubicKeyframe(720, duration: 0.56) }
                     KeyframeTrack(\.opacity) {
                         LinearKeyframe(0, duration: 0.001)
                         LinearKeyframe(1, duration: 0.12)
-                        LinearKeyframe(1, duration: 0.5)
+                        LinearKeyframe(1, duration: 0.44)
                         LinearKeyframe(0, duration: 0.01)
                     }
                 }
-                .offset(x: 41 * unit, y: 2 * unit)
+                .offset(x: 34 * unit, y: 4 * unit)
 
             // a coin popping out (money out)
-            CoinView(size: 50 * unit)
+            CoinView(size: 44 * unit)
                 .keyframeAnimator(initialValue: CoinMotion(opacity: 0), trigger: pops) { content, v in
                     content.rotation3DEffect(.degrees(v.spin), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
                         .offset(x: v.x, y: v.y).opacity(v.opacity).blur(radius: v.blur)
                 } keyframes: { _ in
                     KeyframeTrack(\.y) {
-                        LinearKeyframe(40 * unit, duration: 0.001)
-                        CubicKeyframe(-70 * unit, duration: 0.4)
-                        CubicKeyframe(10 * unit, duration: 0.42)
+                        LinearKeyframe(24 * unit, duration: 0.001)
+                        CubicKeyframe(-42 * unit, duration: 0.36)
+                        CubicKeyframe(8 * unit, duration: 0.40)
                     }
-                    KeyframeTrack(\.x) { LinearKeyframe(0, duration: 0.001); LinearKeyframe(-64 * unit, duration: 0.82) }
-                    KeyframeTrack(\.spin) { LinearKeyframe(0, duration: 0.001); LinearKeyframe(760, duration: 0.82) }
+                    KeyframeTrack(\.x) { LinearKeyframe(0, duration: 0.001); LinearKeyframe(-54 * unit, duration: 0.76) }
+                    KeyframeTrack(\.spin) { LinearKeyframe(0, duration: 0.001); LinearKeyframe(720, duration: 0.76) }
                     KeyframeTrack(\.opacity) {
                         LinearKeyframe(1, duration: 0.001)
-                        LinearKeyframe(1, duration: 0.5)
-                        LinearKeyframe(0, duration: 0.32)
+                        LinearKeyframe(1, duration: 0.46)
+                        LinearKeyframe(0, duration: 0.30)
                     }
-                    KeyframeTrack(\.blur) { LinearKeyframe(0, duration: 0.5); LinearKeyframe(2, duration: 0.32) }
+                    KeyframeTrack(\.blur) { LinearKeyframe(0, duration: 0.46); LinearKeyframe(2, duration: 0.30) }
                 }
-                .offset(x: 41 * unit, y: 2 * unit)
+                .offset(x: 34 * unit, y: 4 * unit)
 
-            PocketFront(face: face, blink: blink)
-                .frame(width: 96 * unit)
+            mascotImage
                 .keyframeAnimator(initialValue: 1.0, trigger: squishes) { content, s in
                     content.scaleEffect(x: 2 - s, y: s, anchor: .bottom)
                 } keyframes: { _ in
-                    CubicKeyframe(0.9, duration: 0.12)
-                    SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+                    CubicKeyframe(0.91, duration: 0.11)
+                    SpringKeyframe(1, duration: 0.36, spring: .bouncy)
                 }
-                .shadow(color: .black.opacity(0.13), radius: 6 * unit, y: 5 * unit)
-                .offset(x: 4 * unit, y: 38 * unit)
+                .keyframeAnimator(initialValue: 0.0, trigger: tilts) { content, deg in
+                    content.rotationEffect(.degrees(deg), anchor: .bottom)
+                } keyframes: { _ in
+                    CubicKeyframe(-5, duration: 0.10)
+                    CubicKeyframe(4, duration: 0.12)
+                    SpringKeyframe(0, duration: 0.34, spring: .bouncy)
+                }
+                .rotationEffect(.degrees(face == .worried ? -4 : 0), anchor: .bottom)
+                .saturation(face == .sleep ? 0.78 : face == .worried ? 0.85 : 1)
+                .opacity(face == .sleep ? 0.88 : 1)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.14), radius: 6 * unit, y: 4 * unit)
 
             if let floatText {
                 Text(floatText)
                     .font(.display(13 * max(unit, 0.85), .heavy))
                     .foregroundStyle(floatPositive ? Palette.accent : Palette.negative)
                     .fixedSize()
-                    .offset(x: -8 * unit, y: 34 * unit)
+                    .offset(x: -14 * unit, y: 46 * unit)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
-                                            removal: .opacity.combined(with: .offset(y: -28))))
+                                            removal: .opacity.combined(with: .offset(y: -22))))
             }
         }
-        .frame(width: width, height: 112 * unit, alignment: .topLeading)
+        .frame(width: width, height: stageHeight, alignment: .center)
+        // Speech bubble sits to the LEFT of the mascot inside the header's vertical bounds, so it is
+        // never clipped by the top edge of the menu bar popover or the main window scroll view.
         .overlay(alignment: .topTrailing) {
-            if let bubble {
-                Text(bubble)
+            if let text = activeBubble {
+                Text(text)
                     .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(Palette.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Palette.line))
-                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+                    .overlay(Capsule().strokeBorder(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1))
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.34 : 0.10), radius: 7, y: 3)
+                    .padding(10)
                     .fixedSize()
-                    .offset(x: 2, y: -26)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottomTrailing).combined(with: .opacity))
-                    .zIndex(2)
+                    .offset(x: -(width - 2), y: max(-8, 6 * unit - 10))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.72, anchor: .trailing).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .zIndex(10)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: face)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1), value: face)
         .contentShape(Rectangle())
         .onTapGesture { if fixedFace == nil { poke() } }
         .help(fixedFace == nil ? "Poke your pocket" : "")
@@ -346,15 +376,25 @@ struct PocketStage: View {
         .accessibilityHidden(true)
         .onChange(of: store.change) { _, c in if let c, fixedFace == nil { react(c) } }
         .onChange(of: store.speech) { _, s in if let s, fixedFace == nil { setFace(s.face, for: 1.6); say(s.text) } }
-        .task(id: shouldBlink) {
-            guard shouldBlink else { blink = false; return }
-            await blinkLoop()
+    }
+
+    @ViewBuilder
+    private var mascotImage: some View {
+        if let nsImage = PocketMascotArt.image {
+            Image(nsImage: nsImage)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: width, height: stageHeight)
+        } else {
+            PocketFront(face: face, blink: false)
+                .frame(width: width)
         }
     }
 
-    /// Poke it: the coin flips and it giggles.
+    /// Poke it: it squishes, wiggles, and giggles.
     private func poke() {
-        if !reduceMotion { flips += 1; squishes += 1 }
+        if !reduceMotion { squishes += 1; tilts += 1 }
         setFace(.joy, for: 1.1)
         say(Lines.shared.line("poke"))
     }
@@ -365,7 +405,7 @@ struct PocketStage: View {
                 drops += 1
                 squishTask?.cancel()
                 squishTask = Task {
-                    try? await Task.sleep(for: .milliseconds(600))
+                    try? await Task.sleep(for: .milliseconds(520))
                     guard !Task.isCancelled else { return }
                     squishes += 1
                 }
@@ -404,23 +444,12 @@ struct PocketStage: View {
 
     private func say(_ text: String) {
         bubbleTask?.cancel()
-        // The pop has a little bounce, it's the pocket talking; with Reduce Motion it just fades in.
-        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.35)) { bubble = text }
+        // Spring pop from the mascot's edge; with Reduce Motion it just cross-fades.
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.8)) { bubble = text }
         bubbleTask = Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(2.1))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.25)) { bubble = nil }
-        }
-    }
-
-    private func blinkLoop() async {
-        guard !reduceMotion else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(Int.random(in: 2400...5800)))
-            guard [.happy, .worried, .hope].contains(face) else { continue }
-            withAnimation(.easeInOut(duration: 0.07)) { blink = true }
-            try? await Task.sleep(for: .milliseconds(90))
-            withAnimation(.easeInOut(duration: 0.07)) { blink = false }
+            withAnimation(.easeOut(duration: 0.22)) { bubble = nil }
         }
     }
 }

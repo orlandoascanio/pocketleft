@@ -256,6 +256,20 @@ final class AppFlowTests: XCTestCase {
         _ = store.addEntry(cents: -store.balance - 125_000_000, label: "Large negative balance", day: .today, category: nil)
         try capture(MainWindow().environmentObject(store), size: NSSize(width: 780, height: 560), path: output + "/minimum-large-negative.png")
         try capture(MenuPanel().environmentObject(store), size: NSSize(width: 380, height: 640), path: output + "/menu-large-negative.png")
+        let bubblePreview = HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Money left").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                store.money.quietCents(62_887, size: 36, weight: .bold, color: Palette.ink, quiet: Palette.muted).monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            PocketStage(width: 60, previewBubble: "That tickles!").zIndex(1)
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
+        .frame(width: 344).background(Palette.bg).environmentObject(store)
+        try capture(bubblePreview, size: NSSize(width: 344, height: 110), path: output + "/menu-bubble.png")
+        let expanded = EditorState(); expanded.store = store; expanded.showDetails = true; expanded.frequency = .monthly
+        let composerPreview = Composer(state: expanded, onMore: {}).padding(12).frame(width: 344).background(Palette.bg).environmentObject(store)
+        try capture(composerPreview, size: NSSize(width: 344, height: 245), path: output + "/menu-schedule.png")
     }
 
     func testEditingStartingBalanceKeepsItOutOfIncomeAndAllowsZero() throws {
@@ -519,6 +533,10 @@ final class AppFlowTests: XCTestCase {
         let reopened = Store(directory: directory, defaults: defaults, servicesEnabled: false)
         XCTAssertTrue(reopened.hideDockIcon)
         XCTAssertEqual(reopened.dockActivationPolicy(mainWindowVisible: true), .accessory)
+    }
+
+    func testMascotArtworkLoadsFromBundle() {
+        XCTAssertNotNil(PocketMascotArt.image, "3D mascot artwork must be bundled and loadable")
     }
 
     private func capture<V: View>(_ view: V, size: NSSize, path: String) throws {

@@ -107,10 +107,124 @@ struct QuickAddCommands: Commands {
     }
 }
 
+/// Handles right-click (and Control-click) on the MenuBarExtra status item to show a native context menu,
+/// while leaving ordinary left-click to open the SwiftUI popover untouched.
+@MainActor
+final class MenuBarContextMenuController: NSObject, ObservableObject {
+    private var monitor: Any?
+    private weak var store: Store?
+    private var openMain: (() -> Void)?
+
+    func install(store: Store, openMain: @escaping () -> Void) {
+        self.store = store
+        self.openMain = openMain
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            let isSecondary = event.type == .rightMouseDown
+                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            guard isSecondary,
+                  let window = event.window,
+                  let button = Self.statusBarButton(in: window.contentView) else {
+                return event
+            }
+            let point = button.convert(event.locationInWindow, from: nil)
+            guard button.bounds.contains(point) else { return event }
+            self.showMenu(from: button, statusWindow: window)
+            return nil
+        }
+    }
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
+
+    private static func statusBarButton(in view: NSView?) -> NSStatusBarButton? {
+        guard let view else { return nil }
+        if let button = view as? NSStatusBarButton { return button }
+        for subview in view.subviews {
+            if let match = statusBarButton(in: subview) { return match }
+        }
+        return nil
+    }
+
+    private func showMenu(from button: NSStatusBarButton, statusWindow: NSWindow) {
+        guard let store else { return }
+        for window in NSApp.windows where window !== statusWindow {
+            let className = NSStringFromClass(type(of: window))
+            if className.contains("MenuBarExtra") || className.contains("Popover") {
+                window.orderOut(nil)
+            }
+        }
+
+        let menu = NSMenu()
+        func addItem(_ title: String, key: String = "", action: Selector, represented: Any? = nil) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            item.representedObject = represented
+            menu.addItem(item)
+        }
+
+        addItem("Open Pocket", key: "o", action: #selector(openPocket))
+        addItem("Plan", action: #selector(openSection(_:)), represented: AppSection.plan)
+        addItem("Subscriptions", action: #selector(openSection(_:)), represented: AppSection.subscriptions)
+        addItem(AppSection.insights.title, action: #selector(openSection(_:)), represented: AppSection.insights)
+        menu.addItem(.separator())
+        addItem(store.hideDesktopBalance ? "Show Balance" : "Hide Balance", action: #selector(toggleBalance))
+        addItem(store.hideDockIcon ? "Show Dock Icon" : "Hide Dock Icon", action: #selector(toggleDockIcon))
+        menu.addItem(.separator())
+        addItem("Settings…", key: ",", action: #selector(openSection(_:)), represented: AppSection.settings)
+        if store.connected {
+            addItem("Open Web App", action: #selector(openWebApp))
+        }
+        menu.addItem(.separator())
+        addItem("About Pocket", action: #selector(showAbout))
+        addItem("Check for Updates…", action: #selector(checkUpdates))
+        addItem("Share Pocket…", action: #selector(sharePocket))
+        menu.addItem(.separator())
+        addItem("Quit Pocket", key: "q", action: #selector(quitApp))
+
+        button.highlight(true)
+        // Compute the true bottom edge of the menu bar (handles 37–38pt notched displays and 24pt external displays)
+        // so NSMenu never clips its first item behind a scroll-up chevron.
+        let menuBarBottomY = min(statusWindow.frame.minY, statusWindow.screen?.visibleFrame.maxY ?? statusWindow.frame.minY)
+        let bottomInWindow = statusWindow.convertPoint(fromScreen: NSPoint(x: statusWindow.frame.minX, y: menuBarBottomY))
+        let bottomInButton = button.convert(bottomInWindow, from: nil)
+        let menuTopY = max(button.bounds.maxY, bottomInButton.y) + 10
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: menuTopY), in: button)
+        button.highlight(false)
+    }
+
+    @objc private func openPocket() {
+        openMain?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func openSection(_ sender: NSMenuItem) {
+        if let section = sender.representedObject as? AppSection {
+            store?.windowRequest = .section(section)
+        }
+        openMain?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func toggleBalance() { store?.hideDesktopBalance.toggle() }
+    @objc private func toggleDockIcon() { store?.hideDockIcon.toggle() }
+    @objc private func openWebApp() {
+        guard let store else { return }
+        NSWorkspace.shared.open(store.server.webLink(code: nil, currency: store.ledger.currency))
+    }
+    @objc private func showAbout() { AboutPanel.show() }
+    @objc private func checkUpdates() { UpdateChecker.shared.checkAndReport() }
+    @objc private func sharePocket() { SharePocket.show() }
+    @objc private func quitApp() { NSApp.terminate(nil) }
+}
+
 /// A hidden balance still leaves a menu bar button for Quick Entry.
 struct MenuLabel: View {
     @EnvironmentObject var store: Store
     @Environment(\.openWindow) private var openWindow
+    @StateObject private var contextMenu = MenuBarContextMenuController()
 
     var body: some View {
         Group {
@@ -127,6 +241,7 @@ struct MenuLabel: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
             .task {
+                contextMenu.install(store: store) { openWindow(id: "main") }
                 try? await Task.sleep(for: .milliseconds(400))
                 // POCKET_OPEN / POCKET_SECTION (development only) open a window at launch, for screenshots.
                 let env = ProcessInfo.processInfo.environment

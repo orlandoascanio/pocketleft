@@ -18,11 +18,18 @@ APP=dist/Pocket.app
 
 echo "› Building"
 swift build -c release --arch arm64 --arch x86_64
-BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Pocket"
+BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+BIN="$BIN_DIR/Pocket"
 
 rm -rf dist
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Pocket"
+if [[ -d "$BIN_DIR/Pocket_Pocket.bundle" ]]; then
+  cp -R "$BIN_DIR/Pocket_Pocket.bundle" "$APP/Contents/Resources/"
+fi
+if [[ -f "Sources/Pocket/Resources/pocket-mascot.png" ]]; then
+  cp "Sources/Pocket/Resources/pocket-mascot.png" "$APP/Contents/Resources/"
+fi
 # Debug symbols so Sentry crash reports show function names (uploaded with --release).
 dsymutil "$BIN" -o dist/Pocket.app.dSYM
 iconutil -c icns AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"

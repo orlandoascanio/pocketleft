@@ -224,4 +224,13 @@ final class PresetScrollTests: XCTestCase {
         scroll.settle()
         XCTAssertEqual(scroll.contentView.bounds.minX, min(scroll.maximumOffset, page * 2), accuracy: 1)
     }
+
+    func testMultiWordPresetButtonStaysSingleLineWithFullWidth() throws {
+        let (_, _, scroll) = try mountRow(count: 3)
+        let stack = try XCTUnwrap(scroll.documentView as? NSStackView)
+        let first = try XCTUnwrap(stack.arrangedSubviews.first as? PresetButton)
+        XCTAssertEqual(first.cell?.usesSingleLineMode, true, "preset pills must never wrap onto two lines")
+        XCTAssertEqual(first.intrinsicContentSize.height, 32, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(first.frame.width, first.intrinsicContentSize.width - 1, "stack must not crush a multi-word pill")
+    }
 }

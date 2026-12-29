@@ -341,12 +341,19 @@ struct PresetScroller: NSViewRepresentable {
         }
         for (index, preset) in presets.enumerated() {
             guard let button = stack.arrangedSubviews[index] as? PresetButton else { continue }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            paragraph.alignment = .left
             let title = NSMutableAttributedString(string: preset.label, attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.labelColor
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: NSColor(Palette.ink),
+                .paragraphStyle: paragraph
             ])
             if let cents = preset.cents {
                 title.append(NSAttributedString(string: "  " + money.string(preset.sign * cents, signed: preset.sign > 0), attributes: [
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .regular),
+                    .foregroundColor: NSColor(Palette.muted),
+                    .paragraphStyle: paragraph
                 ]))
             }
             button.attributedTitle = title
@@ -362,6 +369,7 @@ struct PresetScroller: NSViewRepresentable {
             button.setAccessibilityLabel(title.string)
             button.onPress = { if !state.suppressActivation { onUse(preset) } }
             button.invalidateIntrinsicContentSize()
+            button.needsDisplay = true
         }
         stack.setFrameSize(NSSize(width: max(scrollView.contentSize.width, stack.fittingSize.width), height: 34))
         scrollView.needsLayout = true
@@ -371,35 +379,120 @@ struct PresetScroller: NSViewRepresentable {
 final class PresetButton: NSButton {
     let presetID: UUID
     var onPress: (() -> Void)?
+    private var hovered = false
+    private var tracking: NSTrackingArea?
+
+    private final class SingleLinePillCell: NSButtonCell {
+        override func imageRect(forBounds rect: NSRect) -> NSRect {
+            guard let image else { return .zero }
+            let size = image.size
+            // Optical padding: 10pt from left pill edge (bounds inset by 1pt -> 11pt from bounds.minX).
+            let x = rect.minX + 10
+            let y = floor(rect.midY - size.height / 2)
+            return NSRect(x: x, y: y, width: size.width, height: size.height)
+        }
+
+        override func titleRect(forBounds rect: NSRect) -> NSRect {
+            let img = imageRect(forBounds: rect)
+            let titleSize = attributedTitle.size()
+            let leading = img.width > 0 ? img.maxX + 5 : rect.minX + 12
+            let width = max(0, rect.maxX - 12 - leading)
+            let y = floor(rect.midY - titleSize.height / 2)
+            return NSRect(x: leading, y: y, width: width, height: ceil(titleSize.height))
+        }
+
+        override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
+            title.draw(in: frame)
+            return frame
+        }
+    }
 
     init(presetID: UUID) {
         self.presetID = presetID
         super.init(frame: .zero)
-        isBordered = false
-        bezelStyle = .inline
-        imagePosition = .imageLeft
+        let pillCell = SingleLinePillCell(textCell: "")
+        pillCell.isBordered = false
+        pillCell.bezelStyle = .inline
+        pillCell.imagePosition = .imageLeft
+        pillCell.imageScaling = .scaleNone
+        pillCell.usesSingleLineMode = true
+        pillCell.lineBreakMode = .byTruncatingTail
+        pillCell.truncatesLastVisibleLine = true
+        pillCell.setButtonType(.momentaryPushIn)
+        cell = pillCell
         imageHugsTitle = true
-        imageScaling = .scaleNone
         focusRingType = .exterior
-        setButtonType(.momentaryPushIn)
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
         target = self
         action = #selector(pressed)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovered = false
+        needsDisplay = true
+    }
+
     override var intrinsicContentSize: NSSize {
-        NSSize(width: super.intrinsicContentSize.width + 16, height: 32)
+        let titleSize = attributedTitle.size()
+        let imageWidth = image?.size.width ?? 0
+        // Optical padding: 10pt on the icon side, 12pt on the text side, 5pt gap between icon and text.
+        let leading: CGFloat = imageWidth > 0 ? 10 + imageWidth + 5 : 12
+        let width = ceil(leading + titleSize.width + 12)
+        return NSSize(width: width, height: 32)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let capsule = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 2), xRadius: 14, yRadius: 14)
-        NSColor(Palette.surface).setFill()
-        capsule.fill()
-        NSColor(Palette.line).setStroke()
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let pillRect = bounds.insetBy(dx: 1, dy: 2)
+        let radius = pillRect.height / 2
+        let capsule = NSBezierPath(roundedRect: pillRect, xRadius: radius, yRadius: radius)
+
+        if !dark {
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowOffset = NSSize(width: 0, height: -1)
+            shadow.shadowBlurRadius = hovered ? 3 : 2
+            shadow.shadowColor = NSColor.black.withAlphaComponent(hovered ? 0.08 : 0.05)
+            shadow.set()
+            NSColor(Palette.surface).setFill()
+            capsule.fill()
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            NSColor(Palette.surface).setFill()
+            capsule.fill()
+        }
+
+        if isHighlighted {
+            NSColor.labelColor.withAlphaComponent(dark ? 0.12 : 0.07).setFill()
+            capsule.fill()
+        } else if hovered {
+            NSColor.labelColor.withAlphaComponent(dark ? 0.06 : 0.025).setFill()
+            capsule.fill()
+        }
+
+        let borderColor: NSColor = dark
+            ? NSColor.white.withAlphaComponent(hovered ? 0.16 : 0.10)
+            : NSColor.black.withAlphaComponent(hovered ? 0.12 : 0.08)
+        borderColor.setStroke()
         capsule.lineWidth = 1
         capsule.stroke()
-        if isHighlighted { NSColor.labelColor.withAlphaComponent(0.06).setFill(); capsule.fill() }
+
         super.draw(dirtyRect)
     }
 
