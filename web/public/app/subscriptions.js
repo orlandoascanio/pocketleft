@@ -6,9 +6,12 @@ globalThis.PocketSubscriptions = (() => {
   const isSubscription = (rule) => Number(rule.amount) < 0 && !rule.once && rule.remaining !== 0
     && (rule.subscription ?? (rule.category === "subscriptions"));
   const spentCents = (item) => Math.round(-Number(item.amount) * 100);
-  // A year at today's price, so weekly and yearly plans compare.
-  const annualCost = (rule) => spentCents(rule) * (perYear[rule.cadence] ?? 0);
-  const perPeriod = (annual, period) => (period === "month" ? Math.round(annual / 12) : annual);
+  // The coming year at today's price, so weekly and yearly plans compare. One that ends sooner costs only the payments left.
+  const annualCost = (rule) => spentCents(rule) * Math.min(perYear[rule.cadence] ?? 0, rule.remaining ?? Infinity);
+  // A month's share while it's still being paid, not a twelfth of the year: 6 payments of $50 are $50 a month.
+  // Not rounded, so totals don't add up rounding errors.
+  const monthlyShare = (rule) => Math.min(spentCents(rule) * (perYear[rule.cadence] ?? 0) / 12, annualCost(rule));
+  const costPer = (rule, period) => (period === "month" ? Math.round(monthlyShare(rule)) : annualCost(rule));
   const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
 
   const addDays = (iso, days) => new Date(Date.parse(iso + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
@@ -42,7 +45,7 @@ globalThis.PocketSubscriptions = (() => {
       .sort((a, b) => a.day.localeCompare(b.day) || a.label.localeCompare(b.label));
     const annual = sum(active, annualCost);
     return {
-      today, active, charges, annual, monthly: perPeriod(annual, "month"),
+      today, active, charges, annual, monthly: Math.round(sum(active, monthlyShare)),
       paused: subscriptions.filter((rule) => !rule.active),
       byCost: [...active].sort((a, b) => annualCost(b) - annualCost(a) || a.label.localeCompare(b.label)),
       other: rules.filter((rule) => Number(rule.amount) < 0 && !rule.once && rule.remaining !== 0 && !isSubscription(rule)),
@@ -50,6 +53,7 @@ globalThis.PocketSubscriptions = (() => {
   }
 
   const annualWithout = (summary, ids) => sum(summary.active.filter((rule) => !ids.has(rule.id)), annualCost);
+  const monthlyWithout = (summary, ids) => Math.round(sum(summary.active.filter((rule) => !ids.has(rule.id)), monthlyShare));
 
   // What will have been paid by the end of each of the next 365 days, today first.
   function runningTotal(summary, ids) {
@@ -164,5 +168,5 @@ globalThis.PocketSubscriptions = (() => {
     return { p_subscription: choice };
   }
 
-  return { isSubscription, completeUpcoming, summarize, annualCost, perPeriod, annualWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals, treemap, readableMap, membershipArgs };
+  return { isSubscription, completeUpcoming, summarize, annualCost, costPer, annualWithout, monthlyWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals, treemap, readableMap, membershipArgs };
 })();

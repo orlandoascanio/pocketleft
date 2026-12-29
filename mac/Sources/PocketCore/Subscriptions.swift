@@ -8,17 +8,20 @@ public enum CostPeriod: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension Rule {
-    /// What a year costs at today's price, as a positive amount.
-    public var annualCost: Cents { Int((Double(-cents) * cadence.perMonth * 12).rounded()) }
+    /// What the coming year costs at today's price, as a positive amount. One that ends sooner costs only the payments left.
+    public var annualCost: Cents {
+        let payments = cadence.perMonth * 12
+        return Int((Double(-cents) * min(payments, remaining.map(Double.init) ?? payments)).rounded())
+    }
 
-    public func cost(per period: CostPeriod) -> Cents { period.cost(annual: annualCost) }
-}
+    /// A month's share while it's still being paid, not a twelfth of the year: 6 payments of $50 are $50 a month.
+    /// Not rounded, so totals don't add up rounding errors.
+    fileprivate var monthlyShare: Double { min(Double(-cents) * cadence.perMonth, Double(annualCost)) }
 
-extension CostPeriod {
-    public func cost(annual: Cents) -> Cents {
-        switch self {
-        case .month: Int((Double(annual) / 12).rounded())
-        case .year: annual
+    public func cost(per period: CostPeriod) -> Cents {
+        switch period {
+        case .month: Int(monthlyShare.rounded())
+        case .year: annualCost
         }
     }
 }
@@ -62,7 +65,7 @@ public struct SubscriptionSummary {
     /// Every charge from today until the end of the same month next year.
     public let charges: [SubscriptionCharge]
     public let annual: Cents
-    public var monthly: Cents { CostPeriod.month.cost(annual: annual) }
+    public var monthly: Cents { monthly(without: []) }
     public var overdue: [Rule] { active.filter { $0.next < today } }
     /// The priciest first.
     public var byCost: [Rule] {
@@ -87,6 +90,11 @@ public struct SubscriptionSummary {
     /// The year's cost with some subscriptions left out.
     public func annual(without ids: Set<UUID>) -> Cents {
         active.reduce(0) { ids.contains($1.id) ? $0 : $0 + $1.annualCost }
+    }
+
+    /// A month's cost with some subscriptions left out.
+    public func monthly(without ids: Set<UUID>) -> Cents {
+        Int(active.reduce(0) { ids.contains($1.id) ? $0 : $0 + $1.monthlyShare }.rounded())
     }
 
     /// What will have been paid by the end of each of the next 365 days, today first.

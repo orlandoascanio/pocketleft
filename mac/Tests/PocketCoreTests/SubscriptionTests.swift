@@ -98,6 +98,27 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(ledger.entries.count, 0, "Opening Subscriptions must never log money")
     }
 
+    /// The web check expects the same numbers.
+    func testAPlanThatEndsCostsOnlyThePaymentsLeft() {
+        func watch(posted: Int = 0, total: Int?, cadence: Cadence = .monthly) -> Rule {
+            Rule(cents: -5307, label: "Watch", cadence: cadence, anchor: today, posted: posted, total: total, auto: false, subscription: true)
+        }
+        XCTAssertEqual(watch(total: 6).cost(per: .year), 6 * 5307)
+        XCTAssertEqual(watch(total: 6).cost(per: .month), 5307, "Still the whole payment each month")
+        XCTAssertEqual(watch(posted: 2, total: 6).cost(per: .year), 4 * 5307)
+        XCTAssertEqual(watch(total: 24).cost(per: .year), 12 * 5307)
+        XCTAssertEqual(watch(total: nil).cost(per: .year), 12 * 5307)
+        XCTAssertEqual(watch(total: 2, cadence: .weekly).cost(per: .month), 2 * 5307, "Never more than what's left")
+
+        let music = Rule(cents: -1000, label: "Music", cadence: .monthly, anchor: today, auto: false, subscription: true)
+        let plan = watch(total: 6)
+        let summary = SubscriptionSummary(ledger: Ledger(rules: [plan, music]), today: today)
+        XCTAssertEqual(summary.annual, 43842)
+        XCTAssertEqual(summary.annual, summary.runningTotal().last, "The same as the year ahead")
+        XCTAssertEqual(summary.monthly, 6307)
+        XCTAssertEqual(summary.monthly(without: [plan.id]), 1000)
+    }
+
     func testRenewalsAreGroupedByDateWithWhatEachOneCharges() {
         func rule(_ label: String, _ cents: Cents, _ iso: String, _ cadence: Cadence = .monthly) -> Rule {
             Rule(cents: -cents, label: label, cadence: cadence, anchor: Day(iso: iso)!, auto: false, subscription: true)

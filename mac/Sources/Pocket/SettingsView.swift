@@ -122,7 +122,7 @@ struct SettingsView: View {
         let presets = store.ledger.presets
         return SettingsGroup(
             title: "Quick-add buttons",
-            footer: "⌘1 to ⌘9 trigger the first nine buttons from anywhere. Leave the amount empty to ask each time, and save after editing.",
+            footer: "⌘1 to ⌘9 trigger the first nine buttons in Pocket. Leave the amount empty to ask each time, and save after editing.",
             accessory: {
                 Menu {
                     Button {
@@ -242,10 +242,7 @@ struct SettingsView: View {
     }
 
     private var usageSection: some View {
-        SettingsGroup(
-            title: "Usage data",
-            footerMarkdown: "Pocket counts things like opening the app, adding an entry or scheduling a payment, with the app version, macOS version and language, and reports crashes to help fix them. Amounts, names, categories, balances and currency are never sent. Turn this off to stop both and delete the random ID that groups the counts. [Details](https://pocketleft.app/privacy/#mac-app)"
-        ) {
+        SettingsGroup(title: "Usage data") {
             SettingsRow(title: "Share anonymous usage data and crash reports") {
                 Toggle("Share anonymous usage data and crash reports", isOn: $store.shareUsageData)
                     .toggleStyle(.switch)
@@ -360,10 +357,7 @@ struct SettingsView: View {
     }
 
     private var aboutSection: some View {
-        SettingsGroup(
-            title: "About",
-            footer: "Checking for updates asks GitHub for the latest release, only when you click it. Nothing about your money is sent."
-        ) {
+        SettingsGroup(title: "About") {
             SettingsRow(title: "Version") {
                 HStack(spacing: 10) {
                     Text(UpdateChecker.currentVersion)
@@ -441,20 +435,17 @@ struct SettingsView: View {
 struct SettingsGroup<Accessory: View, Content: View>: View {
     let title: String
     var footer: String? = nil
-    var footerMarkdown: LocalizedStringKey? = nil
     @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var content: () -> Content
 
     init(
         title: String,
         footer: String? = nil,
-        footerMarkdown: LocalizedStringKey? = nil,
         @ViewBuilder accessory: @escaping () -> Accessory = { EmptyView() },
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.footer = footer
-        self.footerMarkdown = footerMarkdown
         self.accessory = accessory
         self.content = content
     }
@@ -481,13 +472,6 @@ struct SettingsGroup<Accessory: View, Content: View>: View {
                 Text(footer)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-            } else if let footerMarkdown {
-                Text(footerMarkdown)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.muted)
-                    .tint(Palette.accent)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }

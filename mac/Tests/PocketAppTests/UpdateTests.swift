@@ -94,4 +94,13 @@ final class UpdateTests: XCTestCase {
         XCTAssertFalse(UpdateInstaller.canReplace(URL(fileURLWithPath: "/usr/bin/Pocket.app")))
         XCTAssertFalse(UpdateInstaller.canReplace(URL(fileURLWithPath: "/tmp/Pocket")))
     }
+
+    func testAboutPanelLinksAuthorNameToSite() {
+        let credits = AboutPanel.makeCredits()
+        let text = credits.string as NSString
+        let range = text.range(of: "Orlando Ascanio")
+        XCTAssertNotEqual(range.location, NSNotFound)
+        XCTAssertEqual(credits.attribute(.link, at: range.location, effectiveRange: nil) as? URL, AboutPanel.authorURL)
+        XCTAssertTrue(credits.string.contains("Made by Orlando Ascanio. Free and open source."))
+    }
 }

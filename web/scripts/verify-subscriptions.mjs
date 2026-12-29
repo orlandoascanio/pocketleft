@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({});
 vm.runInContext(readFileSync(new URL("../public/app/subscriptions.js", import.meta.url), "utf8"), context);
-const { completeUpcoming, summarize, isSubscription, annualCost, annualWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals: renewalGroups, treemap, readableMap, membershipArgs } = context.PocketSubscriptions;
+const { completeUpcoming, summarize, isSubscription, annualCost, costPer, annualWithout, monthlyWithout, runningTotal, chargesIn, occasionalCharges, colors, chargedInNext, renewals: renewalGroups, treemap, readableMap, membershipArgs } = context.PocketSubscriptions;
 const base = { id: "music", amount: -9.99, label: "Music", cadence: "monthly", active: true, once: false, remaining: null, category: "subscriptions", next_on: "2026-11-08" };
 assert.equal(isSubscription(base), true);
 assert.equal(isSubscription({ ...base, subscription: false }), false);
@@ -104,6 +104,19 @@ for (const [weights, tallest] of [[[5999, 1549, 1199, 299, 150], 280], [[90000, 
 }
 assert.equal(readableMap([], 300, 220, () => true).frames.length, 0);
 assert.equal(annualCost({ amount: -9.99, cadence: "monthly" }), 11988);
+
+// A plan that ends costs only the payments left. The Mac app's test expects the same numbers.
+{
+  const watch = { ...base, id: "watch", amount: -53.07, remaining: 6 };
+  assert.equal(costPer(watch, "year"), 31842);
+  assert.equal(costPer(watch, "month"), 5307, "Still the whole payment each month");
+  assert.equal(costPer({ ...watch, remaining: 24 }, "year"), 63684);
+  assert.equal(costPer({ ...watch, cadence: "weekly", remaining: 2 }, "month"), 10614, "Never more than what's left");
+  const ending = summarize([watch, { ...base, amount: -10 }], [], "2026-11-09");
+  assert.equal(ending.annual, 43842);
+  assert.equal(ending.monthly, 6307);
+  assert.equal(monthlyWithout(ending, new Set(["watch"])), 1000);
+}
 
 for (const weights of [[5], [6, 6, 4, 3, 2, 2, 1], [1000, 1, 1], [5, 1, 1, 4], Array(12).fill(1)]) {
   const frames = [...treemap(weights, 347, 240)], total = weights.reduce((a, b) => a + b, 0);
