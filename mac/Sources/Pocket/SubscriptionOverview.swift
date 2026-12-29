@@ -1,3 +1,4 @@
+import AppKit
 import PocketCore
 import SwiftUI
 
@@ -177,6 +178,9 @@ struct SubscriptionBadge: View {
     let color: Color
     var size: CGFloat = 34
     var crossedOff = false
+    /// Frosted treatment when placed on top of a saturated Wallet Pass tile.
+    var onPass = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
@@ -186,14 +190,52 @@ struct SubscriptionBadge: View {
                     .frame(width: size * 0.6, height: size * 0.6)
                     .frame(width: size, height: size)
                     .background(shape.fill(brand.background))
-                    // Keeps a white logo tile from melting into a white card, and a black one into a dark one.
-                    .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-                    .saturation(crossedOff ? 0 : 1).opacity(crossedOff ? 0.5 : 1)
+                    // Keeps a white logo tile from melting into a white card, and a black one into a dark pass.
+                    .overlay(shape.strokeBorder(
+                        onPass && !crossedOff
+                            ? Color.white.opacity(0.24)
+                            : Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10),
+                        lineWidth: 1
+                    ))
+                    .shadow(color: crossedOff ? .clear : Color.black.opacity(onPass ? 0.22 : (colorScheme == .dark ? 0.28 : 0.09)),
+                            radius: onPass ? 3.5 : 2.5, y: onPass ? 1.5 : 1)
+                    .saturation(crossedOff ? 0 : 1).opacity(crossedOff ? 0.42 : 1)
+            } else if onPass && !crossedOff {
+                Text(label.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "•")
+                    .font(.display(size * 0.5, .bold)).foregroundStyle(Color.white)
+                    .frame(width: size, height: size)
+                    .background(shape.fill(Color.white.opacity(0.22)))
+                    .overlay(
+                        shape.strokeBorder(
+                            LinearGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0.14)], startPoint: .top, endPoint: .bottom),
+                            lineWidth: 1
+                        )
+                    )
+                    .shadow(color: Color.black.opacity(0.16), radius: 3, y: 1.5)
             } else {
                 Text(label.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "•")
                     .font(.display(size * 0.5, .bold)).foregroundStyle(Palette.onAccent)
                     .frame(width: size, height: size)
-                    .background(shape.fill(crossedOff ? Palette.muted : color))
+                    .background {
+                        shape.fill(crossedOff ? Palette.muted : color)
+                            .overlay {
+                                if !crossedOff {
+                                    shape.fill(
+                                        LinearGradient(colors: [Color.white.opacity(0.24), .clear], startPoint: .top, endPoint: .bottom)
+                                    )
+                                }
+                            }
+                    }
+                    .overlay {
+                        if !crossedOff {
+                            shape.strokeBorder(
+                                LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
+                                lineWidth: 1
+                            )
+                        }
+                    }
+                    .shadow(color: crossedOff ? .clear : color.opacity(colorScheme == .dark ? 0.30 : 0.26), radius: 3, y: 1.5)
+                    .opacity(crossedOff ? 0.42 : 1)
             }
         }
         .accessibilityHidden(true)
@@ -252,7 +294,7 @@ struct SubscriptionMapLayout: Layout {
         }
     }
 
-    static let gap: CGFloat = 4
+    static let gap: CGFloat = 6
     /// The same on every side of every tile, so logos sit evenly in their corner and line up across a row.
     static let padding: CGFloat = 12
     let weights: [Double]
@@ -284,6 +326,58 @@ struct SubscriptionMapLayout: Layout {
     }
 }
 
+/// Derives a contrast-safe jewel-tone top/bottom gradient for white Wallet Pass typography (>= 4.5:1 WCAG AA).
+private enum WalletPassColors {
+    static func ramp(from tint: Color, dark: Bool) -> (top: Color, bottom: Color) {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        var resolved = NSColor(tint)
+        appearance?.performAsCurrentDrawingAppearance {
+            resolved = NSColor(tint).usingColorSpace(.sRGB) ?? NSColor(tint)
+        }
+        guard let srgb = resolved.usingColorSpace(.sRGB) else { return (tint, tint) }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        srgb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+
+        if s < 0.08 {
+            // Neutral brands (Netflix, Apple, Cursor): brushed obsidian titanium.
+            let top = dark
+                ? NSColor(srgbRed: 0.235, green: 0.24, blue: 0.265, alpha: 1)
+                : NSColor(srgbRed: 0.23, green: 0.235, blue: 0.26, alpha: 1)
+            let bottom = NSColor(srgbRed: 0.12, green: 0.125, blue: 0.145, alpha: 1)
+            return (Color(nsColor: top), Color(nsColor: bottom))
+        }
+
+        let sat = min(1, s > 0.2 ? max(s, 0.58) : s * 1.15)
+        let maxLum: CGFloat = dark ? 0.145 : 0.17
+        var lo: CGFloat = 0
+        var hi: CGFloat = min(b, 0.88)
+        let initial = NSColor(hue: h, saturation: sat, brightness: hi, alpha: 1)
+        let topBrightness: CGFloat
+        if relativeLuminance(initial) > maxLum {
+            for _ in 0..<18 {
+                let mid = (lo + hi) / 2
+                let candidate = NSColor(hue: h, saturation: sat, brightness: mid, alpha: 1)
+                if relativeLuminance(candidate) > maxLum { hi = mid } else { lo = mid }
+            }
+            topBrightness = lo
+        } else {
+            topBrightness = max(hi, 0.42)
+        }
+
+        let top = NSColor(hue: h, saturation: sat, brightness: topBrightness, alpha: 1)
+        let bottom = NSColor(hue: h, saturation: min(1, sat * 1.08), brightness: topBrightness * 0.64, alpha: 1)
+        return (Color(nsColor: top), Color(nsColor: bottom))
+    }
+
+    private static func relativeLuminance(_ color: NSColor) -> CGFloat {
+        guard let c = color.usingColorSpace(.sRGB) else { return 0.5 }
+        func linear(_ v: CGFloat) -> CGFloat {
+            v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+    }
+}
+
 private struct SubscriptionTileView: View {
     @EnvironmentObject private var store: Store
     let rule: Rule
@@ -294,20 +388,39 @@ private struct SubscriptionTileView: View {
     var onToggle: () -> Void
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var amount: String { store.money.string(rule.cost(per: period)) }
+    private var shareText: String { share < 0.01 ? "<1%" : "\(Int((share * 100).rounded()))%" }
+    private var initial: String {
+        rule.label.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "•"
+    }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let fill = (colorScheme == .dark ? 0.24 : 0.15) + (hovering ? 0.08 : 0)
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        let ramp = WalletPassColors.ramp(from: tint, dark: colorScheme == .dark)
         let detail = "\(amount) a \(period.rawValue), \(share < 0.01 ? "under 1" : "\(Int((share * 100).rounded()))")% of your total"
         Button(action: onToggle) {
-            GeometryReader { proxy in content(size: proxy.size) }
-                .background(shape.fill(crossedOff ? Color.primary.opacity(hovering ? 0.05 : 0) : tint.opacity(fill)))
-                .overlay {
-                    if crossedOff { shape.strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+            GeometryReader { proxy in
+                let size = proxy.size
+                ZStack {
+                    surface(size: size, shape: shape, ramp: ramp)
+                    if !crossedOff {
+                        ambientArtwork(size: size)
+                    }
+                    content(size: size)
                 }
-                .contentShape(shape)
+                .clipShape(shape)
+                .overlay { borderOverlay(shape: shape) }
+                .shadow(color: crossedOff ? .clear : ramp.bottom.opacity(colorScheme == .dark ? (hovering ? 0.45 : 0.28) : (hovering ? 0.38 : 0.24)),
+                        radius: hovering ? 10 : 5, y: hovering ? 5 : 2.5)
+                .shadow(color: crossedOff ? .clear : Color.black.opacity(hovering ? 0.16 : 0.10),
+                        radius: hovering ? 3 : 2, y: 1)
+                .offset(y: hovering && !crossedOff && !reduceMotion ? -1.5 : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering)
+            }
+            .contentShape(shape)
         }
         .buttonStyle(TileStyle())
         .onHover { hovering = $0 }
@@ -317,37 +430,268 @@ private struct SubscriptionTileView: View {
         .accessibilityHint(crossedOff ? "Puts it back in the total" : "Shows what you'd save without it. Your subscription doesn't change.")
     }
 
-    private func content(size: CGSize) -> some View {
-        let large = size.width >= 170 && size.height >= 130
-        return VStack(alignment: .leading, spacing: 1) {
-            if size.height >= 100 {
-                HStack(alignment: .top) {
-                    SubscriptionBadge(label: rule.label, color: tint, size: large ? 32 : 24, crossedOff: crossedOff)
-                    Spacer(minLength: 0)
-                    if hovering {
-                        Image(systemName: crossedOff ? "arrow.uturn.backward" : "xmark")
-                            .font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.muted)
-                    }
+    @ViewBuilder
+    private func surface(size: CGSize, shape: RoundedRectangle, ramp: (top: Color, bottom: Color)) -> some View {
+        if crossedOff {
+            shape.fill(Color.primary.opacity(hovering ? 0.055 : 0.025))
+        } else {
+            ZStack {
+                LinearGradient(
+                    colors: [ramp.top, ramp.bottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [Color.white.opacity(hovering ? 0.28 : 0.20), .clear],
+                    center: UnitPoint(x: 0.12, y: 0.08),
+                    startRadius: 4,
+                    endRadius: max(size.width, size.height) * 0.65
+                )
+                RadialGradient(
+                    colors: [Color.black.opacity(0.22), .clear],
+                    center: UnitPoint(x: 0.92, y: 0.90),
+                    startRadius: 4,
+                    endRadius: max(size.width, size.height) * 0.68
+                )
+                if hovering {
+                    Color.white.opacity(0.05)
                 }
             }
-            Spacer(minLength: 0)
-            Text(rule.label).font(.system(size: large ? 16 : 13, weight: .medium))
-                .strikethrough(crossedOff).lineLimit(size.height >= 76 ? 2 : 1)
-                .fixedSize(horizontal: false, vertical: true)
-            store.money.quietCents(rule.cost(per: period), size: large ? 24 : 15, quiet: Palette.muted, smallCents: false)
-                .strikethrough(crossedOff).lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.numericText(value: Double(rule.cost(per: period))))
         }
-        .foregroundStyle(crossedOff ? Palette.muted : Color.primary)
-        .padding(SubscriptionMapLayout.padding)
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func ambientArtwork(size: CGSize) -> some View {
+        if size.width >= 92 && size.height >= 72 {
+            let brand = BrandLogo.brand(for: rule.label)
+            let logo = brand.flatMap { BrandLogo.image($0) }
+            let emblem = min(max(min(size.width * 0.42, size.height * 0.62), 40), 112)
+            let sheen = LinearGradient(
+                colors: [Color.white.opacity(0.02), Color.white.opacity(hovering ? 0.20 : 0.14)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            ZStack(alignment: .bottomTrailing) {
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.clear, Color.white.opacity(0.16)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                    .frame(width: emblem * 1.55, height: emblem * 1.55)
+                    .offset(x: emblem * 0.46, y: emblem * 0.44)
+
+                if let logo {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(sheen)
+                        .frame(width: emblem, height: emblem)
+                        .rotationEffect(.degrees(-11))
+                        .offset(x: emblem * 0.12, y: emblem * 0.10)
+                } else if size.width >= 125 && size.height >= 86 {
+                    Text(initial)
+                        .font(.display(emblem * 0.98, .heavy))
+                        .foregroundStyle(sheen)
+                        .rotationEffect(.degrees(-8))
+                        .offset(x: emblem * 0.06, y: emblem * 0.12)
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func borderOverlay(shape: RoundedRectangle) -> some View {
+        if crossedOff {
+            shape.strokeBorder(
+                Color.secondary.opacity(hovering ? 0.55 : 0.36),
+                style: StrokeStyle(lineWidth: 1.25, dash: [5, 4])
+            )
+        } else {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(contrast == .increased ? 0.55 : (hovering ? 0.42 : 0.30)),
+                        Color.white.opacity(0.06),
+                        Color.black.opacity(0.18),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func content(size: CGSize) -> some View {
+        let large = size.width >= 170 && size.height >= 130
+        let showTopRow = size.height >= 86
+        let compactRow = !showTopRow && size.width >= 164
+        let showShare = size.width >= 106
+        let mainInk: Color = crossedOff ? Palette.muted : .white
+        let quietInk: Color = crossedOff ? Palette.muted : Color.white.opacity(0.76)
+
+        if showTopRow {
+            let pad: CGFloat = large ? 15 : SubscriptionMapLayout.padding
+            let badgeSize: CGFloat = large ? 34 : (size.height >= 104 ? 26 : 22)
+            VStack(alignment: .leading, spacing: large ? 2 : 1) {
+                HStack(alignment: .top, spacing: 6) {
+                    SubscriptionBadge(label: rule.label, color: tint, size: badgeSize, crossedOff: crossedOff, onPass: true)
+                    Spacer(minLength: 4)
+                    trailingPill(wide: size.width >= 170, showShare: showShare)
+                }
+                Spacer(minLength: 4)
+                Text(rule.label)
+                    .font(.system(size: large ? 16 : 13, weight: .semibold))
+                    .tracking(large ? -0.22 : 0)
+                    .strikethrough(crossedOff)
+                    .lineLimit(size.height >= 96 ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+                store.money.quietCents(rule.cost(per: period), size: large ? 25 : 15.5, weight: .bold, color: mainInk, quiet: quietInk, smallCents: false)
+                    .monospacedDigit()
+                    .strikethrough(crossedOff)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(.numericText(value: Double(rule.cost(per: period))))
+                if large && size.height >= 152 && size.width >= 185 && !crossedOff {
+                    cadenceMeta
+                        .padding(.top, 2)
+                }
+            }
+            .foregroundStyle(mainInk)
+            .padding(pad)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        } else if compactRow {
+            HStack(alignment: .center, spacing: 10) {
+                SubscriptionBadge(label: rule.label, color: tint, size: 26, crossedOff: crossedOff, onPass: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(rule.label)
+                        .font(.system(size: 13, weight: .semibold))
+                        .strikethrough(crossedOff)
+                        .lineLimit(size.height >= 70 ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: true)
+                    store.money.quietCents(rule.cost(per: period), size: 14.5, weight: .bold, color: mainInk, quiet: quietInk, smallCents: false)
+                        .monospacedDigit()
+                        .strikethrough(crossedOff)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .contentTransition(.numericText(value: Double(rule.cost(per: period))))
+                }
+                Spacer(minLength: 4)
+                if hovering || crossedOff || size.width >= 220 {
+                    trailingPill(wide: false, showShare: size.width >= 220)
+                }
+            }
+            .foregroundStyle(mainInk)
+            .padding(.horizontal, SubscriptionMapLayout.padding)
+            .padding(.vertical, 8)
+            .frame(width: size.width, height: size.height, alignment: .leading)
+        } else {
+            ZStack(alignment: .topTrailing) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Spacer(minLength: 0)
+                    Text(rule.label)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .strikethrough(crossedOff)
+                        .lineLimit(size.height >= 72 ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: true)
+                    store.money.quietCents(rule.cost(per: period), size: 14.5, weight: .bold, color: mainInk, quiet: quietInk, smallCents: false)
+                        .monospacedDigit()
+                        .strikethrough(crossedOff)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .contentTransition(.numericText(value: Double(rule.cost(per: period))))
+                }
+                .foregroundStyle(mainInk)
+                .frame(width: size.width - 20, height: size.height - 16, alignment: .bottomLeading)
+
+                if hovering || crossedOff {
+                    trailingPill(wide: false, showShare: false)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder
+    private func trailingPill(wide: Bool, showShare: Bool) -> some View {
+        let capsule = Capsule()
+        if crossedOff {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 9.5, weight: .bold))
+                if wide {
+                    Text(hovering ? "Put back" : "Off")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+            }
+            .foregroundStyle(hovering ? Palette.ink : Palette.muted)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, wide ? 8 : 6)
+            .padding(.vertical, 3.5)
+            .background(capsule.fill(Palette.surface.opacity(colorScheme == .dark ? 0.45 : 0.85)))
+            .overlay(capsule.strokeBorder(Color.primary.opacity(hovering ? 0.16 : 0.10), lineWidth: 1))
+        } else if hovering {
+            HStack(spacing: 4) {
+                if wide {
+                    Text("Hide")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+            }
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, wide ? 8 : 6)
+            .padding(.vertical, 3.5)
+            .background(capsule.fill(Color.white.opacity(0.28)))
+            .overlay(capsule.strokeBorder(Color.white.opacity(0.42), lineWidth: 1))
+        } else if showShare {
+            Text(shareText)
+                .font(.system(size: 11, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(capsule.fill(Color.white.opacity(0.18)))
+                .overlay(capsule.strokeBorder(Color.white.opacity(0.26), lineWidth: 1))
+        }
+    }
+
+    private var cadenceMeta: some View {
+        let overdue = rule.next < store.today
+        let soon = !overdue && store.today.days(until: rule.next) <= 7
+        return HStack(spacing: 5) {
+            if overdue || soon {
+                Circle()
+                    .fill(overdue ? Color(red: 1, green: 0.72, blue: 0.68) : Color.white)
+                    .frame(width: 5.5, height: 5.5)
+            }
+            Text("\(rule.cadence.name) · \(SubscriptionRow.countdown(to: rule.next, today: store.today))")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(overdue ? 0.96 : 0.80))
+                .lineLimit(1)
+        }
     }
 
     private struct TileStyle: ButtonStyle {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.965 : 1)
                 .animation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
         }
     }
@@ -355,17 +699,30 @@ private struct SubscriptionTileView: View {
 
 /// Before the first subscription: the shape of the cost map, waiting to be filled in.
 struct SubscriptionsEmptyView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let canInclude: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             GeometryReader { proxy in
-                let frames = Treemap.layout([9, 4, 3, 2, 1], in: CGSize(width: proxy.size.width + 4, height: proxy.size.height + 4))
+                let gap: CGFloat = 6
+                let frames = Treemap.layout([9, 4, 3, 2, 1], in: CGSize(width: proxy.size.width + gap, height: proxy.size.height + gap))
                 ForEach(frames.indices, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Palette.accent.opacity(0.12 - Double(index) * 0.018))
-                        .frame(width: frames[index].width - 4, height: frames[index].height - 4)
-                        .offset(x: frames[index].minX, y: frames[index].minY)
+                    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    let strength = 0.14 - Double(index) * 0.018
+                    ZStack {
+                        Palette.surface
+                        LinearGradient(
+                            colors: [Palette.accent.opacity(strength * 0.65), Palette.accent.opacity(strength * 1.25)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    }
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Palette.accent.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: 1))
+                    .shadow(color: colorScheme == .dark ? .clear : Color.black.opacity(0.03), radius: 2, y: 1)
+                    .frame(width: max(0, frames[index].width - gap), height: max(0, frames[index].height - gap))
+                    .offset(x: frames[index].minX, y: frames[index].minY)
                 }
             }
             .frame(height: 150)

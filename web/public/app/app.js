@@ -1278,9 +1278,56 @@ const brandOf = (rule) => globalThis.PocketBrands?.named(rule.label);
 $("brandsScript").addEventListener("load", () => { if (loaded) renderSubscriptions(); });
 
 // A service Pocket knows keeps its own color, to go with its logo.
+// Derives a contrast-safe jewel-tone top/bottom gradient for white Wallet Pass typography (>= 4.5:1 WCAG AA).
+const PASS_HUE_HEX = { purple: "#8e44ad", blue: "#2563eb", orange: "#b85f0c", indigo: "#5856d6", brown: "#86663f", pink: "#c22f4e", teal: "#127c8f", green: "#1d6b47" };
+function walletPassRamp(hex, dark) {
+  const clean = (hex || "").replace("#", "");
+  if (clean.length !== 6) return { top: "#3b3c42", bottom: "#1f2025" };
+  const r = parseInt(clean.slice(0, 2), 16) / 255, g = parseInt(clean.slice(2, 4), 16) / 255, b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const s = max === 0 ? 0 : d / max;
+  if (s < 0.08) return { top: dark ? "#3c3d44" : "#3a3b42", bottom: "#1f2025" };
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  const hsvToRgb = (hh, ss, vv) => {
+    const i = Math.floor(hh * 6), f = hh * 6 - i, p = vv * (1 - ss), q = vv * (1 - f * ss), t = vv * (1 - (1 - f) * ss);
+    return [[vv, t, p], [q, vv, p], [p, vv, t], [p, q, vv], [t, p, vv], [vv, p, q]][i % 6];
+  };
+  const lum = ([rr, gg, bb]) => {
+    const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(rr) + 0.7152 * lin(gg) + 0.0722 * lin(bb);
+  };
+  const toHex = ([rr, gg, bb]) => "#" + [rr, gg, bb].map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, "0")).join("");
+  const sat = Math.min(1, s > 0.2 ? Math.max(s, 0.58) : s * 1.15);
+  const maxLum = dark ? 0.145 : 0.17;
+  let lo = 0, hi = Math.min(max, 0.88), topV;
+  if (lum(hsvToRgb(h, sat, hi)) > maxLum) {
+    for (let k = 0; k < 18; k++) {
+      const mid = (lo + hi) / 2;
+      if (lum(hsvToRgb(h, sat, mid)) > maxLum) hi = mid; else lo = mid;
+    }
+    topV = lo;
+  } else {
+    topV = Math.max(hi, 0.42);
+  }
+  return { top: toHex(hsvToRgb(h, sat, topV)), bottom: toHex(hsvToRgb(h, Math.min(1, sat * 1.08), topV * 0.64)) };
+}
+
 function tintSubscription(element, rule) {
   const brand = brandOf(rule);
   element.dataset.hue = brand ? "brand" : subView.hues.get(rule.id);
+  const lightHex = brand ? brand.tint : (PASS_HUE_HEX[subView.hues.get(rule.id)] ?? "#5e5e5e");
+  const darkHex = brand ? brand.darkTint : lightHex;
+  const lightRamp = walletPassRamp(lightHex, false);
+  const darkRamp = walletPassRamp(darkHex, true);
+  element.style.setProperty("--pass-top-light", lightRamp.top);
+  element.style.setProperty("--pass-bottom-light", lightRamp.bottom);
+  element.style.setProperty("--pass-top-dark", darkRamp.top);
+  element.style.setProperty("--pass-bottom-dark", darkRamp.bottom);
   if (!brand) return;
   element.style.setProperty("--tint-light", `#${brand.tint}`);
   element.style.setProperty("--tint-dark", `#${brand.darkTint}`);
@@ -1342,14 +1389,14 @@ function textWidth(text, font) { measure.font = font; return Math.ceil(measure.m
 
 // Every subscription as a tile sized by what it costs, always with its name and price.
 function renderSubscriptionMap(summary) {
-  const box = $("subscriptionMap"), gap = 4, inset = 24, { period, without } = subView, tiles = summary.byCost;
+  const box = $("subscriptionMap"), gap = 6, inset = 24, { period, without } = subView, tiles = summary.byCost;
   const style = getComputedStyle(box), widest = 120;
   const labels = tiles.map((rule) => {
-    const font = `550 13px ${style.fontFamily}`;
+    const font = `600 13px ${style.fontFamily}`;
     return {
       name: textWidth(rule.label, font), word: Math.max(...rule.label.split(/\s+/).map((word) => textWidth(word, font))),
       // Room for the longer of the two amounts, so switching period never moves the tiles.
-      amount: textWidth(centsText(PocketSubscriptions.annualCost(rule)), `650 15px ${style.fontFamily}`),
+      amount: textWidth(centsText(PocketSubscriptions.annualCost(rule)), `700 15.5px ${style.fontFamily}`),
     };
   });
   // One line when it fits, else two. Only a very long name ends in "…" rather than force a huge tile.
@@ -1365,14 +1412,58 @@ function renderSubscriptionMap(summary) {
     const width = Math.max(0, frame.width - gap), height = Math.max(0, frame.height - gap), share = annual / summary.annual;
     const cost = PocketSubscriptions.perPeriod(annual, period), amount = centsText(cost), price = mk("span", "sub-amount num");
     price.append(...quietCents(cost));
+    const shareText = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
     const detail = `${amount} a ${period}, ${share < 0.01 ? "under 1" : Math.round(share * 100)}% of your total`;
-    button.className = "sub-tile" + (off ? " off" : "") + (width >= 150 && height >= 130 ? " large" : "") + (height < 76 ? " short" : "");
+    const large = width >= 170 && height >= 130, showTop = height >= 86, compact = !showTop && width >= 164;
+    button.className = "sub-tile" + (off ? " off" : "") + (large ? " large" : "") + (compact ? " compact" : "") + (height < 76 ? " short" : "");
     button.style.cssText = `left:${frame.x}px;top:${frame.y}px;width:${width}px;height:${height}px`;
     tintSubscription(button, rule);
     button.title = `${rule.label}\n${detail}`;
     button.setAttribute("aria-label", `${rule.label}, ${detail}`);
     button.setAttribute("aria-pressed", String(off));
-    button.replaceChildren(...(height < 100 ? [] : [subBadge(rule)]), mk("span", "sub-name", rule.label), price);
+
+    const children = [];
+    if (!off && width >= 92 && height >= 72) {
+      const brand = brandOf(rule);
+      const emblem = Math.round(Math.min(Math.max(Math.min(width * 0.42, height * 0.62), 40), 112));
+      if (brand) {
+        const wm = mk("span", "sub-wm");
+        wm.setAttribute("aria-hidden", "true");
+        wm.style.width = wm.style.height = `${emblem}px`;
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+        svg.setAttribute("viewBox", "0 0 24 24"); path.setAttribute("d", brand.path); svg.append(path); wm.append(svg);
+        children.push(wm);
+      } else if (width >= 125 && height >= 86) {
+        const wm = mk("span", "sub-wm initial", rule.label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "•");
+        wm.setAttribute("aria-hidden", "true");
+        wm.style.fontSize = `${Math.round(emblem * 0.98)}px`;
+        children.push(wm);
+      }
+    }
+
+    const name = mk("span", "sub-name", rule.label);
+    if (showTop) {
+      const top = mk("span", "sub-tile-top");
+      top.append(subBadge(rule));
+      if (off) top.append(mk("span", "sub-tile-pill", width >= 170 ? "↩ Off" : "↩"));
+      else if (width >= 106) top.append(mk("span", "sub-tile-pill", shareText));
+      children.push(top, name, price);
+      if (large && height >= 152 && width >= 185 && !off) {
+        const days = Math.round((asDate(rule.next_on) - asDate(todayISO())) / 86400000);
+        const meta = mk("span", "sub-tile-meta" + (days < 0 ? " neg" : ""), `${CADENCE[rule.cadence].name} · ${countdown(rule)}`);
+        children.push(meta);
+      }
+    } else if (compact) {
+      const body = mk("span", "sub-tile-body");
+      body.append(name, price);
+      children.push(subBadge(rule), body);
+      if (off) children.push(mk("span", "sub-tile-pill", "↩"));
+      else if (width >= 220) children.push(mk("span", "sub-tile-pill", shareText));
+    } else {
+      children.push(name, price);
+    }
+
+    button.replaceChildren(...children);
     button.onclick = () => {
       if (off) without.delete(rule.id); else without.add(rule.id);
       renderSubscriptions();

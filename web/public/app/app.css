@@ -462,34 +462,98 @@
   #subscriptionSaving h2 { color: var(--ink); }
   #subscriptionSaving .btn { min-height: 28px; padding: 3px 10px; font-size: 12px; }
   #panel-subscriptions .meta b { color: var(--ink); font-weight: 650; }
-  .sub-badge { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--tint); color: var(--accent-ink); font: 700 17px/1 var(--display); }
+  .sub-badge { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(180deg, color-mix(in srgb, #fff 22%, var(--tint)), var(--tint)); color: var(--accent-ink); font: 700 17px/1 var(--display); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent), 0 2px 5px color-mix(in srgb, var(--tint) 28%, transparent); }
   /* The ring keeps a white logo tile from melting into a white card, and a black one into a dark one. */
-  .sub-badge.logo { background: var(--bg-light); color: var(--fg-light); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent); }
+  .sub-badge.logo { background: var(--bg-light); color: var(--fg-light); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent), 0 1.5px 4px rgb(0 0 0 / 9%); }
   .sub-badge svg { width: 60%; height: 60%; fill: currentColor; }
-  @media (prefers-color-scheme: dark) { .sub-badge.logo { background: var(--bg-dark); color: var(--fg-dark); } }
-  .sub-map { position: relative; --fill: 15%; }
+  @media (prefers-color-scheme: dark) {
+    .sub-badge.logo { background: var(--bg-dark); color: var(--fg-dark); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent), 0 2px 5px rgb(0 0 0 / 28%); }
+  }
+  .sub-map { position: relative; --wm-alpha: 0.14; }
   .sub-tile {
-    position: absolute; appearance: none; border: 1px dashed transparent; border-radius: 12px; margin: 0; padding: 11px; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
-    display: flex; flex-direction: column; overflow: hidden; background: color-mix(in srgb, var(--tint) var(--fill), transparent);
-    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, transform 160ms ease;
+    --pass-top: var(--pass-top-light, var(--tint));
+    --pass-bottom: var(--pass-bottom-light, color-mix(in srgb, var(--tint) 62%, #000));
+    position: absolute; appearance: none; border: 1px solid rgb(255 255 255 / 24%); border-radius: 15px; margin: 0; padding: 12px; font: inherit; color: #ffffff; text-align: left; cursor: pointer;
+    display: flex; flex-direction: column; overflow: hidden;
+    background:
+      radial-gradient(circle at 12% 8%, rgb(255 255 255 / 22%), transparent 54%),
+      radial-gradient(circle at 92% 90%, rgb(0 0 0 / 22%), transparent 58%),
+      linear-gradient(140deg, var(--pass-top), var(--pass-bottom));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 34%),
+      inset 0 -1px 0 rgb(0 0 0 / 18%),
+      0 4px 12px color-mix(in srgb, var(--pass-bottom) 30%, transparent),
+      0 1px 3px rgb(0 0 0 / 12%);
+    transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease-out, filter 160ms ease-out, border-color 160ms ease-out;
   }
-  .sub-tile .sub-badge { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; transition: background-color 220ms ease; }
-  .sub-tile .sub-name { margin-top: auto; font-size: 13px; font-weight: 550; line-height: 1.25; flex: none; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  @media (prefers-color-scheme: dark) {
+    .sub-tile {
+      --pass-top: var(--pass-top-dark, var(--tint));
+      --pass-bottom: var(--pass-bottom-dark, color-mix(in srgb, var(--tint) 58%, #000));
+    }
+  }
+  .sub-tile > :not(.sub-wm) { position: relative; z-index: 1; }
+  .sub-tile-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; width: 100%; }
+  .sub-tile .sub-badge { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; transition: opacity 180ms ease; }
+  .sub-tile:not(.off) .sub-badge:not(.logo) {
+    background: rgb(255 255 255 / 22%); color: #ffffff;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 38%), 0 2px 5px rgb(0 0 0 / 16%);
+    border: 1px solid rgb(255 255 255 / 26%);
+  }
+  .sub-tile:not(.off) .sub-badge.logo {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%), 0 2px 6px rgb(0 0 0 / 20%);
+  }
+  .sub-tile-pill {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2.5px 7.5px; border-radius: 999px;
+    font: 600 11px/1.1 var(--figures); font-variant-numeric: tabular-nums;
+    color: #ffffff;
+    background: rgb(255 255 255 / 18%);
+    border: 1px solid rgb(255 255 255 / 26%);
+  }
+  .sub-tile .sub-name { margin-top: auto; font-size: 13px; font-weight: 600; line-height: 1.25; flex: none; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .sub-tile.short .sub-name { -webkit-line-clamp: 1; }
-  .sub-tile .sub-amount { --quiet: color-mix(in srgb, currentColor 72%, transparent); font: 650 15px/1.25 var(--figures); white-space: nowrap; }
-  .sub-tile.large .sub-badge { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
-  .sub-tile.large .sub-name { font-size: 16px; }
-  .sub-tile.large .sub-amount { font-size: 23px; }
-  .sub-tile:active { transform: scale(.98); }
-  .sub-tile.off { background: transparent; border-color: var(--muted); color: var(--muted); }
-  .sub-tile.off .sub-badge:not(.logo) { background: var(--muted); }
-  .sub-tile.off .sub-badge.logo { filter: grayscale(1); opacity: .5; }
-  .sub-tile.off > :not(.sub-badge) { text-decoration: line-through; }
-  @media (hover: hover) {
-    .sub-tile:hover { background: color-mix(in srgb, var(--tint) calc(var(--fill) + 8%), transparent); }
-    .sub-tile.off:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .sub-tile .sub-amount { --quiet: rgb(255 255 255 / 76%); font: 700 15.5px/1.2 var(--figures); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sub-tile-meta { margin-top: 3px; font-size: 11.5px; font-weight: 500; color: rgb(255 255 255 / 80%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub-tile-meta.neg { color: #ffd4cc; font-weight: 600; }
+  .sub-tile.large { padding: 15px; }
+  .sub-tile.large .sub-badge { width: 34px; height: 34px; border-radius: 10px; font-size: 17px; }
+  .sub-tile.large .sub-name { font-size: 16px; letter-spacing: -0.015em; }
+  .sub-tile.large .sub-amount { font-size: 24px; }
+  .sub-tile.compact { flex-direction: row; align-items: center; gap: 10px; padding: 8px 12px; }
+  .sub-tile.compact .sub-tile-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .sub-tile.compact .sub-name { margin-top: 0; }
+  .sub-wm {
+    position: absolute; right: -4%; bottom: -6%; pointer-events: none; z-index: 0;
+    color: #ffffff; opacity: var(--wm-alpha); transform: rotate(-11deg);
+    display: grid; place-items: center;
+    -webkit-mask-image: linear-gradient(135deg, rgb(0 0 0 / 12%), #000 78%);
+    mask-image: linear-gradient(135deg, rgb(0 0 0 / 12%), #000 78%);
   }
-  @media (prefers-color-scheme: dark) { .sub-map { --fill: 22%; } }
+  .sub-wm svg { width: 100%; height: 100%; fill: currentColor; }
+  .sub-wm.initial { font: 800 1em/0.85 var(--display); transform: rotate(-8deg); opacity: calc(var(--wm-alpha) * 0.9); }
+  .sub-tile:active { transform: scale(.965); }
+  .sub-tile.off { background: color-mix(in srgb, var(--ink) 3%, transparent); border: 1.25px dashed color-mix(in srgb, var(--muted) 55%, transparent); color: var(--muted); box-shadow: none; filter: none; }
+  .sub-tile.off .sub-amount { --quiet: color-mix(in srgb, currentColor 72%, transparent); }
+  .sub-tile.off .sub-wm { display: none; }
+  .sub-tile.off .sub-badge:not(.logo) { background: var(--muted); box-shadow: none; opacity: .42; }
+  .sub-tile.off .sub-badge.logo { filter: grayscale(1); opacity: .42; box-shadow: none; }
+  .sub-tile.off .sub-name, .sub-tile.off .sub-amount { text-decoration: line-through; }
+  .sub-tile.off .sub-tile-pill { background: color-mix(in srgb, var(--surface) 82%, transparent); border-color: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--muted); }
+  @media (hover: hover) {
+    .sub-tile:not(.off):hover {
+      --wm-alpha: 0.19;
+      transform: translateY(-1.5px);
+      filter: brightness(1.06);
+      border-color: rgb(255 255 255 / 38%);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 44%),
+        inset 0 -1px 0 rgb(0 0 0 / 18%),
+        0 8px 18px color-mix(in srgb, var(--pass-bottom, var(--tint)) 38%, transparent),
+        0 2px 5px rgb(0 0 0 / 16%);
+    }
+    .sub-tile:not(.off):active { transform: scale(.965); }
+    .sub-tile.off:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); border-color: var(--muted); }
+  }
   .sub-year { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 10px 12px; }
   .sub-year-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; padding: 0 4px; }
   .sub-year-head > div { display: grid; gap: 3px; align-content: start; }
