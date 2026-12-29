@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=16">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body>
 <main>
@@ -231,6 +231,7 @@
                 <linearGradient id="subFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity=".03"/></linearGradient>
                 <clipPath id="subPaidClip"><rect id="subPaidRect" x="0" y="0" width="0" height="100%"/></clipPath>
               </defs>
+              <g id="subGrid"></g>
               <line id="subBase" class="base"/><path id="subWhole" class="whole"/><path id="subRest" class="rest"/>
               <g clip-path="url(#subPaidClip)"><path id="subArea" fill="url(#subFade)"/><path id="subPaid" class="paid"/></g>
               <line id="subDrop" class="drop"/>
@@ -242,14 +243,14 @@
         </div>
       </section>
       <section id="pausedSubscriptionsSection" class="section" hidden>
-        <div class="section-head"><h2>Paused</h2></div>
+        <div class="section-head"><h2>Not paying now</h2><span class="meta">left out of your totals</span></div>
         <div id="pausedSubscriptions" class="rows"></div>
       </section>
       <details id="otherSubscriptionsSection" class="section alt" hidden>
         <summary>Add from repeating payments</summary>
         <div id="otherSubscriptions" class="rows"></div>
       </details>
-      <p class="fine-print">These are the same payments as Plan. For optional reminders before renewal, use Subscriptions in Pocket for Mac. Pausing or stopping tracking in Pocket does not cancel with the provider.</p>
+      <p class="fine-print">These are the same payments as Plan. For optional reminders before renewal, use Subscriptions in Pocket for Mac. Marking one as no longer paid in Pocket does not cancel it with the provider.</p>
       <p id="subscriptionMessage" class="form-msg" role="status"></p>
     </div>
 
@@ -336,10 +337,10 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" type="button" tabindex="-1"></button></div>
 
-<script src="money.js?v=16"></script>
-<script src="queue.js?v=16"></script>
-<script src="subscriptions.js?v=16"></script>
-<script id="brandsScript" src="brands.js?v=16" async></script>
-<script src="app.js?v=16"></script>
+<script src="money.js?v=17"></script>
+<script src="queue.js?v=17"></script>
+<script src="subscriptions.js?v=17"></script>
+<script id="brandsScript" src="brands.js?v=17" async></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

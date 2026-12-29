@@ -83,7 +83,7 @@ final class SheetRenderTests: XCTestCase {
         try await shot(StatementImportSheet(file: StatementFile(name: "checking.csv", rows: CSVReader.rows(csv)), onDone: { _ in }), "import", store)
         try await shot(StatementImportSheet(file: StatementFile(name: "notes.csv", rows: [["hello"]]), onDone: { _ in }), "import-failed", store)
         XCTAssertNotNil(store.ledger.rules.first { $0.id == netflix.id })
-        try await shot(SubscriptionDetails(rule: netflix, color: .red, onReminders: {}, onEdit: {}).background(Palette.surface), "subscription-details", store)
+        try await shot(SubscriptionDetails(rule: netflix, color: .red, onReminders: {}, onEdit: {}, onStopPaying: {}).background(Palette.surface), "subscription-details", store)
         if let due = store.waiting.first {
             for width in [560.0, 360] {
                 try await shot(WaitingCard(occurrence: due, initiallyExpanded: true).padding(16).frame(width: width).background(Palette.bg), "waiting-\(Int(width))", store)

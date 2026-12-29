@@ -481,7 +481,9 @@
   .sub-track .rest, .sub-track .paid { fill: none; stroke-width: 2.5; stroke: currentColor; }
   .sub-track .rest { stroke: color-mix(in srgb, var(--muted) 35%, transparent); }
   .sub-track .whole { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 3; transition: opacity 220ms ease; }
-  .sub-track .base { stroke: var(--line); }
+  .sub-track .base, .sub-track .grid { stroke: var(--line); }
+  .sub-track .grid { opacity: .6; }
+  .sub-track .tick { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
   .sub-track .drop { stroke: color-mix(in srgb, var(--accent) 35%, transparent); }
   .sub-track .sub-badge { position: absolute; left: -11px; top: -11px; }
   .sub-handle { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: scale 160ms var(--ease-out); }

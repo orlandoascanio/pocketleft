@@ -88,7 +88,7 @@ Enter a price and a day. Pocket says yes, tight, only if (you spend less than us
 
 Subscriptions opens with three figures: how many you have, what they cost per month, and what they cost per year. Well-known services show their logo. Any other subscription gets a color and its initial. Both stay the same in its tile, its renewal, and the year ahead. Pocket matches logos by name on your device, so it never sends your subscriptions anywhere to find one.
 
-The cost map shows each subscription as a tile with its name and price. Bigger tiles cost more. Switch to Year to see yearly prices. Click a tile to cross it off and see what you'd save in a year without it. This is only a preview: it doesn't pause, change, or cancel anything.
+The cost map shows each subscription as a tile with its name and price. Bigger tiles cost more. Switch to Year to see yearly prices. Click a tile to cross it off and see what you'd save in a year without it. This is only a preview until you choose **I Stopped Paying**, which moves it to **Not paying now** and out of your totals and forecast. Past payments stay in History, and Resume brings it back. The same choice is in each renewal's details and ⋯ menu. Pocket can't cancel with the service for you.
 
 Renewals lists every subscription by date, closest first, with the day it renews and what that renewal charges. Each group shows its total: overdue, the next 7 days, then month by month.
 

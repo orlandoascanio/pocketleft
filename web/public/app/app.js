@@ -1228,7 +1228,10 @@ function renderSubscriptionTotal(summary) {
   const back = mk("button", "btn ghost", "Put back");
   back.type = "button";
   back.addEventListener("click", () => { without.clear(); renderSubscriptions(); });
-  line.replaceChildren(mk("span", null, `You'd save ${centsText(summary.annual - annual)} a year without ${names.length > 2 ? `these ${names.length}` : names.join(" and ")}`), back);
+  const stop = mk("button", "btn ghost", "I stopped paying");
+  stop.type = "button";
+  stop.addEventListener("click", () => setPaying([...without], false, stop));
+  line.replaceChildren(mk("span", null, `You'd save ${centsText(summary.annual - annual)} a year without ${names.length > 2 ? `these ${names.length}` : names.join(" and ")}`), stop, back);
 }
 
 const measure = document.createElement("canvas").getContext("2d");
@@ -1298,19 +1301,22 @@ function renderRenewals(summary) {
 }
 
 // What the subscriptions add up to over the next year. Drag to any day to see what will have been paid by then.
-const YEAR_PLOT = { height: 164, inset: 12, top: 28, bottom: 10 };
+// `gap` is between the amounts and the line, wide enough for the handle on the first day.
+const YEAR_PLOT = { height: 164, inset: 12, gap: 16, top: 28, bottom: 10 };
 const yearDay = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" });
 // `at` is the day the handle is on, 0 to 1. `lag` and `shown` are what's still easing toward it on screen, so every
 // change starts from what's visible and can be taken over at any moment.
-const yearView = { at: .5, lag: 0, grab: null, shown: null, target: null, whole: null, marks: [], month: null, frame: 0, last: 0 };
+const yearView = { left: 0, at: .5, lag: 0, grab: null, shown: null, target: null, whole: null, marks: [], month: null, frame: 0, last: 0 };
 
 function renderSubscriptionYear(summary) {
   const { without } = subView, track = $("subscriptionTrack"), view = yearView;
   const paid = PocketSubscriptions.runningTotal(summary, without);
   Object.assign(view, { summary, paid, target: climb(paid), whole: climb(PocketSubscriptions.runningTotal(summary, new Set())), month: null });
-  const days = paid.length, inner = Math.max(1, track.clientWidth - 2 * YEAR_PLOT.inset);
+  view.left = drawYearAxis(view.whole.at(-1)) + YEAR_PLOT.gap;
+  const days = paid.length, inner = Math.max(1, track.clientWidth - view.left - YEAR_PLOT.inset);
   view.width = inner;
   if (!view.shown || motionQuery.matches) view.shown = [...view.target];
+  for (const line of $("subGrid").querySelectorAll("line")) { line.setAttribute("x1", view.left); line.setAttribute("x2", view.left + inner); }
   $("subWhole").style.opacity = without.size ? 1 : 0;
 
   // Yearly and quarterly renewals, leaving out one that would cover the logo before it.
@@ -1333,12 +1339,36 @@ function renderSubscriptionYear(summary) {
     if (to - from < 20) continue;
     const tick = mk("span", null, monthTick.format(monthDate(month)));
     tick.dataset.month = month;
-    tick.style.left = `${YEAR_PLOT.inset + (from + to) / 2 / (days - 1) * inner}px`;
+    tick.style.left = `${view.left + (from + to) / 2 / (days - 1) * inner}px`;
     ticks.push(tick);
   }
   $("subscriptionTicks").replaceChildren(...ticks);
   drawYear();
   easeYear();
+}
+
+// Round amounts from zero up to the year's total, five steps at most.
+function yearTicks(peak) {
+  for (let power = 100; ; power *= 10) for (const step of [power, 2 * power, 5 * power]) {
+    if (peak <= 5 * step) return Array.from({ length: Math.floor(Math.max(0, peak) / step) + 1 }, (_, i) => i * step);
+  }
+}
+
+// The amounts beside the line. Returns the room they take.
+function drawYearAxis(peak) {
+  const { height, top, bottom } = YEAR_PLOT, floor = height - bottom, grid = $("subGrid");
+  grid.replaceChildren();
+  const labels = yearTicks(peak).map((cents) => {
+    const y = floor - cents / Math.max(1, peak) * (floor - top);
+    if (cents) svgEl("line", { class: "grid", y1: y, y2: y }, grid);
+    const label = svgEl("text", { class: "tick", y: y + 4, "text-anchor": "end" }, grid);
+    label.textContent = compactMoney.format(cents / 100);
+    return label;
+  });
+  // 4 more, to start in line with the words above.
+  const width = 4 + Math.ceil(Math.max(...labels.map((label) => label.getComputedTextLength())));
+  for (const label of labels) label.setAttribute("x", width);
+  return width;
 }
 
 // Straight from one charge to the next: with a few charges a month, a step for each one is only noise.
@@ -1356,21 +1386,21 @@ function climb(totals) {
 const yearIndex = () => Math.round(yearView.at * (yearView.target.length - 1));
 
 function drawYear() {
-  const view = yearView, { height, inset, top, bottom } = YEAR_PLOT, floor = height - bottom, last = view.target.length - 1;
+  const view = yearView, { left, width } = view, { height, top, bottom } = YEAR_PLOT, floor = height - bottom, last = view.target.length - 1;
   // Always scaled to the whole year, so crossing something off visibly lowers the line.
   const peak = Math.max(1, view.whole[last]);
-  const xOf = (index) => inset + index / last * view.width, yOf = (cents) => floor - cents / peak * (floor - top);
+  const xOf = (index) => left + index / last * width, yOf = (cents) => floor - cents / peak * (floor - top);
   const line = (values) => "M" + values.map((value, i) => `${xOf(i).toFixed(2)} ${yOf(value).toFixed(2)}`).join("L");
-  const path = line(view.shown), x = inset + view.at * view.width + view.lag, y = yOf(view.shown[yearIndex()]);
+  const path = line(view.shown), x = left + view.at * width + view.lag, y = yOf(view.shown[yearIndex()]);
   $("subWhole").setAttribute("d", line(view.whole));
   $("subRest").setAttribute("d", path); $("subPaid").setAttribute("d", path);
-  $("subArea").setAttribute("d", `${path}V${floor}H${inset}Z`);
+  $("subArea").setAttribute("d", `${path}V${floor}H${left}Z`);
   $("subPaidRect").setAttribute("width", Math.max(0, x));
-  for (const [id, x1, y1, x2, y2] of [["subBase", inset, floor, inset + view.width, floor], ["subDrop", x, y, x, floor]]) {
+  for (const [id, x1, y1, x2, y2] of [["subBase", left, floor, left + width, floor], ["subDrop", x, y, x, floor]]) {
     for (const [name, value] of Object.entries({ x1, y1, x2, y2 })) $(id).setAttribute(name, value);
   }
   $("subHandle").style.translate = `${x}px ${y}px`;
-  for (const mark of view.marks) mark.badge.style.translate = `${inset + mark.x}px ${yOf(view.shown[mark.index]) - 24}px`;
+  for (const mark of view.marks) mark.badge.style.translate = `${left + mark.x}px ${yOf(view.shown[mark.index]) - 24}px`;
   readYear();
 }
 
@@ -1421,7 +1451,7 @@ function easeYear() {
 
 function wireYear() {
   const track = $("subscriptionTrack"), view = yearView;
-  const placeOf = (event) => event.clientX - track.getBoundingClientRect().left - YEAR_PLOT.inset;
+  const placeOf = (event) => event.clientX - track.getBoundingClientRect().left - view.left;
   // One to one with the pointer inside the year, and with growing resistance past either end.
   const follow = (x) => {
     const inside = Math.min(view.width, Math.max(0, x)), over = x - inside, room = YEAR_PLOT.inset;
@@ -1493,26 +1523,33 @@ function subscriptionItem(rule) {
   const edit = mk("button", "btn ghost", "Edit");
   edit.type = "button"; edit.setAttribute("aria-label", `Edit ${rule.label}`);
   edit.addEventListener("click", () => startEditRule(rule));
-  const pause = mk("button", "btn ghost", rule.active ? "Pause tracking" : "Resume tracking");
-  pause.type = "button"; pause.setAttribute("aria-label", `${rule.active ? "Pause" : "Resume"} tracking ${rule.label}`);
-  pause.addEventListener("click", async () => {
-    pause.disabled = true;
-    try {
-      await rpc("pocket_recurring_set_active", { p_id: rule.id, p_active: !rule.active, p_today: todayISO() });
-      $("subscriptionMessage").textContent = "";
-      await load({ quiet: true });
-    } catch { $("subscriptionMessage").textContent = "Couldn't change tracking. Check your connection and try again."; }
-    finally { pause.disabled = false; }
-  });
+  const paying = mk("button", "btn ghost", rule.active ? "I stopped paying" : "Resume");
+  paying.type = "button"; paying.setAttribute("aria-label", rule.active ? `I stopped paying for ${rule.label}` : `Resume ${rule.label}`);
+  paying.addEventListener("click", () => setPaying([rule.id], !rule.active, paying));
   const remove = mk("button", "btn ghost", "Remove from list");
   remove.type = "button"; remove.setAttribute("aria-label", `Remove ${rule.label} from Subscriptions`);
   remove.addEventListener("click", () => changeSubscription(rule, false, remove));
-  actions.append(edit, pause, remove);
+  actions.append(edit, paying, remove);
   inner.append(actions); panel.append(inner); item.append(head, panel);
   desktop?.addRenewalControls(rule, inner);
   setOpen(panel, subView.open.has(rule.id));
   head.setAttribute("aria-expanded", String(subView.open.has(rule.id)));
   return item;
+}
+
+// Keeps them in the list, but out of the totals and the forecast.
+async function setPaying(ids, active, button) {
+  button.disabled = true;
+  let failed = false;
+  try {
+    for (const id of ids) {
+      await rpc("pocket_recurring_set_active", { p_id: id, p_active: active, p_today: todayISO() });
+      subView.without.delete(id);
+    }
+  } catch { failed = true; }
+  await load({ quiet: true });
+  $("subscriptionMessage").textContent = failed ? "Couldn't save the change. Check your connection and try again." : "";
+  button.disabled = false;
 }
 
 async function changeSubscription(rule, included, button) {
@@ -2734,7 +2771,7 @@ scheduleBlink();
 
 // Browsers sometimes keep an old copy of this page. Ask for the current version (never cached)
 // and reload into it when it changed, so nobody gets stuck on an old release.
-const APP_VERSION = "16";
+const APP_VERSION = "17";
 async function checkForUpdate() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });

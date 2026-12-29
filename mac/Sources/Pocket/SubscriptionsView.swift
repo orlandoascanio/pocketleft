@@ -37,7 +37,8 @@ struct SubscriptionsView: View {
                 if !summary.active.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         SubscriptionCostHeader(summary: summary, without: without, period: $period,
-                                               onReset: { crossOff(without, false) }, action: { addButton })
+                                               onReset: { crossOff(without, false) }, onStopPaying: { stopPaying(without) },
+                                               action: { addButton })
                         SubscriptionMap(rules: summary.byCost, annual: summary.annual, period: period, without: without, colors: colors,
                                         onToggle: { crossOff([$0], !without.contains($0)) })
                     }
@@ -46,7 +47,7 @@ struct SubscriptionsView: View {
                 }
                 if !summary.paused.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle(title: "Paused", inset: 0)
+                        SectionTitle(title: "Not paying now", meta: "left out of your totals", inset: 0)
                         Card { ForEach(summary.paused) { row($0, color: colors[$0.id]) } }
                     }
                 }
@@ -102,6 +103,13 @@ struct SubscriptionsView: View {
     private func crossOff(_ ids: Set<UUID>, _ on: Bool) {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
             if on { crossedOff.formUnion(ids) } else { crossedOff.subtract(ids) }
+        }
+    }
+
+    /// Keeps them in the list, out of the totals and the forecast, so it takes one click to bring them back.
+    private func stopPaying(_ ids: Set<UUID>) {
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
+            for id in ids where store.setActive(id, false) { crossedOff.remove(id) }
         }
     }
 
@@ -211,6 +219,7 @@ struct SubscriptionsView: View {
                         onCrossOff: { crossOff([rule.id], !crossedOff) },
                         onEdit: { onEdit(EditTarget(kind: .subscription(rule))) },
                         onReminders: { editingReminders = .subscription(rule.id) },
+                        onStopPaying: { stopPaying([rule.id]) },
                         onStop: { stopping = rule })
     }
 
@@ -268,6 +277,7 @@ struct SubscriptionRow: View {
     let onCrossOff: () -> Void
     let onEdit: () -> Void
     let onReminders: () -> Void
+    let onStopPaying: () -> Void
     let onStop: () -> Void
 
     var body: some View {
@@ -282,7 +292,14 @@ struct SubscriptionRow: View {
             .contextMenu { managementActions }
             .popover(isPresented: $showingRenewal, arrowEdge: .bottom) {
                 SubscriptionDetails(rule: rule, color: color, onReminders: { showingRenewal = false; onReminders() },
-                                    onEdit: { showingRenewal = false; onEdit() })
+                                    onEdit: { showingRenewal = false; onEdit() },
+                                    onStopPaying: { showingRenewal = false; onStopPaying() })
+            }
+            if !rule.active {
+                Button("Resume") { store.setActive(rule.id, true) }
+                    .buttonStyle(SettingsButtonStyle())
+                    .help("Count \(rule.label) in your totals again")
+                    .accessibilityLabel("Resume \(rule.label)")
             }
             Menu {
                 managementActions
@@ -341,14 +358,18 @@ struct SubscriptionRow: View {
                    action: onCrossOff)
         }
         Divider()
-        Button(rule.active ? "Pause Tracking" : "Resume Tracking", systemImage: rule.active ? "pause.circle" : "play.circle") {
-            store.setActive(rule.id, !rule.active)
+        if rule.active {
+            Button("I Stopped Paying", systemImage: "xmark.circle", action: onStopPaying)
+        } else {
+            Button("Resume", systemImage: "play.circle") { store.setActive(rule.id, true) }
         }
         Divider()
         Button(role: .destructive, action: onStop) {
             Label("Delete Schedule…", systemImage: "trash")
         }
     }
+
+    static let stopPayingHelp = "Takes it out of your totals and forecast. Pocket can't cancel it for you: do that with the service."
 
     static func countdown(to day: Day, today: Day) -> String {
         let days = today.days(until: day)
@@ -370,6 +391,7 @@ struct SubscriptionDetails: View {
     let color: Color
     let onReminders: () -> Void
     let onEdit: () -> Void
+    let onStopPaying: () -> Void
 
     var body: some View {
         let later = (1...3).filter { n in rule.remaining.map { n < $0 } ?? true }.map { rule.occurrence(rule.posted + $0) }
@@ -390,9 +412,12 @@ struct SubscriptionDetails: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
-                Button("Reminders…", action: onReminders)
-                Button("Edit…", action: onEdit).accessibilityLabel("Edit subscription")
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button("Reminders…", action: onReminders)
+                    Button("Edit…", action: onEdit).accessibilityLabel("Edit subscription")
+                }
+                Button("I Stopped Paying", action: onStopPaying).help(SubscriptionRow.stopPayingHelp)
             }
             .buttonStyle(WideButtonStyle())
         }

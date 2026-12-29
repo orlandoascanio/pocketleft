@@ -8,6 +8,7 @@ struct SubscriptionCostHeader<Action: View>: View {
     let without: Set<UUID>
     @Binding var period: CostPeriod
     var onReset: () -> Void
+    var onStopPaying: () -> Void
     @ViewBuilder var action: Action
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -24,12 +25,9 @@ struct SubscriptionCostHeader<Action: View>: View {
                     if without.isEmpty {
                         Text("What each one costs").font(.display(17, .semibold)).accessibilityAddTraits(.isHeader)
                     } else {
-                        HStack(spacing: 10) {
-                            Text("You'd save \(store.money.string(summary.annual - summary.annual(without: without))) a year \(withoutText)")
-                                .fontWeight(.medium).foregroundStyle(Palette.accent)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Button("Put Back", action: onReset).controlSize(.small).fixedSize()
-                                .help("Put everything back in the total")
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) { saving; savingActions }
+                            VStack(alignment: .leading, spacing: 6) { saving; savingActions }
                         }
                     }
                 }
@@ -38,6 +36,20 @@ struct SubscriptionCostHeader<Action: View>: View {
             }
             .frame(minHeight: 28)
         }
+    }
+
+    private var saving: some View {
+        Text("You'd save \(store.money.string(summary.annual - summary.annual(without: without))) a year \(withoutText)")
+            .fontWeight(.medium).foregroundStyle(Palette.accent)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var savingActions: some View {
+        HStack(spacing: 6) {
+            Button("I Stopped Paying", action: onStopPaying).help(SubscriptionRow.stopPayingHelp)
+            Button("Put Back", action: onReset).help("Put everything back in the total")
+        }
+        .controlSize(.small).fixedSize()
     }
 
     /// How many, a month and a year: three figures on one line, their labels on the next.

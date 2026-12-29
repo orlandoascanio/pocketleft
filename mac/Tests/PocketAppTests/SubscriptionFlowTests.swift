@@ -205,11 +205,14 @@ final class SubscriptionFlowTests: XCTestCase {
                 try chooseYear(host)
                 try click(host, NSPoint(x: 200, y: 300))
                 // Held 6 points right of its center, the handle keeps that distance.
-                try drag(host, [NSPoint(x: 406, y: 981), NSPoint(x: 440, y: 970), NSPoint(x: 566, y: 960)]) {
+                try drag(host, [NSPoint(x: 421, y: 981), NSPoint(x: 455, y: 970), NSPoint(x: 581, y: 960)]) {
                     try png(host).write(to: URL(fileURLWithPath: path + "/held-\(name).png"))
                 }
             }
             try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 580, height: 560), path: path + "/subscriptions-minimum-\(name).png")
+            try capture(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 580, height: 560), path: path + "/subscriptions-minimum-crossed-\(name).png") { host in
+                try click(host, NSPoint(x: 160, y: 280))
+            }
             store.windowRequest = .section(.subscriptions)
             try capture(MainWindow().environmentObject(store), size: NSSize(width: 1000, height: 780), path: path + "/subscriptions-window-\(name).png")
         }
@@ -247,6 +250,14 @@ final class SubscriptionFlowTests: XCTestCase {
         try store.export(to: URL(fileURLWithPath: path + "/demo-ledger.json"))
     }
 
+    func testTheYearAheadIsMarkedAtRoundAmounts() {
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 69_178), [0, 20_000, 40_000, 60_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 100_000), [0, 20_000, 40_000, 60_000, 80_000, 100_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 250_100), [0, 100_000, 200_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 1_200), [0, 500, 1_000])
+        XCTAssertEqual(SubscriptionYearView.ticks(upTo: 0), [0])
+    }
+
     func testCrossingOffATileChangesTheViewButNeverTheLedger() throws {
         _ = NSApplication.shared
         let store = try store()
@@ -262,6 +273,24 @@ final class SubscriptionFlowTests: XCTestCase {
             XCTAssertNotEqual(whole, crossed, "The click should reach the tile")
             XCTAssertEqual(store.ledger, before)
         }
+    }
+
+    func testStoppingPaymentAfterCrossingOffATileKeepsItsHistory() throws {
+        _ = NSApplication.shared
+        let store = try store()
+        for (label, cents) in [("Adobe Creative Cloud", 5999), ("Music", 1199)] {
+            XCTAssertTrue(store.addRule(Rule(cents: -cents, label: label, cadence: .monthly, anchor: store.today.adding(days: 3), subscription: true)))
+        }
+        let entries = store.ledger.entries
+        try hosting(SubscriptionsView(onEdit: { _ in }).environmentObject(store), size: NSSize(width: 800, height: 900)) { host in
+            try click(host, NSPoint(x: 200, y: 280))
+            try click(host, NSPoint(x: 446, y: 130))
+        }
+        let summary = SubscriptionSummary(ledger: store.ledger, today: store.today)
+        XCTAssertEqual(summary.active.map(\.label), ["Music"], "I Stopped Paying should take the crossed-off one out")
+        XCTAssertEqual(summary.paused.map(\.label), ["Adobe Creative Cloud"], "It stays in the list, ready to resume")
+        XCTAssertEqual(summary.monthly, 1199)
+        XCTAssertEqual(store.ledger.entries, entries)
     }
 
     private func click(_ host: NSView, _ point: NSPoint) throws { try drag(host, [point]) }
