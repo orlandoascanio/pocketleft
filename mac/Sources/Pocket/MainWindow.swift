@@ -415,7 +415,7 @@ struct OverviewView: View {
                 }
                 if store.loadError == nil {
                     heroVerdict
-                        .padding(.top, 3)
+                        .padding(.top, 4)
                 }
             }
             .layoutPriority(1)
@@ -429,27 +429,9 @@ struct OverviewView: View {
     @ViewBuilder
     private var heroVerdict: some View {
         if let runway = store.runway {
-            let words = runway.text(store.range)
-            let tone = runway.warn ? Palette.negative : Palette.accent
-            Button { store.windowRequest = .section(.plan) } label: {
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(tone)
-                        .frame(width: 7, height: 7)
-                    HStack(spacing: 4) {
-                        Text(runway.warn ? "At your usual pace, \(words.lead.lowercased())" : words.lead)
-                            .foregroundStyle(Palette.muted)
-                        Text(words.strong)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(tone)
-                    }
-                }
-                .font(.system(size: 13))
-                .lineLimit(1)
+            HeroRunwayButton(runway: runway, range: store.range) {
+                store.windowRequest = .section(.plan)
             }
-            .buttonStyle(QuietInlineLinkStyle())
-            .padding(.leading, -6)
-            .help("Open Plan to see the full forecast")
         } else {
             Text(store.hasRecordedEntries ? "\(store.money.string(store.spentThisMonth)) spent this month" : "Add an expense or income to start tracking.")
                 .font(.system(size: 13))
@@ -670,6 +652,96 @@ private struct WaitingActionButtonStyle: ButtonStyle {
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
                 .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Interactive runway chip under the Overview hero balance that opens Plan.
+private struct HeroRunwayButton: View {
+    let runway: Projection.Runway
+    let range: Int
+    var action: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let words = runway.text(range)
+        let tone = runway.warn ? Palette.negative : Palette.accent
+        let lead = runway.warn ? "At your usual pace, \(words.lead.lowercased())" : words.lead
+
+        Button(action: action) {
+            HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    Text(lead)
+                        .foregroundStyle(hovering ? Palette.ink : Palette.muted)
+                    Text(words.strong)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(tone)
+                        .fixedSize()
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(tone.opacity(hovering ? 0.95 : 0.65))
+                    .offset(x: hovering && !reduceMotion ? 1.5 : 0)
+                    .accessibilityHidden(true)
+            }
+            .font(.system(size: 13))
+            .lineLimit(1)
+        }
+        .buttonStyle(HeroRunwayButtonStyle(tone: tone, hovering: hovering))
+        .onHover { hovering = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
+        .help("Open Plan to see the full forecast")
+        .accessibilityHint("Opens Plan to see the full forecast")
+    }
+}
+
+private struct HeroRunwayButtonStyle: ButtonStyle {
+    let tone: Color
+    let hovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Pill(configuration: configuration, tone: tone, hovering: hovering)
+    }
+
+    private struct Pill: View {
+        let configuration: Configuration
+        let tone: Color
+        let hovering: Bool
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            let pressed = configuration.isPressed
+            let tintOpacity: Double = colorScheme == .dark
+                ? (pressed ? 0.22 : hovering ? 0.16 : 0.10)
+                : (pressed ? 0.14 : hovering ? 0.095 : 0.045)
+            let borderOpacity: Double = contrast == .increased
+                ? (hovering || pressed ? 0.65 : 0.50)
+                : colorScheme == .dark
+                    ? (pressed ? 0.48 : hovering ? 0.42 : 0.26)
+                    : (pressed ? 0.42 : hovering ? 0.36 : 0.22)
+
+            configuration.label
+                .padding(.leading, 10)
+                .padding(.trailing, 8)
+                .padding(.vertical, 5)
+                .background {
+                    shape.fill(Palette.surface)
+                    shape.fill(tone.opacity(tintOpacity))
+                }
+                .overlay(shape.strokeBorder(tone.opacity(borderOpacity), lineWidth: 1))
+                .shadow(
+                    color: colorScheme == .dark ? .clear : .black.opacity(pressed ? 0.02 : hovering ? 0.07 : 0.04),
+                    radius: pressed ? 0.5 : hovering ? 3 : 1.5,
+                    y: pressed ? 0 : 1
+                )
+                .contentShape(shape)
+                .scaleEffect(pressed && !reduceMotion ? 0.975 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: pressed)
         }
     }
 }
