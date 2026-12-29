@@ -50,6 +50,16 @@ extension Ledger {
         postDue(today: today)
     }
 
+    /// Turns a payment already in History into the first of a schedule. The schedule logs that payment again as its own,
+    /// so the forecast stops seeing it as everyday spending. False when the payment is gone.
+    @discardableResult
+    public mutating func replaceEntry(_ id: UUID, with r: Rule, today: Day) -> Bool {
+        guard entries.contains(where: { $0.id == id }) else { return false }
+        removeEntry(id)
+        addRule(r, today: today)
+        return true
+    }
+
     /// Edit a rule. Changing how often or the next date restarts the schedule from `next`;
     /// `left` counts the payments still to come, including the next one (nil = no end).
     public mutating func updateRule(_ id: UUID, cents: Cents, label: String, cadence: Cadence, next: Day,

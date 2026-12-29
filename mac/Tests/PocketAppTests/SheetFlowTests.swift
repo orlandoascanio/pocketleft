@@ -35,6 +35,91 @@ final class SheetFlowTests: XCTestCase {
         XCTAssertEqual(store.balance, 9_550)
     }
 
+    /// A watch already logged at full monthly price: that payment is the first of six, and the other five are scheduled.
+    func testAPaymentInHistoryBecomesTheFirstInstallment() throws {
+        let store = try makeStore(), state = EditorState()
+        state.store = store
+        let id = try XCTUnwrap(store.addEntry(cents: -5_307, label: "Apple Watch 12", day: store.today, category: "shopping"))
+        let balance = store.balance
+        state.load(try XCTUnwrap(store.ledger.entries.first { $0.id == id }))
+        XCTAssertTrue(state.canPayInInstallments)
+        state.installments = true
+        XCTAssertFalse(state.save(), "How many is still missing")
+        XCTAssertNotNil(state.error)
+        for bad in ["1", "0", "361", "six"] {
+            state.times = bad
+            XCTAssertNil(state.error, "Typing clears the message")
+            XCTAssertFalse(state.save(), bad)
+        }
+        state.times = "6"
+        XCTAssertEqual(state.installmentPlan?.total, 31_842)
+        XCTAssertEqual(state.installmentPlan?.last, store.today.adding(months: 5))
+        XCTAssertEqual(state.installmentPlan?.due, 1)
+        XCTAssertTrue(state.save())
+
+        XCTAssertEqual(store.balance, balance, "The payment already counted")
+        let rule = try XCTUnwrap(store.ledger.rules.first)
+        XCTAssertEqual(rule.remaining, 5)
+        XCTAssertEqual(rule.next, store.today.adding(months: 1))
+        XCTAssertEqual(rule.category, "shopping")
+        let payments = store.ledger.entries.filter { $0.label == "Apple Watch 12" }
+        XCTAssertEqual(payments.map(\.ruleID), [rule.id], "Linked, so the forecast doesn't count it as everyday spending")
+        XCTAssertEqual(store.ledger.upcoming(today: store.today, days: 365).reduce(0) { $0 + $1.cents }, -26_535)
+
+        state.load(payments[0])
+        XCTAssertFalse(state.canPayInInstallments, "It has its schedule")
+    }
+
+    func testInstallmentsStartedInThePastCatchUp() throws {
+        let store = try makeStore(), state = EditorState()
+        state.store = store
+        let start = store.today.adding(days: -15)
+        XCTAssertNotNil(store.addEntry(cents: -1_000, label: "Desk", day: start, category: "subscriptions"))
+        state.load(try XCTUnwrap(store.ledger.entries.first { $0.label == "Desk" }))
+        state.installments = true
+        state.frequency = .weekly
+        state.times = "4"
+        XCTAssertEqual(state.installmentPlan?.due, 3)
+        XCTAssertTrue(state.save())
+        XCTAssertEqual(store.ledger.entries.filter { $0.label == "Desk" }.count, 3)
+        XCTAssertEqual(store.balance, 7_000)
+        XCTAssertEqual(store.ledger.rules.first?.remaining, 1)
+        XCTAssertEqual(store.ledger.rules.first?.isSubscription, false, "Installments end, whatever the category")
+    }
+
+    func testANewPurchaseInInstallments() throws {
+        let store = try makeStore(), state = EditorState()
+        state.store = store
+        state.amount = "20"
+        state.label = "Phone"
+        state.installments = true
+        XCTAssertEqual(state.frequency, .monthly)
+        state.spent = false
+        XCTAssertFalse(state.installments, "Only for spending")
+        XCTAssertEqual(state.frequency, .once)
+        state.spent = true
+        state.installments = true
+        state.times = "3"
+        XCTAssertTrue(state.save())
+        XCTAssertEqual(store.balance, 8_000)
+        XCTAssertEqual(store.ledger.rules.first?.remaining, 2)
+        XCTAssertFalse(state.installments, "The form is ready for the next entry")
+    }
+
+    /// The sheet was open while the payment was deleted elsewhere. Saving must not add it again.
+    func testInstallmentsNeedThePaymentToStillExist() throws {
+        let store = try makeStore(), state = EditorState()
+        state.store = store
+        let id = try XCTUnwrap(store.addEntry(cents: -1_000, label: "Desk", day: store.today, category: nil))
+        state.load(try XCTUnwrap(store.ledger.entries.first { $0.id == id }))
+        state.installments = true
+        state.times = "4"
+        XCTAssertTrue(store.deleteEntry(id))
+        XCTAssertFalse(state.save())
+        XCTAssertTrue(store.ledger.rules.isEmpty)
+        XCTAssertEqual(store.balance, 10_000)
+    }
+
     /// A failed save doesn't count as the one save.
     func testAClosingSheetCanSaveAfterAnError() throws {
         let store = try makeStore(), state = EditorState()

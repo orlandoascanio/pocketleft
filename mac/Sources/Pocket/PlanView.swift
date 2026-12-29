@@ -214,7 +214,7 @@ struct PlanView: View {
 
     private func when(_ r: Rule) -> String {
         if r.isOnce { return "One time · \(r.next.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))" }
-        return "\(r.cadence.name) · next \(r.next.short)" + (r.remaining.map { $0 == 1 ? " · last one" : " · \($0) left" } ?? "")
+        return "\(r.cadence.name) · next \(r.next.short)" + (r.remaining.map { $0 == 1 ? " · last one" : " · \($0) left, \(store.money.string(abs(r.cents) * $0))" } ?? "")
     }
 
     private func edit(_ r: Rule) { onEdit(EditTarget(kind: .rule(r))) }

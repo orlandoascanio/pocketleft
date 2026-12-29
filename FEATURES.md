@@ -48,6 +48,8 @@ Expected income and unpaid expenses wait here without changing the balance. Conf
 
 The detailed entry editor supports an amount, description, category, first payment date, spent/received direction, currency, and a repeating cadence. A repeating payment can also be limited to a fixed number of payments.
 
+**Pay in installments** covers a purchase you pay off over time. Turn it on for a new entry, or edit a payment that's already in History to make it the first one. Enter how many payments there are, and Pocket shows the total and the payoff date, logs each payment on its day, and stops after the last.
+
 ![Entry editor configured for a monthly repeating rent payment](docs/features/07-entry-editor-repeating.png)
 
 ### 8. Track money that has not arrived

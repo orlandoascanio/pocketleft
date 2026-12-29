@@ -633,16 +633,34 @@ final class Store: ObservableObject {
         guard canSaveSubscription(rule.subscription) else { return false }
         let before = ledger.balance
         guard mutate(category: rule.category, { $0.addRule(rule, today: today) }) else { return false }
-        var args: [String: Any] = ["p_amount": dollars(rule.cents), "p_label": rule.label, "p_cadence": rule.cadence.rawValue,
-                                   "p_start": rule.anchor.iso, "p_today": today.iso, "p_category": rule.category ?? NSNull(), "p_auto": rule.auto]
-        if let total = rule.total { args["p_times"] = total }
-        if let subscription = rule.subscription { args["p_subscription"] = subscription }
-        send("pocket_recurring_add", args, label: rule.label, localID: rule.id)
+        sendNew(rule)
         receipt = EntryReceipt(text: "Scheduled \(money.string(rule.cents, signed: true)) · \(rule.label)", target: .editRule(rule.id))
         if ledger.balance == before {
             say(Lines.shared.line(rule.cents > 0 ? "waiting" : "planned"), face: rule.cents > 0 ? .hope : .happy)
         }
         if !rule.auto { requestNotificationPermission() }
+        usage.capture(.paymentScheduled)
+        return true
+    }
+
+    private func sendNew(_ rule: Rule) {
+        var args: [String: Any] = ["p_amount": dollars(rule.cents), "p_label": rule.label, "p_cadence": rule.cadence.rawValue,
+                                   "p_start": rule.anchor.iso, "p_today": today.iso, "p_category": rule.category ?? NSNull(), "p_auto": rule.auto]
+        if let total = rule.total { args["p_times"] = total }
+        if let subscription = rule.subscription { args["p_subscription"] = subscription }
+        send("pocket_recurring_add", args, label: rule.label, localID: rule.id)
+    }
+
+    /// A payment in History becomes the first installment of `rule`, and the rest are scheduled after it.
+    @discardableResult
+    func payInInstallments(_ entryID: UUID, _ rule: Rule) -> Bool {
+        guard canSaveSubscription(rule.subscription),
+              let entry = ledger.entries.first(where: { $0.id == entryID }) else { return false }
+        guard mutate(category: rule.category, { $0.replaceEntry(entryID, with: rule, today: today) }) else { return false }
+        // The schedule goes first, so a dropped connection in between can't lose the payment.
+        sendNew(rule)
+        send("pocket_delete", ["p_id": entryID.uuidString], label: entry.label)
+        receipt = EntryReceipt(text: "Scheduled \(money.string(rule.cents, signed: true)) · \(rule.label)", target: .editRule(rule.id))
         usage.capture(.paymentScheduled)
         return true
     }

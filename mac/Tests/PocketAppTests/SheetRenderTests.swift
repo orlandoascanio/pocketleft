@@ -56,6 +56,17 @@ final class SheetRenderTests: XCTestCase {
         try await shot(edit(.new(EntryDraft(spent: false, amount: "1250", label: "Sam owes me", category: "otherin"))), "entry-income", store)
         try await shot(edit(.entry(coffee)), "entry-edit", store)
         try await shot(edit(.rule(rent)), "entry-rule", store)
+        for (file, source) in [("entry-installments", Entry?.some(coffee)), ("entry-new-installments", nil)] {
+            let split = EditorState()
+            split.store = store
+            if let source { split.load(source) }
+            split.amount = "53.07"
+            split.label = "Apple Watch 12"
+            split.category = "shopping"
+            split.installments = true
+            split.times = "6"
+            try await shot(EntryEditor(state: split).frame(width: 440).fixedSize(horizontal: false, vertical: true), file, store)
+        }
         let bad = EditorState()
         bad.store = store
         bad.amount = "12"

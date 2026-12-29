@@ -390,6 +390,31 @@ extension AccountSyncTests {
         XCTAssertFalse(try XCTUnwrap(store.ledger.rules.first).isSubscription)
     }
 
+    /// The account gets the schedule first, then loses the payment it replaces, by the account's own ID.
+    func testInstallmentsReplaceThePaymentOnTheAccount() async throws {
+        MockAccount.reset(balance: 100)
+        let store = try makeStore()
+        try await store.connect(key: MockAccount.key)
+        XCTAssertNotNil(store.addEntry(cents: -5_307, label: "Apple Watch 12", day: store.today, category: "shopping"))
+        await store.syncNow()
+        let editor = EditorState()
+        editor.store = store
+        editor.load(try XCTUnwrap(store.ledger.entries.first { $0.label == "Apple Watch 12" }))
+        editor.installments = true
+        editor.times = "6"
+        MockAccount.calls = []
+        XCTAssertTrue(editor.save())
+        await store.syncNow()
+
+        XCTAssertEqual(MockAccount.calls.filter { ["pocket_recurring_add", "pocket_delete"].contains($0) }, ["pocket_recurring_add", "pocket_delete"])
+        XCTAssertFalse(MockAccount.txs.contains { $0["label"] as? String == "Apple Watch 12" }, "The real account logs it again from the schedule")
+        let sent = try XCTUnwrap(MockAccount.rules.first)
+        XCTAssertEqual(sent["remaining"] as? Int, 6)
+        XCTAssertEqual(sent["next_on"] as? String, store.today.iso)
+        XCTAssertEqual(sent["amount"] as? Double, -53.07)
+        XCTAssertTrue(store.outbox.isEmpty)
+    }
+
     func testOlderServerRejectsMembershipChangesBeforeWritingOrQueuing() async throws {
         MockAccount.reset(balance: 100)
         MockAccount.subscriptionTracking = false

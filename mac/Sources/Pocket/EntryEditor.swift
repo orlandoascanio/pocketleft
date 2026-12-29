@@ -40,6 +40,7 @@ final class EditorState: ObservableObject {
             let allowed = (spent ? Categories.spending : Categories.income).map(\.id)
             if let c = category, c != Categories.start, !allowed.contains(c) { category = nil }
             if mode == .new && !confirmTouched { confirm = !spent }
+            if !spent && installments { installments = false }
         }
     }
     @Published var frequency: Frequency = .once {
@@ -48,6 +49,14 @@ final class EditorState: ObservableObject {
             guard let suggestion, let suggestedDate, date == suggestedDate, frequency != oldValue, let cadence = frequency.cadence, let store else { return }
             date = suggestion.nextRenewal(cadence: cadence, today: store.today).localDate
             self.suggestedDate = date
+        }
+    }
+    /// One purchase paid off in a set number of payments. Uses `frequency` and `times`, like anything else that repeats.
+    @Published var installments = false {
+        didSet {
+            guard installments != oldValue else { return }
+            frequency = installments ? .monthly : .once
+            times = ""
         }
     }
     @Published var amount = "" {
@@ -74,7 +83,9 @@ final class EditorState: ObservableObject {
     @Published var categoryTouched = false
     @Published var date = Date()
     @Published var dateTouched = false
-    @Published var times = ""
+    @Published var times = "" {
+        didSet { if error != nil { error = nil } }
+    }
     @Published var confirm = false
     @Published var confirmTouched = false
     /// A one-time payment that is already due but hasn't arrived (or hasn't been paid) yet.
@@ -105,6 +116,28 @@ final class EditorState: ObservableObject {
         frequency == .once || times.trimmed.isEmpty || (1...1_000_000).contains(renewalCount ?? 0)
     }
 
+    static let installmentCounts = 2...360
+    /// How many installments, once it's a number that makes sense.
+    var installmentCount: Int? { renewalCount.flatMap { Self.installmentCounts.contains($0) ? $0 : nil } }
+
+    /// Something bought once, in a new entry or in History. A payment a schedule logged already has its schedule.
+    var canPayInInstallments: Bool {
+        guard spent, !subscriptionOnly else { return false }
+        switch mode {
+        case .new: return installments || frequency == .once
+        case .entry(let e): return e.ruleID == nil && e.category != Categories.start
+        case .rule: return false
+        }
+    }
+
+    /// What the installments add up to, when they end, and which are due by now. nil until the form says enough.
+    var installmentPlan: (total: Cents, last: Day, due: Int)? {
+        guard installments, let count = installmentCount, let cadence = frequency.cadence, let cents = Money.parse(amount) else { return nil }
+        let today = store?.today ?? .today
+        let due = (0..<count).prefix { cadence.step(from: day, $0) <= today }.count
+        return (cents * count, cadence.step(from: day, count - 1), due)
+    }
+
     /// Preview just this schedule using the same posting rules as a save.
     var subscriptionChargesOnSave: [Entry] {
         guard subscriptionOnly, let store, day <= store.today, let cadence = frequency.cadence,
@@ -130,6 +163,7 @@ final class EditorState: ObservableObject {
         suggestion = nil
         suggestedDate = nil
         subscriptionOnly = false
+        installments = false
         mode = .new
         spent = true
         frequency = .once
@@ -228,6 +262,9 @@ final class EditorState: ObservableObject {
         focusAmount += 1
     }
 
+    /// Filed under Subscriptions, installments would show up there as one. They end, so they don't belong.
+    private var installmentMembership: Bool? { category == "subscriptions" ? false : nil }
+
     @discardableResult
     func save() -> Bool {
         // Return pressed again while the sheet slides away must not save twice.
@@ -240,6 +277,10 @@ final class EditorState: ObservableObject {
             return false
         }
         let count = renewalCount
+        if installments && installmentCount == nil {
+            error = "Enter how many payments in all, from \(Self.installmentCounts.lowerBound) to \(Self.installmentCounts.upperBound)."
+            return false
+        }
         if !hasValidRenewalCount {
             error = "Enter between 1 and 1,000,000 payments, or leave it empty."
             return false
@@ -247,6 +288,9 @@ final class EditorState: ObservableObject {
         let signed = spent ? -cents : cents
         let success: Bool
         switch mode {
+        case .entry(let e) where installments:
+            success = store.payInInstallments(e.id, Rule(cents: signed, label: l, cadence: frequency.cadence ?? .monthly, anchor: day,
+                                                         total: count, category: category, subscription: installmentMembership))
         case .entry(var e):
             e.cents = signed
             e.label = l
@@ -265,7 +309,7 @@ final class EditorState: ObservableObject {
                 success = store.addRule(Rule(cents: signed, label: l, cadence: frequency.cadence ?? .monthly, anchor: day,
                                    total: frequency == .once ? 1 : count, auto: subscriptionOnly || (!waitsNow && !confirm),
                                    category: category,
-                                   subscription: spent && frequency != .once ? subscription : nil,
+                                   subscription: installments ? installmentMembership : spent && frequency != .once ? subscription : nil,
                                    once: subscriptionOnly ? false : nil))
             } else {
                 let preset = savePreset ? Preset(label: l, cents: cents, sign: spent ? -1 : 1, category: category) : nil
@@ -375,7 +419,7 @@ struct EntryEditor: View {
                 }
                 SettingsDivider(inset: 14)
                 SheetDayRow(title: dateCaption, date: $state.date)
-                if !state.editingEntry {
+                if !state.editingEntry && !state.installments {
                     SettingsDivider(inset: 14)
                     SheetFrequencyRow(title: "Repeat", frequency: $state.frequency)
                     if state.frequency != .once {
@@ -385,8 +429,11 @@ struct EntryEditor: View {
                     }
                 }
             }
+            if state.canPayInInstallments { installments.transition(.opacity) }
             if !state.editingEntry { choices }
         }
+        .animation(spring, value: state.installments)
+        .animation(spring, value: state.canPayInInstallments)
         .animation(spring, value: state.frequency == .once)
         .animation(spring, value: state.isPlanned)
     }
@@ -425,6 +472,27 @@ struct EntryEditor: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
     }
 
+    private var installments: some View {
+        SheetCard {
+            SheetToggleRow(title: "Pay in installments", note: installmentNote, isOn: $state.installments)
+            if state.installments {
+                SettingsDivider(inset: 14)
+                SheetFrequencyRow(title: "How often", options: Frequency.allCases.filter { $0.cadence != nil }, frequency: $state.frequency)
+                SettingsDivider(inset: 14)
+                SheetCountRow(title: state.editingEntry ? "Payments, counting this one" : "Number of payments", required: true, count: $state.times)
+            }
+        }
+    }
+
+    private var installmentNote: String {
+        guard state.installments else { return "For a purchase you pay off over several months." }
+        guard let plan = state.installmentPlan else { return "The amount above is one payment. Pocket logs the rest until it's paid off." }
+        let last = plan.last.localDate.formatted(.dateTime.month(.abbreviated).day().year())
+        let sum = "\(store.money.string(plan.total)) in all, paid off on \(last)."
+        guard plan.due > 1, state.editingEntry || !state.confirm else { return sum }
+        return sum + " \(plan.due) payments are due by now, so Pocket logs each one in History."
+    }
+
     private var choices: some View {
         SheetCard {
             if state.mode == .new && state.frequency == .once && !state.isFuture {
@@ -437,7 +505,7 @@ struct EntryEditor: View {
                                note: state.confirm ? "Waits in Overview until you confirm the real amount and date." : "Counts automatically on its date.",
                                isOn: Binding(get: { state.confirm }, set: { state.confirm = $0; state.confirmTouched = true }))
             }
-            if state.spent && state.frequency != .once {
+            if state.spent && state.frequency != .once && !state.installments {
                 SettingsDivider(inset: 14)
                 SheetToggleRow(title: "Show in Subscriptions", note: "It keeps its category, and stays the same payment in Plan.",
                                isOn: Binding(get: { state.subscription ?? (state.category == "subscriptions") }, set: { state.subscription = $0 }))
@@ -464,6 +532,7 @@ struct EntryEditor: View {
     }
 
     private var placeholder: String {
+        if state.installments { return "e.g. Phone, laptop" }
         if state.frequency != .once { return state.spent ? "e.g. Netflix, rent" : "e.g. Paycheck" }
         return state.spent ? "What was it?" : "Where's it from?"
     }
@@ -476,6 +545,7 @@ struct EntryEditor: View {
 
     private var buttonTitle: String {
         if state.mode != .new { return "Save" }
+        if state.installments { return "Add Installments" }
         if state.frequency != .once { return "Add Repeating" }
         if state.waitsNow { return "Add to Waiting" }
         return state.isFuture ? (state.spent ? "Add Planned" : "Add Expected") : (state.spent ? "Add Spending" : "Add Money In")

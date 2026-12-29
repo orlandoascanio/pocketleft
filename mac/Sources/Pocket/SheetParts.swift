@@ -219,20 +219,21 @@ struct DayButton: View {
     }
 }
 
-/// How many payments are left. Empty means it never ends.
+/// How many payments are left. Empty means it never ends, unless a number is `required`.
 struct SheetCountRow: View {
     let title: String
+    var required = false
     @Binding var count: String
     @FocusState private var focused: Bool
 
     var body: some View {
         SheetRow(title: title) {
-            TextField(title, text: $count, prompt: Text("No end").foregroundStyle(Palette.placeholder))
+            TextField(title, text: $count, prompt: Text(required ? "e.g. 6" : "No end").foregroundStyle(Palette.placeholder))
                 .labelsHidden().font(.system(size: 12.5)).monospacedDigit().multilineTextAlignment(.trailing)
                 .focused($focused)
                 .sheetField(focused: focused)
                 .frame(width: 84)
-                .accessibilityHint("Leave empty if it never ends")
+                .accessibilityHint(required ? "" : "Leave empty if it never ends")
         }
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
