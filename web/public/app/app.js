@@ -1228,7 +1228,10 @@ function renderSubscriptionTotal(summary) {
   const back = mk("button", "btn ghost", "Put back");
   back.type = "button";
   back.addEventListener("click", () => { without.clear(); renderSubscriptions(); });
-  line.replaceChildren(mk("span", null, `You'd save ${centsText(summary.annual - annual)} a year without ${names.length > 2 ? `these ${names.length}` : names.join(" and ")}`), back);
+  const stop = mk("button", "btn ghost", "I stopped paying");
+  stop.type = "button";
+  stop.addEventListener("click", () => setPaying([...without], false, stop));
+  line.replaceChildren(mk("span", null, `You'd save ${centsText(summary.annual - annual)} a year without ${names.length > 2 ? `these ${names.length}` : names.join(" and ")}`), stop, back);
 }
 
 const measure = document.createElement("canvas").getContext("2d");
@@ -1520,26 +1523,33 @@ function subscriptionItem(rule) {
   const edit = mk("button", "btn ghost", "Edit");
   edit.type = "button"; edit.setAttribute("aria-label", `Edit ${rule.label}`);
   edit.addEventListener("click", () => startEditRule(rule));
-  const pause = mk("button", "btn ghost", rule.active ? "Pause tracking" : "Resume tracking");
-  pause.type = "button"; pause.setAttribute("aria-label", `${rule.active ? "Pause" : "Resume"} tracking ${rule.label}`);
-  pause.addEventListener("click", async () => {
-    pause.disabled = true;
-    try {
-      await rpc("pocket_recurring_set_active", { p_id: rule.id, p_active: !rule.active, p_today: todayISO() });
-      $("subscriptionMessage").textContent = "";
-      await load({ quiet: true });
-    } catch { $("subscriptionMessage").textContent = "Couldn't change tracking. Check your connection and try again."; }
-    finally { pause.disabled = false; }
-  });
+  const paying = mk("button", "btn ghost", rule.active ? "I stopped paying" : "Resume");
+  paying.type = "button"; paying.setAttribute("aria-label", rule.active ? `I stopped paying for ${rule.label}` : `Resume ${rule.label}`);
+  paying.addEventListener("click", () => setPaying([rule.id], !rule.active, paying));
   const remove = mk("button", "btn ghost", "Remove from list");
   remove.type = "button"; remove.setAttribute("aria-label", `Remove ${rule.label} from Subscriptions`);
   remove.addEventListener("click", () => changeSubscription(rule, false, remove));
-  actions.append(edit, pause, remove);
+  actions.append(edit, paying, remove);
   inner.append(actions); panel.append(inner); item.append(head, panel);
   desktop?.addRenewalControls(rule, inner);
   setOpen(panel, subView.open.has(rule.id));
   head.setAttribute("aria-expanded", String(subView.open.has(rule.id)));
   return item;
+}
+
+// Keeps them in the list, but out of the totals and the forecast.
+async function setPaying(ids, active, button) {
+  button.disabled = true;
+  let failed = false;
+  try {
+    for (const id of ids) {
+      await rpc("pocket_recurring_set_active", { p_id: id, p_active: active, p_today: todayISO() });
+      subView.without.delete(id);
+    }
+  } catch { failed = true; }
+  await load({ quiet: true });
+  $("subscriptionMessage").textContent = failed ? "Couldn't save the change. Check your connection and try again." : "";
+  button.disabled = false;
 }
 
 async function changeSubscription(rule, included, button) {
