@@ -277,6 +277,39 @@ final class ForecastAndHistoryTests: XCTestCase {
         XCTAssertTrue(EntryQuery(text: "  ").isEmpty)
     }
 
+    func testSearchFiltersByMultipleCategories() {
+        var l = searchLedger()
+        l.add(Entry(cents: -2_999, label: "Shadow PC", day: day("2026-10-08"), category: "subscriptions"))
+        l.add(Entry(cents: -99, label: "iCloud", day: day("2026-10-09"), category: "subscriptions"))
+        let labels = { (q: EntryQuery) in l.search(q).map(\.label) }
+
+        let subsAndGames = EntryQuery(categories: ["subscriptions", "games"])
+        XCTAssertFalse(subsAndGames.isEmpty)
+        XCTAssertNil(subsAndGames.singleCategory)
+        XCTAssertEqual(labels(subsAndGames), ["iCloud", "Shadow PC", "Valorant points"])
+
+        let withUncategorized = EntryQuery(categories: ["games", Categories.uncategorized])
+        XCTAssertEqual(labels(withUncategorized), ["Thing", "Valorant points"])
+
+        let withDateRange = EntryQuery(categories: ["subscriptions", "food"], from: day("2026-10-01"), to: day("2026-10-31"))
+        XCTAssertEqual(labels(withDateRange), ["Coffee", "iCloud", "Shadow PC"])
+
+        let withSearchText = EntryQuery(text: "shadow", categories: ["subscriptions", "games"])
+        XCTAssertEqual(labels(withSearchText), ["Shadow PC"])
+
+        let withKind = EntryQuery(kind: .spending, categories: ["subscriptions", "pay"])
+        XCTAssertEqual(labels(withKind), ["iCloud", "Shadow PC"])
+
+        let single = EntryQuery(category: "games")
+        XCTAssertEqual(single.singleCategory, "games")
+        XCTAssertEqual(single.categories, ["games"])
+
+        XCTAssertEqual(
+            Categories.sorted(["pay", Categories.uncategorized, "subscriptions", "games"]),
+            ["games", "subscriptions", "pay", Categories.uncategorized]
+        )
+    }
+
     func testQuickDateRanges() {
         let today = day("2026-03-15")
         XCTAssertTrue(EntryQuery.Period.lastMonth.range(today: today) == (day("2026-02-01"), day("2026-02-28")))

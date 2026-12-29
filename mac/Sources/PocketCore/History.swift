@@ -1,6 +1,6 @@
 import Foundation
 
-/// What History shows: words to look for, money in or out, a category and a date range.
+/// What History shows: words to look for, money in or out, categories and a date range.
 public struct EntryQuery: Equatable, Sendable {
     public enum Kind: String, CaseIterable, Identifiable, Sendable {
         case all, spending, income
@@ -39,17 +39,22 @@ public struct EntryQuery: Equatable, Sendable {
 
     public var text: String
     public var kind: Kind
-    /// A category key, including `Categories.uncategorized` for entries with no category.
-    public var category: String?
+    /// Category keys to include (empty = any category), including `Categories.uncategorized` for entries with no category.
+    public var categories: Set<String>
     public var from: Day?
     public var to: Day?
 
-    public init(text: String = "", kind: Kind = .all, category: String? = nil, from: Day? = nil, to: Day? = nil) {
+    public init(text: String = "", kind: Kind = .all, categories: Set<String> = [], from: Day? = nil, to: Day? = nil) {
         self.text = text
         self.kind = kind
-        self.category = category
+        self.categories = categories
         self.from = from
         self.to = to
+    }
+
+    /// Filter by a single category (e.g. a category drill-down).
+    public init(text: String = "", kind: Kind = .all, category: String?, from: Day? = nil, to: Day? = nil) {
+        self.init(text: text, kind: kind, categories: category.map { [$0] } ?? [], from: from, to: to)
     }
 
     /// Everything in one month (what Insights links to).
@@ -57,8 +62,18 @@ public struct EntryQuery: Equatable, Sendable {
         self.init(category: category, from: month?.first, to: month?.last)
     }
 
+    /// Multiple categories in one month.
+    public init(categories: Set<String>, month: YearMonth?) {
+        self.init(categories: categories, from: month?.first, to: month?.last)
+    }
+
+    /// The single selected category key, or `nil` when filtering by zero or multiple categories.
+    public var singleCategory: String? {
+        categories.count == 1 ? categories.first : nil
+    }
+
     public var isEmpty: Bool {
-        kind == .all && category == nil && from == nil && to == nil
+        kind == .all && categories.isEmpty && from == nil && to == nil
             && text.allSatisfy(\.isWhitespace)
     }
 
@@ -76,7 +91,7 @@ public struct EntryQuery: Equatable, Sendable {
     /// Pre-folded query state so scanning a large ledger folds and splits the search terms once.
     public struct Prepared: Sendable {
         let kind: Kind
-        let category: String?
+        let categories: Set<String>
         let from: Day?
         let to: Day?
         let words: [String]
@@ -85,7 +100,7 @@ public struct EntryQuery: Equatable, Sendable {
             uniqueKeysWithValues: Categories.all.map { ($0.id, EntryQuery.fold($0.name)) }
         )
 
-        public var isEmpty: Bool { words.isEmpty && kind == .all && category == nil && from == nil && to == nil }
+        public var isEmpty: Bool { words.isEmpty && kind == .all && categories.isEmpty && from == nil && to == nil }
 
         public func matches(_ e: Entry) -> Bool {
             if let from, e.day < from { return false }
@@ -95,7 +110,7 @@ public struct EntryQuery: Equatable, Sendable {
             case .spending: if e.cents > 0 || e.category == Categories.start { return false }
             case .income: if e.cents <= 0 || e.category == Categories.start { return false }
             }
-            if let category, Categories.key(e.category) != category { return false }
+            if !categories.isEmpty && !categories.contains(Categories.key(e.category)) { return false }
             guard !words.isEmpty else { return true }
             let label = EntryQuery.fold(e.label)
             let catName: String? = e.category.map { Self.foldedCategories[$0] ?? EntryQuery.fold(Categories.name($0)) }
@@ -116,7 +131,7 @@ public struct EntryQuery: Equatable, Sendable {
 
     public func prepared() -> Prepared {
         let words = text.allSatisfy(\.isWhitespace) ? [] : Self.fold(text).split(whereSeparator: \.isWhitespace).map(String.init)
-        return Prepared(kind: kind, category: category, from: from, to: to, words: words)
+        return Prepared(kind: kind, categories: categories, from: from, to: to, words: words)
     }
 
     private static func fold(_ s: String) -> String {

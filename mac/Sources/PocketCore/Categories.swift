@@ -33,9 +33,20 @@ public enum Categories {
     public static let all = spending + income + [.init(id: start, name: "Starting balance", symbol: "banknote")]
     public static let spendingIDs: Set<String> = Set(spending.map(\.id))
     public static let incomeIDs: Set<String> = Set(income.map(\.id))
+    /// All filterable category keys in canonical display order.
+    public static let filterOrder: [String] = spending.map(\.id) + income.map(\.id) + [uncategorized]
+    private static let filterRank: [String: Int] = Dictionary(uniqueKeysWithValues: filterOrder.enumerated().map { ($1, $0) })
     private static let byID: [String: Category] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
     public static func find(_ id: String?) -> Category? { id.flatMap { byID[$0] } }
+    /// Sorts category keys in canonical display order (spending, money in, uncategorized).
+    public static func sorted(_ ids: Set<String>) -> [String] {
+        ids.sorted { a, b in
+            let ra = filterRank[a] ?? Int.max
+            let rb = filterRank[b] ?? Int.max
+            return ra == rb ? a < b : ra < rb
+        }
+    }
     /// Group entries with no assigned category without changing the stored entry.
     public static func key(_ id: String?) -> String { id ?? uncategorized }
     public static func name(_ id: String?) -> String { find(id)?.name ?? "Uncategorized" }

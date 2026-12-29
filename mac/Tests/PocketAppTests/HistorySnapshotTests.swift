@@ -37,6 +37,25 @@ final class HistorySnapshotTests: XCTestCase {
         XCTAssertTrue(new.matching.isEmpty)
     }
 
+    func testFilteringMultipleCategoriesCombinesNetAndPreservesRunningBalances() {
+        let d1 = Day(year: 2026, month: 12, day: 1)
+        let d2 = Day(year: 2026, month: 12, day: 2)
+        let start = Entry(cents: 50_000, label: "Starting balance", day: d1, category: Categories.start, created: Date(timeIntervalSince1970: 1))
+        let sub = Entry(cents: -2_999, label: "Shadow PC", day: d1, category: "subscriptions", created: Date(timeIntervalSince1970: 2))
+        let food = Entry(cents: -1_200, label: "Lunch", day: d1, category: "food", created: Date(timeIntervalSince1970: 3))
+        let game = Entry(cents: -1_999, label: "Hollow Knight", day: d2, category: "games", created: Date(timeIntervalSince1970: 4))
+        let icloud = Entry(cents: -99, label: "iCloud", day: d2, category: "subscriptions", created: Date(timeIntervalSince1970: 5))
+
+        var snap = HistorySnapshot(entries: [start, sub, food, game, icloud])
+        snap.filter(EntryQuery(categories: ["subscriptions", "games"]))
+
+        XCTAssertEqual(snap.matching.map(\.label), ["iCloud", "Hollow Knight", "Shadow PC"])
+        XCTAssertEqual(snap.net.cents, -5_097)
+        XCTAssertEqual(snap.netByDay[d1], -2_999)
+        XCTAssertEqual(snap.netByDay[d2], -2_098)
+        XCTAssertEqual(snap.balanceAfter[icloud.id], 43_703, "Full-ledger running balance still includes filtered-out Food entry")
+    }
+
     func testGroupedRespectsLimitAndPreservesDescendingDayOrder() {
         let d1 = Day(year: 2026, month: 12, day: 1)
         let d2 = Day(year: 2026, month: 12, day: 2)
