@@ -17,6 +17,26 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.8",
+    date: "2026-12-29",
+    title: "See what your subscriptions really cost.",
+    summary: "Pocket for Mac corrects the yearly cost of subscriptions that end soon, redesigns the subscription cost map, and adds savings cards you can share.",
+    theme: "subscriptions",
+    highlights: [
+      { title: "Only what’s left to pay", description: "A plan with 6 monthly payments left now shows the cost of those 6 payments, not a full year. The monthly figure stays at the full payment." },
+      { title: "A new look for the cost map", description: "Subscription tiles are colored like wallet passes, with readable white text, service logos and renewal details on larger tiles." },
+      { title: "Share what you saved", description: "After you choose I Stopped Paying, make an image of what you freed up to copy, save or share. It never includes your balance or service names, and you can hide the amount." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "With sync on, Settings can send a partner or roommate a one-time link and code to join your ledger.",
+      "Pocket may suggest sharing it once, after a moment such as importing a statement or stopping a subscription.",
+      "If usage data is on, Pocket also counts when that suggestion appears and when you open sharing.",
+      "Settings has shorter notes, and Share Pocket links to the Spanish page when your Mac is in Spanish.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.8",
+  },
+  {
     version: "1.8.7",
     date: "2026-12-29",
     title: "Switch currencies without changing what you paid.",
