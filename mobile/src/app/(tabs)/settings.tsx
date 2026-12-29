@@ -1,10 +1,11 @@
 import Constants from "expo-constants";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
+import * as Localization from "expo-localization";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CURRENCIES } from "../../core/money";
 import { openSystemSettings, sendTestReminder, setRemindersEnabled, useReminders } from "../../data/reminders";
@@ -74,6 +75,20 @@ export default function Settings() {
     ]);
   };
 
+  const sharePocket = async () => {
+    const lang = Localization.getLocales()[0]?.languageCode?.toLowerCase() ?? "en";
+    const es = lang.startsWith("es");
+    const url = es ? "https://pocketleft.app/es/share/" : "https://pocketleft.app/share/";
+    const message = es
+      ? `Uso Pocket para ver cuánto dinero me queda antes de gastar. Es gratis, sin conexión y sin vincular tu banco: ${url}`
+      : `I use Pocket to see what's left before I spend. It's free, open source, and offline-first: ${url}`;
+    try {
+      await Share.share({ message, url });
+    } catch {
+      toast({ text: "Couldn't open the share sheet." });
+    }
+  };
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
@@ -85,10 +100,10 @@ export default function Settings() {
       {s.mode === "server" ? <Connected /> : (
         <Group
           title="Sync"
-          footer="Your money is saved only on this phone. Connect to use the same Pocket on your Mac and the web. On your Mac, open Settings → Sync and make a pairing code."
+          footer="Your money is saved only on this phone. Connect to use the same Pocket on your Mac, the web, or with a partner or roommate. On your Mac, open Settings → Sync and choose Pair / Invite."
         >
           <Field label="On this phone only" icon="iphone" />
-          <Field label="Connect to your Pocket" icon="link" iconColor={c.accent} onPress={() => router.push("/connect")} last />
+          <Field label="Connect or join a shared Pocket" icon="link" iconColor={c.accent} onPress={() => router.push("/connect")} last />
         </Group>
       )}
 
@@ -142,8 +157,9 @@ export default function Settings() {
         <Field label="Pocket" icon="questionmark.circle">
           <Text style={{ color: c.muted, fontSize: 16 }}>{Constants.expoConfig?.version ?? ""}</Text>
         </Field>
+        <Field label="Share Pocket" icon="square.and.arrow.up" iconColor={c.accent} onPress={sharePocket} />
         <Field label="pocketleft.app" icon="link" onPress={() => Linking.openURL("https://pocketleft.app")} />
-        <Field label="Star Pocket on GitHub" icon="star" onPress={() => Linking.openURL("https://github.com/orlandoascanio/pocket")} last />
+        <Field label="Star Pocket on GitHub" icon="star" onPress={() => Linking.openURL("https://github.com/orlandoascanio/pocketleft")} last />
       </Group>
       <Text style={{ color: c.faint, fontSize: 13, textAlign: "center", marginTop: 20, fontFamily: DISPLAY }}>Always know how much money you have left.</Text>
     </ScrollView>
@@ -267,6 +283,26 @@ function Connected() {
   };
 
   const host = isDefaultServer(server) ? "The Pocket server" : new URL(server.url).host;
+  const currency = usePocket((s) => s.currency);
+
+  const shareInvite = async () => {
+    if (!code || left <= 0) return;
+    const parts: string[] = [];
+    if (!isDefaultServer(server)) {
+      parts.push("server=" + encodeURIComponent(server.url));
+      parts.push("apikey=" + encodeURIComponent(server.key));
+    }
+    parts.push("code=" + code.code);
+    parts.push("currency=" + currency);
+    const url = "https://pocketleft.app/app/#" + parts.join("&");
+    const pretty = `${code.code.slice(0, 3)} ${code.code.slice(3)}`;
+    const message = `Join our shared Pocket ledger: open ${url} (or enter code ${pretty} in Pocket). This one-time code expires in 10 minutes.`;
+    try {
+      await Share.share({ message, url });
+    } catch {
+      toast({ text: "Couldn't open the share sheet." });
+    }
+  };
 
   return (
     <>
@@ -277,7 +313,7 @@ function Connected() {
         <Field label="Sync now" icon="arrow.triangle.2.circlepath" iconColor={c.accent} onPress={() => void store.refresh()} last />
       </Group>
 
-      <Group title="Devices" footer={code ? undefined : "Pair another phone or computer with a 6-digit code."}>
+      <Group title="Devices & sharing" footer={code ? undefined : "Pair another phone or computer, or invite a partner or roommate to share this ledger."}>
         {code ? (
           <View style={{ padding: 16, alignItems: "center", gap: 6 }}>
             <Text style={{ color: c.muted, fontSize: 14 }}>{left > 0 ? "Pairing code" : "Expired"}</Text>
@@ -286,12 +322,15 @@ function Connected() {
             </Text>
             <Text style={{ color: c.muted, fontSize: 13, textAlign: "center", lineHeight: 18 }}>
               {left > 0
-                ? `On the new device, open Pocket (or ${isDefaultServer(server) ? "pocketleft.app/app" : "Pocket set to " + host}) and type this code. Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.`
+                ? `On the other device (yours, or a partner or roommate's), open Pocket (or ${isDefaultServer(server) ? "pocketleft.app/app" : "Pocket set to " + host}) and type this code. Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.`
                 : "Make a new code when you're ready."}
             </Text>
           </View>
         ) : null}
-        <Field label={busy ? "Making a code…" : code ? "Make a new code" : "Pair a new device"} icon="plus" iconColor={c.accent} onPress={busy ? undefined : pair} last={!devices?.length} />
+        {code && left > 0 ? (
+          <Field label="Send invite" icon="square.and.arrow.up" iconColor={c.accent} onPress={shareInvite} />
+        ) : null}
+        <Field label={busy ? "Making a code…" : code ? "Make a new code" : "Pair a device or invite someone"} icon="plus" iconColor={c.accent} onPress={busy ? undefined : pair} last={!devices?.length} />
         {devices?.map((d, i) => (
           <Field key={d.id} label={d.this ? `${d.name} (this phone)` : d.name} icon={/iphone|android|phone|ipad/i.test(d.name) ? "iphone" : "laptopcomputer"} last={i === devices.length - 1}>
             <Pressable onPress={() => remove(d)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${d.name}`}>

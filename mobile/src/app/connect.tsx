@@ -59,7 +59,7 @@ export default function Connect() {
           <PocketCharacter size={84} sleeping={busy} interactive={false} />
           <Text style={[styles.title, { color: c.ink }]}>Use Pocket everywhere</Text>
           <Text style={[styles.body, { color: c.muted }]}>
-            On your Mac, open Pocket’s Settings → Sync and choose Pair a new device. On the web, open Settings at pocketleft.app/app. Then type the code here.
+            Sync your own ledger across devices, or join one a partner or roommate shared. On a connected Mac, open Settings → Sync and choose Pair / Invite (or Settings at pocketleft.app/app), then enter the code here.
           </Text>
         </View>
 
