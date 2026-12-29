@@ -1323,7 +1323,7 @@ function amountNote(box, cents, text) {
 function renderSubscriptionTotal(summary) {
   const { without } = subView, count = summary.active.length, annual = PocketSubscriptions.annualWithout(summary, without);
   $("subscriptionCount").replaceChildren(String(count - without.size), ...(without.size ? [mk("small", null, ` of ${count}`)] : []));
-  $("subscriptionMonthly").replaceChildren(...quietCents(PocketSubscriptions.perPeriod(annual, "month")));
+  $("subscriptionMonthly").replaceChildren(...quietCents(PocketSubscriptions.monthlyWithout(summary, without)));
   $("subscriptionYearly").replaceChildren(...quietCents(annual));
   const line = $("subscriptionSaving");
   if (!without.size) { line.replaceChildren(mk("h2", null, "What each one costs")); return; }
@@ -1361,9 +1361,9 @@ function renderSubscriptionMap(summary) {
     });
   box.style.height = `${height - gap}px`;
   keepButtons(box, tiles.map((rule) => rule.id), "sub-tile").forEach((button, i) => {
-    const rule = tiles[i], frame = frames[i], off = without.has(rule.id), annual = PocketSubscriptions.annualCost(rule);
-    const width = Math.max(0, frame.width - gap), height = Math.max(0, frame.height - gap), share = annual / summary.annual;
-    const cost = PocketSubscriptions.perPeriod(annual, period), amount = centsText(cost), price = mk("span", "sub-amount num");
+    const rule = tiles[i], frame = frames[i], off = without.has(rule.id), cost = PocketSubscriptions.costPer(rule, period);
+    const width = Math.max(0, frame.width - gap), height = Math.max(0, frame.height - gap), share = cost / (period === "month" ? summary.monthly : summary.annual);
+    const amount = centsText(cost), price = mk("span", "sub-amount num");
     price.append(...quietCents(cost));
     const detail = `${amount} a ${period}, ${share < 0.01 ? "under 1" : Math.round(share * 100)}% of your total`;
     button.className = "sub-tile" + (off ? " off" : "") + (width >= 150 && height >= 130 ? " large" : "") + (height < 76 ? " short" : "");

@@ -55,13 +55,13 @@ struct SubscriptionCostHeader<Action: View>: View {
     /// How many, a month and a year: three figures on one line, their labels on the next.
     private func figures(month: CGFloat, other: CGFloat, gap: CGFloat) -> some View {
         let count = summary.active.count
-        let annual = summary.annual(without: without), monthly = CostPeriod.month.cost(annual: annual)
+        let annual = summary.annual(without: without), monthly = summary.monthly(without: without)
         return HStack(alignment: .firstTextBaseline, spacing: gap) {
             figure("Subscriptions", Text("\(count - without.count)").font(.system(size: other, weight: .semibold)), spoken: "\(count - without.count)", value: count - without.count,
                    suffix: without.isEmpty ? nil : "of \(count)")
             divider(month)
             figure("Per month", store.money.quietCents(monthly, size: month, weight: .bold, color: Palette.accent, quiet: Palette.accentMuted),
-                   spoken: store.money.string(monthly), value: annual)
+                   spoken: store.money.string(monthly), value: monthly)
             divider(month)
             figure("Per year", store.money.quietCents(annual, size: other), spoken: store.money.string(annual), value: annual)
         }
@@ -206,7 +206,8 @@ struct SubscriptionMap: View {
     @EnvironmentObject private var store: Store
     /// Priciest first.
     let rules: [Rule]
-    let annual: Cents
+    /// What they all cost in `period`.
+    let total: Cents
     let period: CostPeriod
     let without: Set<UUID>
     let colors: [UUID: Color]
@@ -218,7 +219,7 @@ struct SubscriptionMap: View {
             SubscriptionMapLayout.Label(name: rule.label, amount: store.money.string(rule.annualCost))
         }) {
             ForEach(rules) { rule in
-                SubscriptionTileView(rule: rule, tint: colors[rule.id] ?? Palette.muted, share: Double(rule.annualCost) / Double(max(1, annual)), period: period,
+                SubscriptionTileView(rule: rule, tint: colors[rule.id] ?? Palette.muted, share: Double(rule.cost(per: period)) / Double(max(1, total)), period: period,
                                      crossedOff: without.contains(rule.id), onToggle: { onToggle(rule.id) })
             }
         }

@@ -44,7 +44,7 @@ struct SubscriptionsView: View {
                         SubscriptionCostHeader(summary: summary, without: without, period: $period,
                                                onReset: { crossOff(without, false) }, onStopPaying: { stopPaying(without) },
                                                action: { addButton })
-                        SubscriptionMap(rules: summary.byCost, annual: summary.annual, period: period, without: without, colors: colors,
+                        SubscriptionMap(rules: summary.byCost, total: period == .month ? summary.monthly : summary.annual, period: period, without: without, colors: colors,
                                         onToggle: { crossOff([$0], !without.contains($0)) })
                     }
                     renewals(summary, without: without, colors: colors)
