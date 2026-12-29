@@ -56,7 +56,7 @@ struct PocketApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button("About Pocket") { AboutPanel.show() }
                 Button("Check for Updates…") { UpdateChecker.shared.checkAndReport() }
-                Button("Share Pocket…") { SharePocket.show() }
+                Button("Share Pocket…") { store.sharePocket() }
             }
             QuickAddCommands(store: store)
         }
@@ -216,7 +216,9 @@ final class MenuBarContextMenuController: NSObject, ObservableObject {
     }
     @objc private func showAbout() { AboutPanel.show() }
     @objc private func checkUpdates() { UpdateChecker.shared.checkAndReport() }
-    @objc private func sharePocket() { SharePocket.show() }
+    @objc private func sharePocket() {
+        if let store { store.sharePocket() } else { SharePocket.show() }
+    }
     @objc private func quitApp() { NSApp.terminate(nil) }
 }
 

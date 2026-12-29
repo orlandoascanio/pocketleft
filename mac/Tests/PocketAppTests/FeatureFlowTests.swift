@@ -203,4 +203,59 @@ final class FeatureFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(setAside)), damaged)
         for b in reopened.backups { XCTAssertNotEqual(try Data(contentsOf: b.url), damaged, "The damaged file never becomes a backup") }
     }
+
+    func testStoppingASubscriptionTriggersSharePromptOnce() throws {
+        let store = try isolatedStore()
+        XCTAssertTrue(store.start(currency: "USD", cents: 50_000, openAtLogin: false))
+        let sub = Rule(cents: -1_599, label: "Streaming", cadence: .monthly, anchor: .today.adding(days: 5), category: "subscriptions", subscription: true)
+        XCTAssertTrue(store.addRule(sub))
+        XCTAssertFalse(store.showSharePrompt)
+        XCTAssertTrue(store.setActive(sub.id, false))
+        XCTAssertTrue(store.showSharePrompt)
+        store.dismissSharePrompt()
+        XCTAssertFalse(store.showSharePrompt)
+        // Subsequent aha moments never re-show it once dismissed.
+        store.recordAffordabilityCheck()
+        XCTAssertFalse(store.showSharePrompt)
+    }
+
+    func testStatementImportAndAffordabilityCheckTriggerSharePrompt() throws {
+        let store1 = try isolatedStore()
+        XCTAssertTrue(store1.start(currency: "USD", cents: 50_000, openAtLogin: false))
+        let preview = try StatementImport.preview(
+            [["Date", "Description", "Amount"], [store1.today.iso, "Coffee", "-5.00"]],
+            ledger: store1.ledger,
+            today: store1.today
+        )
+        XCTAssertNotNil(store1.importStatement(preview.rows, fileName: "statement.csv"))
+        XCTAssertTrue(store1.showSharePrompt)
+
+        let store2 = try isolatedStore()
+        XCTAssertTrue(store2.start(currency: "USD", cents: 50_000, openAtLogin: false))
+        XCTAssertFalse(store2.showSharePrompt)
+        store2.recordAffordabilityCheck()
+        XCTAssertTrue(store2.showSharePrompt)
+    }
+
+    func testSharePocketPicksLocalizedSharePath() {
+        XCTAssertEqual(SharePocket.link(forLanguage: "en").absoluteString, "https://pocketleft.app/share/")
+        XCTAssertEqual(SharePocket.link(forLanguage: "es").absoluteString, "https://pocketleft.app/es/share/")
+        XCTAssertEqual(SharePocket.link(forLanguage: "es-MX").absoluteString, "https://pocketleft.app/es/share/")
+        XCTAssertEqual(SharePocket.displayLink(forLanguage: "es"), "pocketleft.app/es/share")
+        XCTAssertTrue(SharePocket.message(forLanguage: "es").contains("Pocket"))
+    }
+
+    func testSavingsCardRendersPrivacySafePNGAndSupportsHidingAmount() throws {
+        let win = SavingsWin(annualCents: 42_000, count: 3, money: Money(currency: "USD"))
+        XCTAssertEqual(win.headline(hideAmount: false), "Just freed up $420/year")
+        XCTAssertEqual(win.subtitle(hideAmount: false), "by cutting 3 unused subscriptions")
+        XCTAssertEqual(win.headline(hideAmount: true), "Cut 3 unused subscriptions")
+        XCTAssertFalse(win.shareText(hideAmount: true, language: "en").contains("420"))
+        XCTAssertTrue(win.shareText(hideAmount: false, language: "es").contains("https://pocketleft.app/es/share/"))
+
+        let png = try XCTUnwrap(SavingsCardRenderer.pngData(win: win, hideAmount: false))
+        XCTAssertGreaterThan(png.count, 1024)
+        // PNG magic bytes: 89 50 4E 47
+        XCTAssertEqual(Array(png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+    }
 }

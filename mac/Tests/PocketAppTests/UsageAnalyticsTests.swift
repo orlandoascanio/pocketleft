@@ -129,4 +129,21 @@ final class UsageAnalyticsTests: XCTestCase {
         usage.recordActive(on: "2026-11-26")
         usage.capture(.entryAdded) // Must not crash or send.
     }
+
+    func testSharePromptAndShareOpenedSendAnonymousCounts() async throws {
+        let outbox = Outbox()
+        let (store, _) = try isolatedStore(outbox)
+        XCTAssertTrue(store.start(currency: "USD", cents: 50_000, openAtLogin: false))
+        store.recordAffordabilityCheck()
+        store.recordShareOpened()
+        await outbox.wait(for: 4)
+
+        XCTAssertTrue(outbox.events.contains("share_prompt_shown"))
+        XCTAssertTrue(outbox.events.contains("share_opened"))
+        let allowed: Set<String> = ["$lib", "$process_person_profile", "$geoip_disable", "app_version", "os_version", "language"]
+        for body in outbox.sent where ["share_prompt_shown", "share_opened"].contains(body["event"] as? String ?? "") {
+            let properties = try XCTUnwrap(body["properties"] as? [String: Any])
+            XCTAssertTrue(Set(properties.keys).isSubset(of: allowed))
+        }
+    }
 }

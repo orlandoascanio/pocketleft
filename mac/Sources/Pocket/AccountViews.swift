@@ -20,8 +20,8 @@ struct SyncSection: View {
     private var local: some View {
         SettingsGroup(title: "Sync") {
             SettingsRow(
-                title: "Use Pocket on your phone too",
-                subtitle: "Your entries sync with the Pocket web app. This Mac keeps a full copy and works offline."
+                title: "Sync devices or share a ledger",
+                subtitle: "Use the same Pocket on your phone, another computer, or with a partner or roommate. This Mac keeps a full copy and works offline."
             ) {
                 Button("Connect…") { connecting = true }
                     .buttonStyle(SettingsButtonStyle(tone: .accent))
@@ -143,8 +143,11 @@ struct SyncSection: View {
                 .padding(.vertical, 11)
                 SettingsDivider()
             }
-            SettingsRow(title: "Add another device") {
-                Button("Pair…") { pairing = true }
+            SettingsRow(
+                title: "Add a device or invite someone",
+                subtitle: "Pair your phone, or share this ledger with a partner or roommate."
+            ) {
+                Button("Pair / Invite…") { pairing = true }
                     .buttonStyle(SettingsButtonStyle(tone: .accent))
             }
             SettingsDivider()
@@ -244,7 +247,7 @@ struct ConnectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SheetHeader("Connect to your Pocket", note: "Your phone and this Mac, on the same balance", icon: { SheetIcon(symbol: "iphone") })
+            SheetHeader("Connect to your Pocket", note: "Your phone, another computer, or a shared household balance", icon: { SheetIcon(symbol: "iphone") })
                 .padding(.bottom, 2)
             if syncKey != nil {
                 SheetCard {
@@ -377,8 +380,8 @@ struct PairSheet: View {
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 5) {
-                Text("Pair a device").font(.display(20, .semibold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
-                Text("Scan this with your phone's camera. On another computer, open this link, or open Pocket and enter the code.")
+                Text("Pair a device or invite someone").font(.display(20, .semibold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+                Text("Scan this with a phone's camera, or send the link and code to a partner or roommate to share this ledger.")
                     .font(.system(size: 13)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Link(store.server == .original ? "pocketleft.app/app" : "Open Pocket for this server",
@@ -394,6 +397,17 @@ struct PairSheet: View {
             }
             HStack(spacing: 8) {
                 Button("New Code", action: start)
+                if let p = pairing {
+                    Button("Send Invite…") {
+                        store.recordShareOpened()
+                        SharePocket.shareInvite(
+                            link: store.server.webLink(code: p.code, currency: store.ledger.currency),
+                            code: p.code
+                        )
+                    }
+                    .buttonStyle(SettingsButtonStyle(tone: .accent, large: true))
+                    .disabled(p.expires <= Date())
+                }
                 Spacer()
                 Button("Done") { dismiss() }
                     .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true)).keyboardShortcut(.defaultAction)
@@ -402,7 +416,7 @@ struct PairSheet: View {
             .padding(.top, 2)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 18)
-        .sheetSurface(width: 360)
+        .sheetSurface(width: 380)
         .task { start() }
     }
 

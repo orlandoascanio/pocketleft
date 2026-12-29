@@ -319,7 +319,7 @@ struct MenuPanel: View {
                 Divider()
                 Button("About Pocket") { AboutPanel.show() }
                 Button("Check for Updates…") { UpdateChecker.shared.checkAndReport() }
-                Button("Share Pocket…") { SharePocket.show() }
+                Button("Share Pocket…") { store.sharePocket() }
                 Divider()
                 Button("Quit Pocket") { NSApp.terminate(nil) }
             } label: {

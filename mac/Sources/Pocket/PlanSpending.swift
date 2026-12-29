@@ -227,9 +227,12 @@ struct TryPurchaseCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .panel()
         .onChange(of: price) { error = nil }
-        .onChange(of: idea, initial: true) { _, idea in
+        .onChange(of: idea, initial: true) { old, idea in
             onTry(idea)
             withAnimation((shown == nil) == (idea == nil) ? nil : spring) { shown = idea }
+            if old == nil && idea != nil && !price.isEmpty {
+                store.recordAffordabilityCheck()
+            }
         }
     }
 

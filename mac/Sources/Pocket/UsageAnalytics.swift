@@ -18,6 +18,8 @@ final class UsageAnalytics {
         case entryAdded = "entry_added"
         case paymentScheduled = "payment_scheduled"
         case syncConnected = "sync_connected"
+        case sharePromptShown = "share_prompt_shown"
+        case shareOpened = "share_opened"
     }
 
     /// Sends one prepared request. Production uses URLSession; tests capture requests instead.

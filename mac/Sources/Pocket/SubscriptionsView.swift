@@ -10,6 +10,8 @@ struct SubscriptionsView: View {
     @State private var stopping: Rule?
     @State private var editingReminders: RenewalReminderTarget?
     @State private var othersOpen = false
+    @State private var stoppedSavings: SavingsWin?
+    @State private var sharingSavings: SavingsWin?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -30,6 +32,9 @@ struct SubscriptionsView: View {
                     HStack(spacing: 16) { heading; addButton }
                 }
                 SaveFailureView()
+                if let win = stoppedSavings {
+                    stoppedSavingsBanner(win)
+                }
                 if summary.active.isEmpty && summary.paused.isEmpty {
                     SubscriptionsEmptyView(canInclude: !summary.otherRepeating.isEmpty || !suggestions.isEmpty)
                 }
@@ -46,8 +51,17 @@ struct SubscriptionsView: View {
                     SubscriptionYearView(summary: summary, without: without, colors: colors)
                 }
                 if !summary.paused.isEmpty {
+                    let pausedAnnual = summary.paused.reduce(0) { $0 + $1.annualCost }
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle(title: "Not paying now", meta: "left out of your totals", inset: 0)
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            SectionTitle(title: "Not paying now", meta: "left out of your totals", inset: 0)
+                            Spacer(minLength: 8)
+                            Button("Share savings…") {
+                                sharingSavings = SavingsWin(annualCents: pausedAnnual, count: summary.paused.count, money: store.money)
+                            }
+                            .buttonStyle(AccentLinkButtonStyle())
+                            .help("Create a privacy-safe savings card to share")
+                        }
                         Card { ForEach(summary.paused) { row($0, color: colors[$0.id]) } }
                     }
                 }
@@ -64,6 +78,9 @@ struct SubscriptionsView: View {
         .tint(Palette.accent)
         .sheet(item: $editingReminders) { target in
             RenewalReminderEditor(target: target, reminders: reminders(for: target))
+        }
+        .sheet(item: $sharingSavings) { win in
+            SavingsCardSheet(win: win)
         }
         .alert("Delete the renewal schedule?", isPresented: Binding(
             get: { stopping != nil }, set: { if !$0 { stopping = nil } }), presenting: stopping) { rule in
@@ -108,9 +125,53 @@ struct SubscriptionsView: View {
 
     /// Keeps them in the list, out of the totals and the forecast, so it takes one click to bring them back.
     private func stopPaying(_ ids: Set<UUID>) {
+        let targets = store.ledger.rules.filter { ids.contains($0.id) && $0.active }
+        var stoppedAnnual: Cents = 0
+        var stoppedCount = 0
         withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
-            for id in ids where store.setActive(id, false) { crossedOff.remove(id) }
+            for rule in targets where store.setActive(rule.id, false) {
+                crossedOff.remove(rule.id)
+                stoppedAnnual += rule.annualCost
+                stoppedCount += 1
+            }
+            if stoppedCount > 0 {
+                stoppedSavings = SavingsWin(annualCents: stoppedAnnual, count: stoppedCount, money: store.money)
+            }
         }
+    }
+
+    private func stoppedSavingsBanner(_ win: SavingsWin) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+            Text(win.hasAmount
+                 ? "Stopped paying — that frees up \(store.money.string(win.annualCents))/year."
+                 : "Stopped paying — \(win.count == 1 ? "1 subscription" : "\(win.count) subscriptions") out of your totals.")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Share savings card…") {
+                sharingSavings = win
+            }
+            .buttonStyle(SettingsButtonStyle(tone: .accent))
+            Button {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0)) {
+                    stoppedSavings = nil
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+            }
+            .buttonStyle(RoundButtonStyle(size: 24))
+            .accessibilityLabel("Dismiss savings banner")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(Palette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.accent.opacity(0.22), lineWidth: 1))
+        .transition(.opacity)
     }
 
     /// Repeating payments that could count as subscriptions. Opens like All schedules in Plan.

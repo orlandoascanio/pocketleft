@@ -601,7 +601,7 @@ final class Store: ObservableObject {
                                         "p_category": preset.category ?? ""], label: preset.label, localID: preset.id)
         }
         receipt = EntryReceipt(text: "Added \(string(cents, charged)) · \(label)", target: .editEntry(entry.id))
-        earnSharePrompt(gotPaid: false)
+        earnSharePrompt(aha: false)
         usage.capture(.entryAdded)
         return entry.id
     }
@@ -768,21 +768,42 @@ final class Store: ObservableObject {
         guard mutate(category: occurrence.category, { $0.settle(occurrence.ruleID, cents: cents, on: day, today: today) }) else { return false }
         send("pocket_recurring_settle", ["p_id": occurrence.ruleID.uuidString, "p_amount": dollars(cents), "p_on": day.iso,
                                          "p_today": today.iso], label: occurrence.label)
-        earnSharePrompt(gotPaid: cents > 0)
+        earnSharePrompt(aha: cents > 0)
         return true
     }
 
-    /// Pocket suggests sharing once, right after it has proved useful: the first "Got it" on money
-    /// that was expected, or about 30 entries recorded over at least two weeks. Never during first run.
-    private func earnSharePrompt(gotPaid: Bool) {
+    /// Pocket suggests sharing once, right after it has proved useful:
+    /// - First "Got it" on expected income
+    /// - First time stopping a subscription ("I Stopped Paying")
+    /// - First bank statement imported cleanly
+    /// - First "Can I afford it?" check
+    /// - Or about 30 entries recorded over at least two weeks.
+    /// Never during first run, and never more than once.
+    private func earnSharePrompt(aha: Bool) {
         guard sharePrompt == nil, onboarded else { return }
         let recorded = ledger.entries.filter { $0.category != Categories.start }
         let since = recorded.map(\.created).min() ?? .now
-        if gotPaid || (recorded.count >= 30 && Date.now.timeIntervalSince(since) >= 14 * 86_400) { sharePrompt = "due" }
+        if aha || (recorded.count >= 30 && Date.now.timeIntervalSince(since) >= 14 * 86_400) {
+            sharePrompt = "due"
+            usage.capture(.sharePromptShown)
+        }
+    }
+
+    func recordAffordabilityCheck() {
+        earnSharePrompt(aha: true)
+    }
+
+    func recordShareOpened() {
+        usage.capture(.shareOpened)
+    }
+
+    func sharePocket() {
+        recordShareOpened()
+        SharePocket.show()
     }
 
     func shareFromPrompt() {
-        SharePocket.show()
+        sharePocket()
         sharePrompt = "done"
     }
 
@@ -800,10 +821,12 @@ final class Store: ObservableObject {
 
     @discardableResult
     func setActive(_ id: UUID, _ active: Bool) -> Bool {
+        let wasSubscription = ledger.rules.first { $0.id == id }?.isSubscription == true
         guard mutate({ $0.setActive(id, active, today: today) }) else { return false }
         send("pocket_recurring_set_active", ["p_id": id.uuidString, "p_active": active, "p_today": today.iso],
              label: ledger.rules.first { $0.id == id }?.label ?? "Payment")
         say(Lines.shared.line(active ? "resumed" : "paused"), face: active ? .joy : .sleep)
+        if !active && wasSubscription { earnSharePrompt(aha: true) }
         return true
     }
 
@@ -996,6 +1019,7 @@ final class Store: ObservableObject {
         let batch = StatementBatch(date: now, fileName: fileName, entryIDs: entries.map(\.id))
         statementImports = [batch] + statementImports.prefix(9)
         say("All caught up", face: .happy)
+        earnSharePrompt(aha: true)
         return batch
     }
 
