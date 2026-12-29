@@ -12,6 +12,7 @@ const SENT_STORE = "pocket.sent";
 const QUICK_STORE = "pocket.quickOpen";
 const CURRENCY_STORE = "pocket.currency";
 const COPY_STORE = "pocket.copy"; // the last synced ledger, removed with the key
+const RATES_STORE = "pocket.rates";
 
 // Browser storage can be blocked (private mode); nothing here is required to work.
 const ls = {
@@ -37,17 +38,25 @@ const CADENCE = {
 const RANGE_NAME = { 30: "month", 91: "3 months", 182: "6 months", 365: "year" };
 
 const $ = (id) => document.getElementById(id);
-let money, compactMoney;
+let money, compactMoney, homeCurrency;
+const formats = new Map();
+function moneyIn(currency) {
+  if (!formats.has(currency)) formats.set(currency, new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  return formats.get(currency);
+}
+const symbolOf = (currency) => moneyIn(currency).formatToParts(0).find((part) => part.type === "currency").value;
 function setCurrency(currency) {
-  money = new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  homeCurrency = currency;
+  money = moneyIn(currency);
   compactMoney = new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 });
-  document.querySelector("#txForm .cur").textContent = money.formatToParts(0).find((part) => part.type === "currency").value;
+  document.querySelector("#txForm .cur").textContent = symbolOf(currency);
 }
 const currencies = Intl.supportedValuesOf?.("currency") || ["USD"];
 const savedCurrency = () => { const code = ls.get(CURRENCY_STORE); return currencies.includes(code) ? code : "USD"; };
 setCurrency(desktop?.currency || savedCurrency());
-const fmt = (n) => money.format(n);
-const signed = (n) => (n > 0 ? "+" : "") + fmt(n);
+// In the ledger's currency unless another one is given.
+const fmt = (n, currency = homeCurrency) => moneyIn(currency).format(n);
+const signed = (n, currency = homeCurrency) => (n > 0 ? "+" : "") + fmt(n, currency);
 const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 const shortFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const monthFmt = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
@@ -442,6 +451,95 @@ let proj = null;
 let chartDirty = true;
 let pairTimer = 0, pairWatch = 0;
 
+// ---------- currencies ----------
+// `on` once the server keeps the currency itself. An older one doesn't, and each device only labels the amounts.
+let ledgerCurrency = { on: false, past: [] };
+let currencyMoved = false;
+
+// What was really paid or billed, and in which currency.
+const paidIn = (item) => (item.charged_currency && !desktop
+  ? { n: Number(item.charged_amount), currency: item.charged_currency } : { n: Number(item.amount), currency: homeCurrency });
+const paidText = (item) => { const { n, currency } = paidIn(item); return fmt(Math.abs(n), currency); };
+// "≈ €18.76" beside something billed in dollars.
+const aboutHome = (item) => (paidIn(item).currency === homeCurrency ? "" : `≈ ${fmt(Math.abs(Number(item.amount)))}`);
+
+function applyCurrency(state) {
+  if (desktop) return;
+  ledgerCurrency = { on: state.currencies === true, past: state.past_currencies || [] };
+  const before = homeCurrency, now = state.currency;
+  if (ledgerCurrency.on && now && now !== before) {
+    ls.set(CURRENCY_STORE, now);
+    setCurrency(now);
+    currencyMoved = true;
+    if (loaded && ledgerCurrency.past.some((p) => p.currency === before)) keepTypedCurrency(before);
+  }
+}
+
+// Daily exchange rates. Only asked for when something needs converting, and always the same full table,
+// so the request says nothing about which currencies someone uses, let alone their amounts.
+const RATES_URL = "https://open.er-api.com/v6/latest/USD";
+const RATES_CREDIT = "https://www.exchangerate-api.com"; // the free service asks for a link wherever its rates are shown
+let rates = (() => { try { return JSON.parse(ls.get(RATES_STORE)); } catch { return null; } })();
+let ratesLoading = null, ratesTriedAt = 0;
+const ratesAreFresh = () => !!rates && Math.abs(Date.now() - rates.at) < 12 * 3600e3;
+const rateBetween = (from, to) => (rates ? PocketCurrency.rateBetween(rates, from, to) : null);
+
+async function loadRates() {
+  if (ratesAreFresh()) return;
+  ratesTriedAt = Date.now();
+  ratesLoading ??= fetch(RATES_URL, { signal: AbortSignal.timeout?.(10000) })
+    .then((res) => res.json())
+    .then((body) => {
+      rates = PocketCurrency.readTable(body, Date.now());
+      ls.set(RATES_STORE, JSON.stringify(rates));
+      void updateRuleRates();
+    })
+    .catch(() => { /* offline: people can type a rate */ })
+    .finally(() => { ratesLoading = null; });
+  await ratesLoading;
+}
+
+// What's billed in another currency follows the day's rate, unless someone typed what it comes to.
+const followsRate = (rule) => rule.active && rule.charged_currency && !rule.charged_fixed;
+async function updateRuleRates() {
+  if (!key || !loaded || !ledgerCurrency.on) return;
+  const changed = PocketCurrency.reconverted(rules.filter(followsRate), rates, homeCurrency);
+  if (!changed.length) return;
+  try {
+    for (const { rule, amount } of changed) {
+      await moneyRpc("pocket_recurring_rate", { p_id: rule.id, p_amount: amount, p_charged_amount: Number(rule.charged_amount), p_charged_currency: rule.charged_currency });
+    }
+    await load({ quiet: true });
+  } catch { /* the next table tries again */ }
+}
+
+function ratesCredit(note) {
+  const link = mk("a", null, "ExchangeRate-API");
+  link.href = RATES_CREDIT; link.target = "_blank"; link.rel = "noopener";
+  const day = ratesAreFresh() ? "Today's rate" : `Rate from ${shortFmt.format(new Date(rates.at))}`;
+  note.replaceChildren(`${day}, by `, link);
+}
+
+// Another device may have switched the ledger a moment ago, and an amount from here would then be in the wrong currency.
+async function moneyRpc(fn, args) {
+  if (ledgerCurrency.on) {
+    const now = await rpc("pocket_currency");
+    if (now && now !== homeCurrency) {
+      await load({ quiet: true });
+      throw Object.assign(new Error(`Your ledger is in ${now} now. Check the amount and try again.`), { moved: true });
+    }
+  }
+  return rpc(fn, args);
+}
+
+// The same for an entry that waited here while offline, except that it can be converted like the switch did with the rest.
+async function inTodaysCurrency(args, from) {
+  const now = from && await rpc("pocket_currency");
+  if (!now || now === from) return args;
+  const state = await rpc("pocket_state", { p_today: todayISO(), p_days: 1 });
+  return PocketCurrency.replay(args, from, state.currency, state.past_currencies);
+}
+
 // ---------- server ----------
 function cleanServer(url, key) {
   let u = String(url || "").trim().replace(/\/+$/, "");
@@ -490,8 +588,8 @@ function saveQueue(q) { if (q.length) ls.set(QUEUE_STORE, JSON.stringify(q)); el
 const queue = PocketQueue({
   read: readQueue,
   save: saveQueue,
-  send: async ({ fn, args, qid }) => {
-    const result = await rpc(fn, args);
+  send: async ({ fn, args, qid, currency }) => {
+    const result = await rpc(fn, await inTodaysCurrency(args, currency));
     if (qid && result?.id) sentArrived(qid, result);
   },
 });
@@ -499,11 +597,11 @@ const queue = PocketQueue({
 // New entries survive being offline: they wait here and go out on the next sync.
 async function rpcAdd(fn, args, options) {
   if (desktop) return rpc(fn, args, options);
-  try { return await rpc(fn, args); }
+  try { return await moneyRpc(fn, args); }
   catch (e) {
     if (!isNetErr(e)) throw e;
     const qid = fn === "pocket_add" ? `q${Date.now()}${Math.random().toString(36).slice(2, 7)}` : undefined;
-    queue.add({ fn, args, qid });
+    queue.add({ fn, args, qid, currency: ledgerCurrency.on ? homeCurrency : undefined });
     return { queued: true, qid };
   }
 }
@@ -531,6 +629,7 @@ async function load({ quiet = false, coalesce = false } = {}) {
         else ls.set(COPY_STORE, JSON.stringify(s));
       }
       if (pendingFlight) landScheduled();
+      if (ledgerCurrency.on && rules.some(followsRate) && Date.now() - ratesTriedAt > 15 * 60e3) void loadRates();
       desktop?.onLoaded();
       if (localLedger) { setSync("", "Saved on this PC"); return; }
       const waiting = readQueue().length;
@@ -564,6 +663,7 @@ function applyState(state) {
   const signature = JSON.stringify(state);
   if (signature === lastSig) return false;
   lastSig = signature;
+  applyCurrency(state);
   txs = state.transactions; rules = state.recurring; yearAhead = PocketSubscriptions.completeUpcoming(rules, state.upcoming, todayISO(), addDays(todayISO(), YEAR_DAYS)); upcoming = withinRange(); presets = state.presets;
   const txIds = txs.map((t) => t.id), ruleIds = rules.map((r) => r.id);
   fresh = {
@@ -574,6 +674,7 @@ function applyState(state) {
   knownTx = new Set(txIds); knownRules = new Set(ruleIds);
   loaded = true;
   $("home").removeAttribute("aria-busy");
+  renderPay();
   render();
   setBalance(txs.reduce((sum, t) => sum + Number(t.amount), 0), newest);
   return true;
@@ -589,7 +690,11 @@ function setBalance(raw, newest) {
   pk.base = total < 0 ? "worried" : "happy";
   applyFace();
   updatePreview();
+  const moved = currencyMoved;
+  currencyMoved = false;
   if (prev === null) { coinArrive(); setTimeout(greet, 1400); return; }
+  // The same money in another currency: nothing came in or went out.
+  if (moved) { pendingFlight = pendingReason = null; return; }
   const diff = Math.round((total - prev) * 100) / 100;
   if (!diff) return;
 
@@ -814,7 +919,7 @@ function renderChart({ animate = true } = {}) {
 }
 
 // ---------- rendering ----------
-function row({ id, title, iconName, hue, amount, noteLeft, noteRight, noteRightNeg, onClick, active, isFresh, tag, tagCls, cls }) {
+function row({ id, title, iconName, hue, amount, paid, noteLeft, noteRight, noteRightNeg, onClick, active, isFresh, tag, tagCls, cls }) {
   const r = mk(onClick ? "button" : "div", "tx" + (active ? " editing" : "") + (isFresh ? " fresh" : "") + (cls ? " " + cls : ""));
   if (id) r.dataset.id = id;
   if (onClick) { r.type = "button"; r.addEventListener("click", onClick); }
@@ -823,7 +928,7 @@ function row({ id, title, iconName, hue, amount, noteLeft, noteRight, noteRightN
   ico.innerHTML = icon(iconName);
   const what = mk("span", "what", title);
   if (tag) what.append(mk("span", "tag" + (tagCls ? " " + tagCls : ""), tag));
-  r.append(ico, what, mk("span", "amt num" + (amount > 0 ? " pos" : ""), signed(amount)));
+  r.append(ico, what, mk("span", "amt num" + (amount > 0 ? " pos" : ""), paid ? signed(paid.n, paid.currency) : signed(amount)));
   if (noteLeft != null || noteRight != null) {
     r.append(mk("span", "note", noteLeft || ""), mk("span", "note right num" + (noteRightNeg ? " neg" : ""), noteRight || ""));
   }
@@ -894,13 +999,14 @@ function occKey(u) { return u.recurring_id + "@" + u.due_on; }
 function occRow(u, { actionable, balanceAfter, startOpen = false }) {
   const wrap = mk("div", "occ");
   const amt = Number(u.amount);
+  const rule = rules.find((r) => r.id === u.recurring_id) || u, foreign = !!aboutHome(rule);
   const k = occKey(u);
   const due = dayFmt.format(asDate(u.due_on));
   const rowEl = row({
     title: u.label,
     iconName: u.overdue ? "clock" : catIcon(u.category, amt),
     hue: u.overdue ? "orange" : catHue(u.category, amt),
-    amount: amt,
+    amount: amt, paid: paidIn(rule),
     tag: u.overdue ? "waiting" : null, tagCls: "due",
     noteLeft: u.overdue ? `Was due ${due}` : due,
     noteRight: balanceAfter != null ? `then ${fmt(balanceAfter)}` : "",
@@ -920,7 +1026,7 @@ function occRow(u, { actionable, balanceAfter, startOpen = false }) {
   const aWrap = mk("div"), dWrap = mk("div");
   const aIn = mk("input"); aIn.className = "num"; aIn.inputMode = "decimal"; aIn.value = Math.abs(amt).toFixed(2); aIn.setAttribute("aria-label", "Amount");
   const dIn = mk("input"); dIn.type = "date"; dIn.value = todayISO(); dIn.setAttribute("aria-label", "Date it happened");
-  aWrap.append(mk("label", "cap", "Amount"), aIn);
+  aWrap.append(mk("label", "cap", foreign ? `Amount in ${homeCurrency}` : "Amount"), aIn);
   dWrap.append(mk("label", "cap", amt > 0 ? "Arrived on" : "Paid on"), dIn);
   const acts = mk("div", "acts");
   const got = mk("button", "btn", amt > 0 ? "Got it" : "Paid"); got.type = "button";
@@ -938,14 +1044,14 @@ function occRow(u, { actionable, balanceAfter, startOpen = false }) {
     got.disabled = skip.disabled = true;
     try {
       pendingFlight = { amount: Math.sign(amt) * n, from: got.getBoundingClientRect(), scheduled: false };
-      await rpc("pocket_recurring_settle", { p_id: u.recurring_id, p_amount: Math.sign(amt) * n, p_on: dIn.value || todayISO(), p_today: todayISO() });
+      await moneyRpc("pocket_recurring_settle", { p_id: u.recurring_id, p_amount: Math.sign(amt) * n, p_on: dIn.value || todayISO(), p_today: todayISO() });
       openOcc.delete(k);
       await load({ quiet: true });
-      if (n !== Math.abs(amt)) toast(`Logged ${u.label} at ${fmt(n)} this time. The plan stays at ${fmt(Math.abs(amt))}.`);
+      if (n !== Math.abs(amt)) toast(`Logged ${u.label} at ${fmt(n)} this time. The plan stays at ${paidText(rule)}.`);
     } catch (e) {
       pendingFlight = null;
       if (e.badKey) return lock("This device was removed or its access changed. Pair it again.");
-      toast("Couldn't save that. Check your connection.");
+      toast(e.moved ? e.message : "Couldn't save that. Check your connection.");
       got.disabled = skip.disabled = false;
     }
   });
@@ -988,13 +1094,8 @@ function historyEntries() {
 }
 
 function renderHistory() {
-  // txs arrive newest first; walk oldest -> newest to get the balance after each entry
-  const after = new Map();
-  let run = 0;
-  for (let i = txs.length - 1; i >= 0; i--) {
-    run += Number(txs[i].amount);
-    after.set(txs[i].id, run);
-  }
+  // What each entry counts for and the balance after it, in the currency of its day.
+  const lines = PocketCurrency.history(txs, homeCurrency, ledgerCurrency.past);
   const slot = $("filterSlot");
   slot.textContent = "";
   const shown = historyEntries();
@@ -1022,7 +1123,7 @@ function renderHistory() {
   }
   const netByDay = new Map();
   for (const t of shown) {
-    if (groups.has(t.occurred_on)) netByDay.set(t.occurred_on, (netByDay.get(t.occurred_on) || 0) + Number(t.amount));
+    if (groups.has(t.occurred_on)) netByDay.set(t.occurred_on, (netByDay.get(t.occurred_on) || 0) + lines.get(t.id).amount);
   }
   const frag = document.createDocumentFragment();
   for (const [day, items] of groups) {
@@ -1030,19 +1131,21 @@ function renderHistory() {
     const net = Math.round((netByDay.get(day) || 0) * 100) / 100;
     const head = mk("div", "day-head");
     head.append(mk("h3", "", day === today ? "Today" : day === yesterday ? "Yesterday" : dayFmt.format(asDate(day))),
-                mk("span", "day-net num" + (net > 0 ? " pos" : ""), signed(net)));
+                mk("span", "day-net num" + (net > 0 ? " pos" : ""), signed(net, lines.get(items[0].id).currency)));
     sec.append(head);
     const rows = mk("div", "rows");
     for (const t of items) {
-      const amt = Number(t.amount), v = after.get(t.id);
+      const amt = Number(t.amount), day = lines.get(t.id), v = day.left, paid = paidIn(t);
       rows.append(row({
         id: t.id,
         title: t.label,
         iconName: catIcon(t.category, amt),
         hue: catHue(t.category, amt),
-        amount: amt,
-        noteLeft: (t.category ? catName(t.category) : "") + (t.recurring_id ? (t.category ? " · " : "") + "Automatic" : ""),
-        noteRight: `left ${fmt(v)}`,
+        amount: amt, paid,
+        noteLeft: [t.category && catName(t.category), t.recurring_id && "Automatic",
+          // In its day's own currency there's nothing to convert.
+          paid.currency !== day.currency && t.charged_currency && !desktop && `counted as ${fmt(Math.abs(day.amount), day.currency)}`].filter(Boolean).join(" · "),
+        noteRight: `left ${fmt(v, day.currency)}`,
         noteRightNeg: v < 0,
         active: editing?.kind === "tx" && editing.id === t.id,
         isFresh: fresh.tx.has(t.id),
@@ -1113,11 +1216,11 @@ function renderPlan() {
       title: r.label,
       iconName: r.once ? "clock" : catIcon(r.category, amt) === "in" || !r.category ? "repeat" : catIcon(r.category, amt),
       hue: catHue(r.category, amt),
-      amount: amt,
+      amount: amt, paid: paidIn(r),
       tag: !r.active ? "paused" : !r.auto ? "you confirm" : null,
       cls: r.active ? "" : "paused",
       noteLeft: when,
-      noteRight: r.once ? "expected" : `per ${CADENCE[r.cadence].unit}`,
+      noteRight: aboutHome(r) || (r.once ? "expected" : `per ${CADENCE[r.cadence].unit}`),
       active: editing?.kind === "rule" && editing.id === r.id,
       isFresh: fresh.rules.has(r.id),
       onClick: () => startEditRule(r),
@@ -1156,7 +1259,7 @@ function renderSubscriptions() {
   $("otherSubscriptions").replaceChildren(...summary.other.map((rule) => {
     const item = mk("div", "subscription-item");
     item.append(row({ title: rule.label, iconName: catIcon(rule.category, -1), hue: catHue(rule.category, -1),
-      amount: Number(rule.amount), noteLeft: CADENCE[rule.cadence].name, onClick: () => startEditRule(rule) }));
+      amount: Number(rule.amount), paid: paidIn(rule), noteLeft: CADENCE[rule.cadence].name, noteRight: aboutHome(rule), onClick: () => startEditRule(rule) }));
     const actions = mk("div", "subscription-actions"), include = mk("button", "btn ghost", "Include in Subscriptions");
     include.type = "button"; include.setAttribute("aria-label", `Include ${rule.label} in Subscriptions`);
     include.addEventListener("click", () => changeSubscription(rule, true, include));
@@ -1201,9 +1304,9 @@ function subBadge(rule) {
 }
 
 // An amount whose whole units stand out: the currency sign and the cents are gray, and smaller in the big figures.
-function quietCents(cents) {
+function quietCents(cents, currency = homeCurrency) {
   const parts = [];
-  for (const { type, value } of money.formatToParts(cents / 100)) {
+  for (const { type, value } of moneyIn(currency).formatToParts(cents / 100)) {
     const quiet = type !== "integer" && type !== "group", last = parts.at(-1);
     if (last?.quiet === quiet) last.text += value; else parts.push({ quiet, text: value });
   }
@@ -1510,8 +1613,9 @@ function subscriptionItem(rule) {
   what.append(mk("span", "sub-label", rule.label));
   if (rule.active) what.append(mk("span", "sub-when" + (days < 0 ? " neg" : ""), countdown(rule)));
   const price = mk("b", "num");
-  price.append(...quietCents(Math.round(-Number(rule.amount) * 100)));
-  cost.append(price, mk("span", null, CADENCE[rule.cadence].name));
+  const paid = paidIn(rule);
+  price.append(...quietCents(Math.round(-paid.n * 100), paid.currency));
+  cost.append(price, mk("span", null, [CADENCE[rule.cadence].name, aboutHome(rule)].filter(Boolean).join(" · ")));
   head.append(subBadge(rule), what, cost);
   head.addEventListener("click", () => {
     const open = !panel.classList.contains("open");
@@ -1579,11 +1683,15 @@ function renderInsights() {
   }
   const all = insight.scope === "all";
   if (loaded) desktop?.showCategoryMonth(insight.month, first, last, all);
+  // A month from before a change of currency is shown in the one used then.
+  const lastDay = insight.month === last ? todayISO() : addDays(`${shiftMonth(insight.month, 1)}-01`, -1);
+  const view = PocketCurrency.expressed(txs, homeCurrency, all ? [] : ledgerCurrency.past, lastDay);
+  const show = (n) => fmt(n, view.currency);
   const inScope = (t, ym) => t.category !== "start" && (ym ? t.occurred_on.startsWith(ym) : true);
   const sums = (ym) => {
     let spent = 0, inn = 0;
     const by = new Map(), byIncome = new Map();
-    for (const t of txs) {
+    for (const t of view.txs) {
       if (!inScope(t, ym)) continue;
       const a = Number(t.amount);
       if (a > 0) {
@@ -1608,11 +1716,15 @@ function renderInsights() {
   const net = now.inn - now.spent;
   const stats = $("stats");
   stats.textContent = "";
-  for (const [k, v, neg] of [["Spent", fmt(now.spent)], ["Money in", fmt(now.inn)], ["Net", signed(Math.round(net * 100) / 100), net < 0]]) {
+  for (const [k, v, neg] of [["Spent", show(now.spent)], ["Money in", show(now.inn)], ["Net", signed(Math.round(net * 100) / 100, view.currency), net < 0]]) {
     const s = mk("div", "stat");
     s.append(mk("div", "k", k), mk("div", "v num" + (neg ? " neg" : ""), v));
     stats.append(s);
   }
+
+  const mixed = PocketCurrency.crosses(ledgerCurrency.past, all ? null : `${insight.month}-01`, lastDay);
+  $("insightNote").hidden = !mixed || !(now.spent || now.inn);
+  $("insightNote").textContent = `Some of this was paid before you switched to ${view.currency}. It's converted here, so totals are approximate.`;
 
   const delta = $("delta");
   delta.textContent = "";
@@ -1626,15 +1738,15 @@ function renderInsights() {
       const diff = Math.round((now.spent - prev.spent) * 100) / 100;
       const name = monthOnly.format(monthDate(prevYm));
       delta.innerHTML = icon(diff > 0 ? "trend" : "down");
-      delta.append(diff === 0 ? `Same spending as ${name}` : `${fmt(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${name} (${fmt(prev.spent)})`);
+      delta.append(diff === 0 ? `Same spending as ${name}` : `${PocketCurrency.crosses(ledgerCurrency.past, `${prevYm}-01`, lastDay) ? "≈ " : ""}${show(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${name} (${show(prev.spent)})`);
     }
   }
 
-  renderCategoryBars($("bars"), now.by, now.spent, -1, all);
-  if (desktop) renderCategoryBars($("pocketIncomeBars"), now.byIncome, now.inn, 1, all);
+  renderCategoryBars($("bars"), now.by, now.spent, -1, all, show);
+  if (desktop) renderCategoryBars($("pocketIncomeBars"), now.byIncome, now.inn, 1, all, show);
 }
 
-function renderCategoryBars(bars, totals, total, direction, all) {
+function renderCategoryBars(bars, totals, total, direction, all, show) {
   if (!bars) return;
   bars.replaceChildren();
   const income = direction > 0;
@@ -1661,8 +1773,8 @@ function renderCategoryBars(bars, totals, total, direction, all) {
     track.append(fill);
     const pct = Math.round((v.sum / total) * 100);
     const item = income ? "entry" : "purchase", items = income ? "entries" : "purchases";
-    b.append(name, mk("span", "bar-val", fmt(v.sum)), track, mk("span", "bar-meta", `${pct}% of ${metric} · ${v.n} ${v.n === 1 ? item : items}`));
-    b.setAttribute("aria-label", `${catName(c)}: ${fmt(v.sum)}, ${pct}% of ${metric}. Show these ${items}.`);
+    b.append(name, mk("span", "bar-val", show(v.sum)), track, mk("span", "bar-meta", `${pct}% of ${metric} · ${v.n} ${v.n === 1 ? item : items}`));
+    b.setAttribute("aria-label", `${catName(c)}: ${show(v.sum)}, ${pct}% of ${metric}. Show these ${items}.`);
     b.addEventListener("click", () => {
       if (desktop) desktop.clearHistoryFilters();
       historyLimit = 100;
@@ -1697,6 +1809,110 @@ function setTab(name) {
     else if (visiblePanel === "insights") renderInsights();
   } else if (visiblePanel === "plan" && chartDirty) {
     renderChart();
+  }
+}
+
+// ---------- form: paying in another currency ----------
+// `currency` is null for the ledger's own. `rate` is what one unit of it comes to. `today` when that's the looked-up rate.
+const pay = { currency: null, rate: null, byHand: false, today: false, loading: false, turn: 0 };
+const homeAmount = () => PocketMoney.parse($(pay.currency ? "counted" : "amount").value);
+
+function setPay(next = {}) {
+  Object.assign(pay, { currency: null, rate: null, byHand: false, today: false, loading: false }, next, { turn: pay.turn + 1 });
+}
+
+// An amount as written in a field: whole for yen, unless it already has cents.
+const inField = (n, currency) => (Number.isInteger(n) && !PocketCurrency.decimals(currency) ? String(n) : n.toFixed(2));
+
+// Fills the form with what was paid, and what that counted as.
+function loadPay(item) {
+  const { n, currency } = paidIn(item), amount = Math.abs(Number(item.amount));
+  if (currency === homeCurrency) setPay();
+  else {
+    // The looked-up rate has more digits than these two amounts, so keep it while it still gives the same one.
+    const looked = rateBetween(currency, homeCurrency), today = !item.charged_fixed && !!looked && PocketCurrency.convert(Math.abs(n), looked, homeCurrency) === amount;
+    setPay({ currency, rate: today ? looked : amount / Math.abs(n), byHand: item.charged_fixed === true, today });
+  }
+  $("amount").value = inField(Math.abs(n), currency);
+  $("counted").value = pay.currency ? inField(amount, homeCurrency) : "";
+  renderPay();
+}
+
+function pickPay(currency) {
+  setPay({ currency: currency === homeCurrency ? null : currency });
+  $("formMsg").textContent = "";
+  useTodaysRate();
+}
+
+function useTodaysRate() {
+  const { currency } = pay, turn = ++pay.turn;
+  const convert = () => {
+    pay.rate = currency && rateBetween(currency, homeCurrency);
+    pay.today = !!pay.rate;
+    recount();
+    renderPay();
+    updatePreview();
+  };
+  pay.byHand = false;
+  pay.loading = !!currency && !ratesAreFresh();
+  convert();
+  if (pay.loading) loadRates().then(() => { if (pay.turn === turn) { pay.loading = false; convert(); } });
+}
+
+function recount() {
+  if (!pay.currency) return;
+  const paid = PocketMoney.parse($("amount").value);
+  if (paid && pay.rate) $("counted").value = inField(PocketCurrency.convert(paid, pay.rate, homeCurrency), homeCurrency);
+  else if (!pay.byHand) $("counted").value = "";
+}
+
+// Someone typed what it came to. Changing the amount afterwards keeps that proportion.
+function onCounted() {
+  pay.turn++; pay.byHand = true; pay.today = pay.loading = false;
+  const paid = PocketMoney.parse($("amount").value), home = homeAmount();
+  if (paid && home) pay.rate = home / paid;
+  renderPay();
+  updatePreview();
+}
+
+// The ledger moved to another currency while something was being typed: that amount is still in the old one.
+function keepTypedCurrency(before) {
+  if (pay.currency === homeCurrency) setPay();
+  else if (pay.currency || $("amount").value.trim()) pickPay(pay.currency || before);
+}
+
+function currencyOptions(first) {
+  const names = new Intl.DisplayNames(navigator.languages, { type: "currency" });
+  const option = (code) => new Option(`${code} · ${names.of(code)}`, code);
+  const near = mk("optgroup"), rest = mk("optgroup");
+  near.label = "Yours"; rest.label = "All currencies";
+  near.append(...first.map(option));
+  rest.append(...currencies.filter((code) => !first.includes(code)).map(option));
+  return [near, rest];
+}
+
+function renderPay() {
+  if (desktop) return;
+  const shown = pay.currency || homeCurrency, picker = $("payCurrency");
+  $("payPick").hidden = !ledgerCurrency.on;
+  const near = [...new Set([homeCurrency, shown, ...ledgerCurrency.past.map((p) => p.currency), ...rules.concat(txs).map((x) => x.charged_currency)])].filter(Boolean).slice(0, 8);
+  if (picker.dataset.near !== near.join()) { picker.replaceChildren(...currencyOptions(near)); picker.dataset.near = near.join(); }
+  picker.value = shown;
+  $("payCode").textContent = shown;
+  document.querySelector("#txForm .cur").textContent = symbolOf(shown);
+  setOpen($("countsWrap"), !!pay.currency);
+  if (!pay.currency) return;
+  $("countedSign").textContent = symbolOf(homeCurrency);
+  $("counted").setAttribute("aria-label", `Counts as, in ${homeCurrency}`);
+  const note = $("countedNote");
+  if (pay.loading && !pay.rate) note.textContent = "Getting today's rate…";
+  else if (pay.today) ratesCredit(note);
+  else if (!pay.rate && !pay.byHand) note.textContent = "No rate available. Type what it comes to.";
+  else {
+    const today = mk("button", "link", "Use today's rate");
+    today.type = "button";
+    today.addEventListener("click", useTodaysRate);
+    note.replaceChildren(pay.byHand ? "Your own amount. " : "Change it if your bank charged something else. ", today);
   }
 }
 
@@ -1755,7 +1971,7 @@ function guessCategory() {
 // While you type, the pocket reacts: starry-eyed for money coming in,
 // nervous when a purchase is bigger than what's left.
 function updatePreview() {
-  const a = PocketMoney.parse($("amount").value);
+  const a = homeAmount();
   let p = null;
   if (a && editing?.kind !== "tx") {
     if (sign > 0) p = "hope";
@@ -1843,7 +2059,7 @@ function startEditTx(t) {
   setCadence("once");
   $("chips").hidden = true;
   $("pauseBtn").hidden = true;
-  $("amount").value = Math.abs(amt).toFixed(2);
+  loadPay(t);
   $("label").value = t.label;
   $("date").value = t.occurred_on;
   enterEdit("Edit entry", "Delete");
@@ -1862,7 +2078,7 @@ function startEditRule(r) {
   $("confirmBox").checked = !r.auto;
   $("pauseBtn").hidden = !!r.once;
   $("pauseBtn").textContent = r.active ? "Pause" : "Resume";
-  $("amount").value = Math.abs(amt).toFixed(2);
+  loadPay(r);
   $("label").value = r.label;
   $("date").value = r.next_on;
   enterEdit(r.once ? "Edit expected payment" : "Edit repeating", r.once ? "Remove" : "Stop");
@@ -1876,6 +2092,8 @@ function resetForm() {
   $("chips").hidden = false;
   $("pauseBtn").hidden = true;
   cat = null; catTouched = false; confirmTouched = false;
+  setPay();
+  renderPay();
   setSign(-1);
   setCadence("once");
   $("date").value = todayISO();
@@ -1923,6 +2141,8 @@ async function onSubmit(e) {
   const date = $("date").value || todayISO();
   if (!amount) return formError("Enter an amount, like 9.99", $("amount"));
   if (!label) return formError("Say what it was", $("label"));
+  const counted = homeAmount(), paidCurrency = pay.currency || homeCurrency;
+  if (!counted) return formError(`Enter what it comes to in ${homeCurrency}`, $("counted"));
   const timesRaw = $("times").value.trim();
   const times = timesRaw === "" ? null : Number(timesRaw);
   if (cadence !== "once" && times !== null && !(Number.isInteger(times) && times >= 1)) {
@@ -1940,31 +2160,35 @@ async function onSubmit(e) {
     const quickEntry = !editing && !planned && desktop?.isQuickEntry();
     const entryAccount = key;
     const entryServer = server;
-    const signedAmount = sign * amount;
+    const signedAmount = sign * counted;
+    // An older server doesn't know these. Editing clears what's there when it's in the ledger's own currency again.
+    const charged = !ledgerCurrency.on ? {} : pay.currency ? { p_charged_amount: sign * amount, p_charged_currency: pay.currency }
+      : editing ? { p_charged_currency: "" } : {};
+    const fixed = pay.currency ? { p_charged_fixed: pay.byHand } : {};
     const auto = !$("confirmBox").checked;
     const saveAsPreset = !editing && !planned && $("presetBox").checked;
     const choice = sign < 0 && !once ? subscriptionChoice : subscriptionChoice == null ? null : false;
     const membership = PocketSubscriptions.membershipArgs(choice, subscriptionTracking);
     let res = null;
     if (editing?.kind === "rule") {
-      res = await rpc("pocket_recurring_update", {
-        p_id: editing.id, p_amount: sign * amount, p_label: label, p_cadence: once ? "monthly" : cadence, p_next: date,
-        p_today: today, p_left: once ? 1 : times, p_category: cat || "", p_auto: auto, ...membership,
+      res = await moneyRpc("pocket_recurring_update", {
+        p_id: editing.id, p_amount: signedAmount, p_label: label, p_cadence: once ? "monthly" : cadence, p_next: date,
+        p_today: today, p_left: once ? 1 : times, p_category: cat || "", p_auto: auto, ...membership, ...charged, ...fixed,
       });
     } else if (editing?.kind === "tx") {
-      res = await rpc("pocket_update", { p_id: editing.id, p_amount: sign * amount, p_label: label, p_on: date, p_category: cat || "" });
+      res = await moneyRpc("pocket_update", { p_id: editing.id, p_amount: signedAmount, p_label: label, p_on: date, p_category: cat || "", ...charged });
     } else if (planned) {
       res = await rpcAdd("pocket_recurring_add", {
-        p_amount: sign * amount, p_label: label, p_cadence: once ? "monthly" : cadence, p_start: date,
-        p_today: today, p_times: once ? 1 : times, p_category: cat, p_auto: auto, ...membership,
+        p_amount: signedAmount, p_label: label, p_cadence: once ? "monthly" : cadence, p_start: date,
+        p_today: today, p_times: once ? 1 : times, p_category: cat, p_auto: auto, ...membership, ...charged, ...fixed,
       });
     } else {
-      res = await rpcAdd("pocket_add", { p_amount: signedAmount, p_label: label, p_on: date, p_category: cat }, { quickEntry });
+      res = await rpcAdd("pocket_add", { p_amount: signedAmount, p_label: label, p_on: date, p_category: cat, ...charged }, { quickEntry });
     }
     if (saveAsPreset) {
-      await rpcAdd("pocket_preset_save", { p_label: label, p_sign: sign, p_amount: amount, p_category: cat });
+      await rpcAdd("pocket_preset_save", { p_label: label, p_sign: sign, p_amount: counted, p_category: cat });
     }
-    if (!editing && !planned) trackSent(res, label, signedAmount);
+    if (!editing && !planned) trackSent(res, label, sign * amount, paidCurrency);
     if (res?.queued) {
       finishEntry();
       face("hope", 1500);
@@ -1976,7 +2200,7 @@ async function onSubmit(e) {
       setSync("off", `${readQueue().length} waiting to sync`);
       return;
     }
-    if (!editing) pendingFlight = { amount: sign * amount, from, scheduled: planned };
+    if (!editing) pendingFlight = { amount: signedAmount, from, scheduled: planned };
     finishEntry();
     flashDone(btn);
     await load({ quiet: true });
@@ -1986,7 +2210,7 @@ async function onSubmit(e) {
   } catch (err) {
     pendingFlight = null;
     if (err.badKey) return lock("This device was removed or its access changed. Pair it again.");
-    formError(err.message?.includes("Subscriptions update") ? err.message : localLedger ?
+    formError(err.moved || err.message?.includes("Subscriptions update") ? err.message : localLedger ?
       "Couldn't save to this PC. Check the amount and try again." : "Couldn't save. Check your connection and try again.");
   } finally {
     btn.disabled = false;
@@ -2007,7 +2231,7 @@ async function onDelete() {
   const item = (isRule ? rules : txs).find((x) => x.id === editing.id);
   const question = isRule
     ? (item?.once ? `Remove expected “${item?.label}”?` : `Stop “${item?.label}”? Payments already logged stay in your history.`)
-    : `Delete “${item?.label}” (${fmt(Number(item?.amount))})?`;
+    : `Delete “${item?.label}” (${fmt(paidIn(item).n, paidIn(item).currency)})?`;
   if (!confirm(question)) return;
   try {
     await rpc(isRule ? "pocket_recurring_delete" : "pocket_delete", { p_id: editing.id });
@@ -2123,7 +2347,7 @@ async function usePreset(p, chip) {
     });
   } catch (e) {
     if (e.badKey) return lock("This device was removed or its access changed. Pair it again.");
-    toast(localLedger ? "Couldn't save to this PC." : "Couldn't add that. Check your connection.");
+    toast(e.moved ? e.message : localLedger ? "Couldn't save to this PC." : "Couldn't add that. Check your connection.");
   } finally {
     chip.disabled = false;
   }
@@ -2143,9 +2367,9 @@ function readSent() {
   } catch { return []; }
 }
 function saveSent(list) { if (list.length) ls.set(SENT_STORE, JSON.stringify(list.slice(0, 20))); else ls.del(SENT_STORE); }
-function trackSent(res, label, amount) {
+function trackSent(res, label, amount, currency = homeCurrency) {
   if (desktop || localLedger || !res || !(res.id || res.qid)) return;
-  const entry = { id: res.id || null, qid: res.qid || null, label, amount, at: res.created_at || null, t: Date.now() };
+  const entry = { id: res.id || null, qid: res.qid || null, label, amount, currency, at: res.created_at || null, t: Date.now() };
   saveSent([entry, ...readSent().filter((s) => !(entry.id && s.id === entry.id) && !(entry.qid && s.qid === entry.qid))]);
   devicesCheckedAt = 0;
   renderDelivery();
@@ -2189,7 +2413,7 @@ async function refreshDelivery() {
 }
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 function deliveryText(s) {
-  const what = `${s.label} ${signed(s.amount)}`;
+  const what = `${s.label} ${signed(s.amount, s.currency)}`;
   if (!s.at) return [what, "Saved on this phone. It goes to your account when you’re back online.", "off"];
   if (s.reached) return [what, `On ${s.where} since ${clock(s.reached)}`, "ok"];
   if (!deliveryKnown) return [what, "In your account. Your computer adds it the next time it syncs.", ""];
@@ -2448,10 +2672,13 @@ function renderPresetList() {
       if (label === p.label && a === (p.amount != null ? Number(p.amount) : null) &&
           details.p_sign === p.sign && details.p_category === (p.category || "")) return;
       try {
-        await rpc("pocket_preset_save", { p_id: p.id, p_label: label, p_amount: a, ...details });
+        await moneyRpc("pocket_preset_save", { p_id: p.id, p_label: label, p_amount: a, ...details });
         await load({ quiet: true });
         renderPresetList();
-      } catch { toast("Couldn't save the quick-add button."); }
+      } catch (e) {
+        if (e.moved) renderPresetList();
+        toast(e.moved ? e.message : "Couldn't save the quick-add button.");
+      }
     };
     name.addEventListener("change", save);
     amt.addEventListener("change", save);
@@ -2473,12 +2700,108 @@ function renderPresetList() {
 }
 
 function renderCurrency() {
-  const picker = $("currency");
-  if (!picker.options.length) {
-    const names = new Intl.DisplayNames(navigator.languages, { type: "currency" });
-    for (const code of currencies) picker.add(new Option(`${code} · ${names.of(code)}`, code));
+  const picker = $("currency"), { on, past } = ledgerCurrency;
+  picker.replaceChildren(...currencyOptions([...new Set([homeCurrency, ...past.map((p) => p.currency)])]));
+  picker.value = homeCurrency;
+  $("currencyCap").textContent = on ? "Currency" : "Display currency";
+  $("currencyNote").textContent = on ? "Moving to another country? Switch here. What you've already paid stays in the currency you paid it in."
+    : "Changes how amounts are shown here. Your entries keep their values.";
+}
+
+// ---------- settings: switching currency ----------
+// The rate and the balance follow each other until someone types what they really have.
+const move = { to: null, rateByHand: false, balanceByHand: false, loading: false };
+const userLocale = navigator.language || "en-US";
+const moveRate = () => (move.rateByHand ? PocketCurrency.parseRate($("switchRate").value, userLocale) : rateBetween(homeCurrency, move.to));
+const convertedBalance = () => { const rate = moveRate(); return rate && PocketCurrency.convert(shownBalance, rate, move.to); };
+function typedBalance() {
+  const text = $("switchBalance").value.trim();
+  const amount = /^0*[.,]?0*$/.test(text) && text ? 0 : PocketMoney.parse(text);
+  return amount === null ? null : shownBalance < 0 ? -amount : amount;
+}
+
+function openSwitch(to) {
+  Object.assign(move, { to, rateByHand: false, balanceByHand: false, loading: !ratesAreFresh() });
+  const from = homeCurrency, name = new Intl.DisplayNames(["en"], { type: "currency" }).of(to);
+  $("switchTitle").textContent = `Switch to ${name}`;
+  $("switchHave").textContent = fmt(shownBalance);
+  $("switchRateFrom").textContent = `1 ${from} =`;
+  $("switchRateTo").textContent = to;
+  $("switchSign").textContent = (shownBalance < 0 ? "−" : "") + symbolOf(to);
+  $("switchGo").textContent = `Switch to ${to}`;
+  // For a currency picked by mistake, as long as only one has been used.
+  $("switchRename").hidden = ledgerCurrency.past.length > 0 || txs.concat(rules).some((x) => x.charged_currency);
+  $("switchMsg").textContent = "";
+  $("switchPoints").replaceChildren(...[
+    ["clock", `What you've already paid stays in ${from}, and so do past months.`],
+    ["repeat", `Subscriptions and other repeating payments stay in ${from}. Totals show them in ${to}.`],
+    ["plus", `New entries and quick-add buttons are in ${to}.`],
+  ].map(([name, text]) => { const li = mk("li"); li.innerHTML = icon(name); li.append(mk("span", null, text)); return li; }));
+  $("switchSheet").showModal();
+  useLookedUpRate();
+  if (move.loading) loadRates().then(() => {
+    if (move.to !== to) return;
+    move.loading = false;
+    if (!move.rateByHand) useLookedUpRate(); else renderSwitch();
+  });
+}
+
+function useLookedUpRate() {
+  move.rateByHand = false;
+  const rate = rateBetween(homeCurrency, move.to);
+  $("switchRate").value = rate ? PocketCurrency.rateText(rate, userLocale) : "";
+  renderSwitch();
+}
+
+function renderSwitch() {
+  const rate = moveRate(), note = $("switchRateNote");
+  if (!move.balanceByHand) $("switchBalance").value = rate ? inField(Math.abs(convertedBalance()), move.to) : "";
+  if (move.rateByHand) {
+    note.textContent = "Your own rate. ";
+    if (rateBetween(homeCurrency, move.to)) {
+      const today = mk("button", "link", "Use today's");
+      today.type = "button";
+      today.addEventListener("click", useLookedUpRate);
+      note.append(today);
+    }
+  } else if (rate) ratesCredit(note);
+  else note.textContent = move.loading ? "Getting today's rate…" : "Couldn't get today's rate. Type one.";
+  $("switchGo").disabled = !rate || typedBalance() === null;
+}
+
+async function onSwitch(e) {
+  e.preventDefault();
+  const { to } = move, from = homeCurrency, rate = moveRate(), balance = move.balanceByHand ? typedBalance() : null;
+  if (!rate || (move.balanceByHand && balance === null)) return;
+  await changeCurrency(to, async () => {
+    // First what waited here, so the balance it converts is the real one.
+    await load({ quiet: true });
+    if (homeCurrency !== from) throw Object.assign(new Error(`Your ledger is in ${homeCurrency} now. Nothing was converted.`), { moved: true });
+    const adjust = balance === null ? 0 : Math.round((balance - PocketCurrency.convert(shownBalance, rate, to)) * 100) / 100;
+    await rpc("pocket_currency_switch", { p_from: from, p_to: to, p_rate: rate, p_on: todayISO(), p_adjust: adjust, p_decimals: PocketCurrency.decimals(to) });
+  }, `Switched to ${to}. What you've already paid stays in ${from}.`);
+}
+
+const onRename = () => changeCurrency(move.to, () => rpc("pocket_currency_set", { p_currency: move.to }), `Amounts now show ${move.to}. Nothing was converted.`);
+
+async function changeCurrency(to, change, done) {
+  const buttons = [$("switchGo"), $("switchRename")];
+  $("switchMsg").textContent = "";
+  for (const b of buttons) b.disabled = true;
+  let failure = null;
+  try { await change(); } catch (e) { failure = e; }
+  await load({ quiet: true });
+  for (const b of buttons) b.disabled = false;
+  if (!key) return;
+  // The answer can get lost after the server made the change, so what counts is the currency it has now.
+  if (homeCurrency === to) {
+    $("switchSheet").close();
+    renderCurrency();
+    renderPresetList();
+    toast(done);
+  } else {
+    $("switchMsg").textContent = failure?.moved || (failure && !isNetErr(failure)) ? failure.message : "Couldn't reach the server, so nothing changed. Try again when you're online.";
   }
-  picker.value = savedCurrency();
 }
 
 function openSettings() {
@@ -2514,6 +2837,7 @@ function lock(msg = "") {
   hideToast();
   key = null;
   loaded = false; lastSig = ""; shownBalance = null; knownTx = null; knownRules = null;
+  ledgerCurrency = { on: false, past: [] };
   if (!localLedger && desktop?.ledgerMode !== "setup") { ls.del(KEY_STORE); ls.del(COPY_STORE); }
   clearInterval(pollTimer);
   $("home").hidden = true;
@@ -2701,6 +3025,12 @@ $("forget").addEventListener("click", () => { $("settings").close(); lock(); });
 $("settingsBtn").addEventListener("click", openSettings);
 $("quickOpenBox").addEventListener("change", (e) => { if (e.target.checked) ls.set(QUICK_STORE, "1"); else ls.del(QUICK_STORE); });
 $("currency").addEventListener("change", (e) => {
+  if (ledgerCurrency.on) {
+    const to = e.target.value;
+    e.target.value = homeCurrency; // until it's done
+    if (loaded && to !== homeCurrency) openSwitch(to);
+    return;
+  }
   ls.set(CURRENCY_STORE, e.target.value);
   setCurrency(e.target.value);
   if (!loaded) return;
@@ -2710,7 +3040,13 @@ $("currency").addEventListener("change", (e) => {
 if (desktop) $("moneySettings").hidden = $("quickOpen").hidden = true;
 else if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) $("quickOpenIOS").hidden = false;
 $("pairStart").addEventListener("click", startPairing);
-$("amount").addEventListener("input", updatePreview);
+$("amount").addEventListener("input", () => { recount(); updatePreview(); });
+$("counted").addEventListener("input", onCounted);
+$("payCurrency").addEventListener("change", (e) => pickPay(e.target.value));
+$("switchForm").addEventListener("submit", onSwitch);
+$("switchRename").addEventListener("click", onRename);
+$("switchRate").addEventListener("input", () => { move.rateByHand = true; renderSwitch(); });
+$("switchBalance").addEventListener("input", () => { move.balanceByHand = $("switchBalance").value.trim() !== ""; renderSwitch(); });
 $("label").addEventListener("input", guessCategory);
 $("date").addEventListener("input", updateFormText);
 $("confirmBox").addEventListener("change", () => { confirmTouched = true; updateFormText(); });
@@ -2771,7 +3107,7 @@ scheduleBlink();
 
 // Browsers sometimes keep an old copy of this page. Ask for the current version (never cached)
 // and reload into it when it changed, so nobody gets stuck on an old release.
-const APP_VERSION = "17";
+const APP_VERSION = "18";
 async function checkForUpdate() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });

@@ -24,6 +24,8 @@ export default function PrivacyPage() {
       <p>This page describes pocketleft.app and the anonymous usage data in Pocket for Mac. Measurement is separate from the money you enter in Pocket.</p>
       <h2>Your money data</h2>
       <p>Pocket stores your money on your Mac by default. If you enable optional sync, your chosen server stores the shared copy. The paired web app at /app/ runs without website analytics or error reporting.</p>
+      <h2>Exchange rates</h2>
+      <p>If you switch currency or use more than one, Pocket for Mac and the web app ask <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> for the day’s rates, at most about twice a day. The request always asks for the same full table, so it doesn’t say which currencies you use or include any amounts. Like any website, the service can see your IP address. With one currency, Pocket doesn’t contact it.</p>
       <h2 id="mac-app">Usage data and crash reports in Pocket for Mac</h2>
       <p>Pocket for Mac sends anonymous usage data and crash reports by default. To stop both, turn off Share anonymous usage data and crash reports in Settings.</p>
       <p>While it’s on, the app sends PostHog a count the first time it runs with a new ID, when the app is used on a given day, after an update, and when you add an entry, schedule a payment, or connect sync. Each count includes the app version, macOS version, and system language. Amounts, entry and payment names, categories, balances, currency, and sync details are never included. PostHog location lookup is turned off for these events, though PostHog can still receive your IP address as part of the request.</p>

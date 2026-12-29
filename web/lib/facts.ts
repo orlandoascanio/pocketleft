@@ -44,7 +44,7 @@ export const FACTS: Fact[] = [
     label: "Optional sync",
     value: "Set up a Supabase project you run and [pair your phone](/guides/self-hosting/) to use the same ledger in the Pocket web app. Local use on Mac works offline without a Pocket account.",
   },
-  { label: "Currencies", value: "Any standard currency, one per ledger. Changing it relabels amounts; it does not convert them." },
+  { label: "Currencies", value: "Any standard currency. If you move, switch your balance to the new one at a rate Pocket looks up and you can edit. What you already paid stays in the currency you paid it in. You can also add payments and subscriptions in another currency. Pocket for Windows changes only the label." },
   {
     label: "Phone access",
     value: "Pair your phone to use the Pocket web app once you've set up sync. It can open straight to the amount from your home screen and shows when an entry has reached your Mac. [Web app setup and pairing](/download/#web).",
@@ -95,7 +95,7 @@ export const FACTS_ES: Fact[] = [
     label: "Sincronización opcional",
     value: "Configura tu propio proyecto de Supabase y [vincula tu celular](/guides/self-hosting/) para usar el mismo registro en la app web de Pocket. En Mac, puedes usar Pocket sin conexión y sin cuenta.",
   },
-  { label: "Monedas", value: "Elige una moneda estándar por registro. Si la cambias, Pocket actualiza cómo se muestran los montos y conserva las cifras que ingresaste." },
+  { label: "Monedas", value: "Cualquier moneda estándar. Si te mudas, pasa tu saldo a la nueva con un tipo de cambio que Pocket consulta y que puedes corregir. Lo que ya pagaste se queda en la moneda en que lo pagaste. También puedes anotar pagos y suscripciones en otra moneda. Pocket para Windows solo cambia el símbolo." },
   {
     label: "Acceso desde el celular",
     value: `Después de configurar la sincronización, vincula el celular y abre tu registro en el navegador. Desde la pantalla de inicio, la app web se abre lista para escribir el monto y te muestra cuándo un movimiento ya llegó a tu Mac. [Configura y vincula la app web](${DOWNLOAD_PATHS.es}#web).`,

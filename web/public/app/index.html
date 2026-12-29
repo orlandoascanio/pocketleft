@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
 </head>
 <body>
 <main>
@@ -92,10 +92,20 @@
           <button type="button" data-sign="1" aria-pressed="false"></button>
         </div>
       </div>
-      <label class="amount-field">
-        <span class="cur" aria-hidden="true">$</span>
-        <input id="amount" class="num" inputmode="decimal" placeholder="0.00" aria-label="Amount" required>
-      </label>
+      <div class="amount-row">
+        <label class="amount-field">
+          <span class="cur" aria-hidden="true">$</span>
+          <input id="amount" class="num" inputmode="decimal" placeholder="0.00" aria-label="Amount" required>
+        </label>
+        <span id="payPick" class="pay-pick" hidden><span id="payCode" aria-hidden="true"></span><select id="payCurrency" aria-label="Currency"></select></span>
+      </div>
+      <div id="countsWrap" class="reveal" inert><div><div class="counts">
+        <div>
+          <label for="counted">Counts as</label>
+          <p id="countedNote" class="counts-note" aria-live="polite"></p>
+        </div>
+        <label class="money-field"><span id="countedSign" aria-hidden="true"></span><input id="counted" class="num" inputmode="decimal" placeholder="0.00" aria-describedby="countedNote"></label>
+      </div></div></div>
       <div class="fields2">
         <input id="label" placeholder="What was it?" aria-label="What was it" maxlength="120" required>
         <button id="submitBtn" class="btn" type="submit">Add</button>
@@ -269,6 +279,7 @@
         </div>
         <div id="stats" class="stats"></div>
         <p id="delta" class="delta"></p>
+        <p id="insightNote" class="fine-print" hidden></p>
       </section>
       <section class="section">
         <div class="section-head"><h2>Where it went</h2><span class="meta">Tap one to see its purchases</span></div>
@@ -301,9 +312,9 @@
     <div id="presetList" class="rows"></div>
     <div id="moneySettings">
       <h3>Money</h3>
-      <label class="cap" for="currency">Display currency</label>
+      <label id="currencyCap" class="cap" for="currency">Display currency</label>
       <select id="currency"></select>
-      <p class="fine-print">Changes how amounts are shown here. Your entries keep their values.</p>
+      <p id="currencyNote" class="fine-print">Changes how amounts are shown here. Your entries keep their values.</p>
     </div>
     <h3>This device</h3>
     <div id="quickOpen">
@@ -314,6 +325,39 @@
     <p id="serverDetails" class="lead" style="margin-top:14px">Server: <b id="serverName"></b></p>
     <button id="forget" class="btn wide ghost" type="button">Lock this device</button>
   </div>
+</dialog>
+
+<dialog id="switchSheet" class="sheet" aria-labelledby="switchTitle">
+  <form id="switchForm" class="sheet-in" autocomplete="off">
+    <div class="sheet-head">
+      <div>
+        <h2 id="switchTitle"></h2>
+        <p class="switch-from">From today on</p>
+      </div>
+      <button class="icon-btn close-sheet" type="button" aria-label="Close"></button>
+    </div>
+    <div class="rows switch-rows">
+      <div class="counts"><span>You have</span><b id="switchHave" class="num"></b></div>
+      <div class="counts">
+        <div>
+          <label for="switchRate">Exchange rate</label>
+          <p id="switchRateNote" class="counts-note" aria-live="polite"></p>
+        </div>
+        <span class="rate-field"><span id="switchRateFrom"></span><input id="switchRate" class="num" inputmode="decimal" placeholder="0.00" aria-describedby="switchRateNote"><span id="switchRateTo"></span></span>
+      </div>
+      <div class="counts">
+        <div>
+          <label for="switchBalance">Your new balance</label>
+          <p id="switchBalanceNote" class="counts-note">Change it if your bank gave you a different amount.</p>
+        </div>
+        <label class="money-field"><span id="switchSign" aria-hidden="true"></span><input id="switchBalance" class="num" inputmode="decimal" placeholder="0.00" aria-describedby="switchBalanceNote"></label>
+      </div>
+    </div>
+    <ul id="switchPoints" class="switch-points"></ul>
+    <p id="switchMsg" class="form-msg" role="alert"></p>
+    <button id="switchGo" class="btn wide" type="submit"></button>
+    <button id="switchRename" class="btn wide ghost" type="button">Only change the symbol</button>
+  </form>
 </dialog>
 
 <dialog id="keys" class="sheet" aria-labelledby="keysTitle">
@@ -337,10 +381,11 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" type="button" tabindex="-1"></button></div>
 
-<script src="money.js?v=17"></script>
-<script src="queue.js?v=17"></script>
-<script src="subscriptions.js?v=17"></script>
-<script id="brandsScript" src="brands.js?v=17" async></script>
-<script src="app.js?v=17"></script>
+<script src="money.js?v=18"></script>
+<script src="currency.js?v=18"></script>
+<script src="queue.js?v=18"></script>
+<script src="subscriptions.js?v=18"></script>
+<script id="brandsScript" src="brands.js?v=18" async></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

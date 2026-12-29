@@ -113,7 +113,7 @@ The test script runs against the linked project and rolls back its changes. Afte
 
 Synced subscription edits require [the subscriptions migration](../supabase/migrations/20261109120000_subscriptions.sql). It preserves the older clients’ RPC arguments and category behavior. Local ledgers work independently of the sync database.
 
-Switching currency on a synced ledger requires [the currencies migration](../supabase/migrations/20261229120000_currencies.sql). Until it is applied, the Mac app refuses to switch or save an amount in another currency while sync is on. Apply it before releasing the Mac version that includes the switch, and update the website’s currency answers and privacy page in the same release.
+Switching currency on a synced ledger requires [the currencies migration](../supabase/migrations/20261229120000_currencies.sql). Until it is applied, the Mac app refuses to switch or save an amount in another currency while sync is on, and the web app only changes the label. Apply it before releasing the Mac version that includes the switch. The website’s currency answers and privacy page already describe the switch, so deploy the website together with that Mac release.
 
 ## Mobile builds
 

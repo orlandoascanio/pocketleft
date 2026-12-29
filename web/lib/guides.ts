@@ -427,7 +427,7 @@ export const GUIDES: Guide[] = [
         id: "pocket",
         title: "Where Pocket fits",
         paragraphs: [
-          "Pocket doesn't connect to your bank. You enter money by hand, or import a CSV or PDF statement on Mac. It keeps one balance in one currency, saves it in a file on your Mac and doesn't ask for an account. It shows that balance in the menu bar, and Plan forecasts when it would run out. It doesn't convert currencies or combine several accounts.",
+          "Pocket doesn't connect to your bank. You enter money by hand, or import a CSV or PDF statement on Mac. It keeps one balance in one currency, saves it in a file on your Mac and doesn't ask for an account. It shows that balance in the menu bar, and Plan forecasts when it would run out. You can add a payment in another currency, or switch the whole balance if you move. It doesn't combine several accounts.",
           "If that matches how you want to track money, [get started with Pocket](/guides/getting-started/).",
         ],
       },

@@ -18,7 +18,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "Which currencies does it support?",
-    a: "Choose a standard currency for each ledger. Switching currency changes the labels and keeps the amounts you entered.",
+    a: "Any standard currency. If you move to another country, switch in Settings: Pocket converts your balance at today’s rate, which you can edit, and what you already paid stays in the currency you paid it in. Pocket for Windows changes only the label for now.",
   },
   {
     q: "How do I move Pocket to a new Mac?",
@@ -44,7 +44,7 @@ export const FAQ_ES: FaqItem[] = [
   },
   {
     q: "¿Qué monedas admite?",
-    a: "Puedes elegir una moneda para cada registro. Si cambias la moneda, se actualiza el símbolo y se conservan los montos que ingresaste.",
+    a: "Cualquier moneda estándar. Si te mudas a otro país, cámbiala en Settings: Pocket convierte tu saldo al tipo de cambio del día, que puedes corregir, y lo que ya pagaste se queda en la moneda en que lo pagaste. Por ahora, Pocket para Windows solo cambia el símbolo.",
   },
   {
     q: "¿Cómo transfiero mis datos de Pocket a otra Mac?",

@@ -206,6 +206,34 @@
   .amount-field:focus-within .cur { opacity: 1; }
   .composer:has(.seg[data-sign="1"]) .amount-field { color: var(--pos); }
   .composer:has(.seg[data-sign="1"]) .amount-field .cur { color: var(--pos); }
+  .amount-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .amount-row .amount-field { flex: 1; min-width: 0; margin-top: 0; }
+  /* The code is what shows; the whole list opens on top of it. */
+  .pay-pick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px; border-radius: 11px; color: var(--muted); font-size: 14px; font-weight: 600; }
+  .pay-pick::after { content: ""; width: 6px; height: 6px; margin-bottom: 3px; border-right: 1.75px solid currentColor; border-bottom: 1.75px solid currentColor; transform: rotate(45deg); }
+  .pay-pick:hover { color: var(--ink); }
+  .pay-pick:focus-within { box-shadow: 0 0 0 2px var(--focus); }
+  .pay-pick select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+
+  /* what an amount comes to in the ledger's own currency, here and in the switch sheet */
+  .counts { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .counts > :first-child { min-width: 0; }
+  .counts label, .counts > span:first-child { font-size: 15px; font-weight: 600; }
+  #countsWrap .counts { padding: 6px 4px; }
+  .counts-note { color: var(--muted); font-size: 13px; line-height: 1.35; margin: 1px 0 0; }
+  .counts-note a { color: inherit; text-underline-offset: 3px; }
+  .counts-note .link { display: inline; padding: 0; }
+  .money-field { flex: none; display: flex; align-items: center; gap: 4px; width: 138px; padding: 0 12px; background: var(--bg); border: 1px solid transparent; border-radius: 11px; color: var(--muted); cursor: text; }
+  .money-field:focus-within { border-color: var(--focus); background: var(--surface); }
+  .counts .money-field { font-size: 16px; font-weight: 500; }
+  .money-field input, .money-field input:focus { background: none; border: 0; border-radius: 0; padding: 10px 0; text-align: right; font-weight: 600; }
+  .rate-field { flex: none; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .rate-field input { width: 104px; padding: 10px; text-align: right; font-weight: 600; }
+  @media (max-width: 360px) {
+    .amount-row { gap: 2px; }
+    .amount-row .amount-field { font-size: 32px; }
+    .switch-rows .counts { flex-wrap: wrap; }
+  }
   .details-btn {
     appearance: none; border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer;
     display: flex; align-items: center; gap: 8px; width: calc(100% + 28px); margin: 10px -14px 0; padding: 12px 14px;
@@ -614,6 +642,15 @@
   .sheet-head h2 { font: 700 22px/1.2 var(--display); margin: 0; }
   .sheet h3 { font: 650 17px/1.25 var(--display); color: var(--ink); margin: 24px 2px 4px; }
   .sheet .lead { color: var(--muted); font-size: 14px; margin: 0 2px 10px; }
+  .switch-from { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+  .switch-rows { margin-top: 16px; }
+  .switch-rows .counts { padding: 12px 14px; border-top: 1px solid var(--line); }
+  .switch-rows .counts:first-child { border-top: 0; }
+  .switch-points { list-style: none; margin: 16px 4px 18px; padding: 0; display: grid; gap: 9px; color: var(--muted); font-size: 14px; }
+  .switch-points li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; }
+  .switch-points .ic { color: var(--accent); margin-top: 1px; }
+  #switchForm .btn.wide + .btn.wide { margin-top: 8px; }
+  #switchForm .form-msg { margin: 0 4px 12px; }
   .code { font: 750 46px/1 var(--display); letter-spacing: .1em; text-align: center; padding: 18px 0 8px; font-variant-numeric: tabular-nums; }
   .code-note { text-align: center; color: var(--muted); font-size: 13px; margin: 0 0 12px; }
   .dev-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
