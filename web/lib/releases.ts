@@ -17,6 +17,26 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.7",
+    date: "2026-12-29",
+    title: "Switch currencies without changing what you paid.",
+    summary: "Pocket for Mac converts your balance from the day you switch while keeping past payments in the currency they were paid in, simplifies Plan to show what’s left without guesses, and refines category drill-down.",
+    theme: "update",
+    highlights: [
+      { title: "Switch currency", description: "Move your ledger to another currency at a rate Pocket looks up and you can edit. Past payments and months stay in their original currency, subscriptions keep the currency they bill in, and you can log individual entries in another currency." },
+      { title: "Plan without guesses", description: "Plan counts only your balance and scheduled payments, and shows what you can spend each week next to what you usually spend. Keep aside has been removed so money isn’t hidden from what’s left." },
+      { title: "Cleaner category drill-down", description: "Opening a category keeps the summary card and history in sync, lets you step between months in place, and pre-fills that category when you add a new entry." },
+    ],
+    detailsTitle: "Good to know",
+    details: [
+      "Changing only the currency symbol is still offered until a second currency is used.",
+      "Overview and the menu bar still count everyday spending.",
+      "Switching currency on a synced ledger requires applying the currencies migration on your sync database.",
+      "The paired web app now supports currency switching and entries in another currency.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.7",
+  },
+  {
     version: "1.8.6",
     date: "2026-12-29",
     title: "Take off what you stopped paying for.",
