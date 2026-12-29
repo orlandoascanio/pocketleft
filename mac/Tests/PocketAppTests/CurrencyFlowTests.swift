@@ -96,6 +96,7 @@ final class CurrencyFlowTests: XCTestCase {
         let history = HistorySnapshot(ledger: store.ledger, query: EntryQuery())
         XCTAssertEqual(history.money(on: lunch.day).currency, "USD")
         XCTAssertEqual(history.netByDay[lunch.day], -2_000)
+        XCTAssertEqual(history.counted(lunch), -2_000, "In the currency of its day, like the balance beside it")
         XCTAssertTrue(history.net.estimated)
         let only = HistorySnapshot(ledger: store.ledger, query: EntryQuery(text: "lunch"))
         XCTAssertEqual([only.net.currency, "\(only.net.cents)", "\(only.net.estimated)"], ["USD", "-2000", "false"])

@@ -43,6 +43,9 @@ struct HistorySnapshot {
         filter(query)
     }
 
+    /// What it counts for in the currency of its day.
+    func counted(_ entry: Entry) -> Cents { amounts[entry.id] ?? entry.cents }
+
     func money(on day: Day) -> Money { Money(currency: ledger.currency(on: day)) }
 
     mutating func filter(_ query: EntryQuery) {
