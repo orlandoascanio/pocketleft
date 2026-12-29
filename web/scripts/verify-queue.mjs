@@ -57,4 +57,25 @@ await late.queue.flush();
 assert.deepEqual(late.arrived, ["a", "b"], "An entry added while another is being sent must not be lost");
 assert.deepEqual(late.left(), []);
 
-console.log("Passed: offline entries are sent once and in order, survive outages, and aren't held up by a refused one.");
+// A new server remembers IDs and loses its first reply after saving. An older one doesn't know them.
+for (const knowsIds of [true, false]) {
+  const context = vm.createContext({ crypto: { getRandomValues: (b) => globalThis.crypto.getRandomValues(b) } }); // plain http
+  vm.runInContext(source, context);
+  const { PocketNew } = context;
+  const saved = [];
+  let lost = false;
+  const rpc = async (_, args) => {
+    if (!knowsIds && args.p_new_id) throw failure("PGRST202");
+    if (!args.p_new_id || !saved.some((s) => s.p_new_id === args.p_new_id)) saved.push(args);
+    if (knowsIds && !lost) { lost = true; throw new TypeError("connection lost"); }
+  };
+  const args = { p_label: "Coffee", p_new_id: PocketNew.id() };
+  assert.match(args.p_new_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "The ID must be a UUID");
+  assert.notEqual(PocketNew.id(), PocketNew.id());
+  if (knowsIds) await assert.rejects(PocketNew.send(rpc, "pocket_add", args));
+  await PocketNew.send(rpc, "pocket_add", args);
+  assert.deepEqual(saved.map((s) => s.p_label), ["Coffee"], knowsIds ? "A lost reply must not add the entry twice" : "An older server must still get the entry");
+  await assert.rejects(PocketNew.send(async () => { throw failure("PGRST202"); }, "pocket_add", args), "A call no server knows still fails");
+}
+
+console.log("Passed: offline entries are sent once and in order, survive outages, aren't held up by a refused one, and aren't added twice after a lost reply.");

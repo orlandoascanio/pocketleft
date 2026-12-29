@@ -190,5 +190,29 @@ do $$ begin
 exception when sqlstate '28000' then null;
 end $$;
 
+-- 12. A client that lost the reply sends the same thing again, and it's still there once.
+delete from transactions; delete from recurring; delete from presets;
+do $$
+declare id1 uuid := gen_random_uuid(); id2 uuid := gen_random_uuid(); id3 uuid := gen_random_uuid(); first transactions; again transactions;
+begin
+  first := pocket_add(pg_temp.k(), -4.5, 'Coffee', '2026-12-29', 'food', p_new_id => id1);
+  perform pocket_update(pg_temp.k(), id1, -5, 'Coffee', '2026-12-29');
+  again := pocket_add(pg_temp.k(), -4.5, 'Coffee', '2026-12-29', 'food', p_new_id => id1);
+  perform pg_temp.eq(first.id, id1, 'the entry keeps the ID from the device');
+  perform pg_temp.eq(again.amount, -5.00::numeric, 'sending again returns the saved entry and undoes no edit');
+  perform pg_temp.eq((select count(*) from transactions), 1::bigint, 'one coffee');
+  perform pg_temp.eq((pocket_recurring_add(pg_temp.k(), -10, 'Gym', 'monthly', '2026-12-01', '2026-12-29', p_new_id => id2)->>'id')::uuid, id2, 'payment ID');
+  perform pg_temp.eq((pocket_recurring_add(pg_temp.k(), -10, 'Gym', 'monthly', '2026-12-01', '2026-12-29', p_new_id => id2)->>'id')::uuid, id2, 'same payment ID');
+  perform pg_temp.eq((select count(*) from recurring), 1::bigint, 'one schedule');
+  perform pg_temp.eq((select count(*) from transactions where label = 'Gym'), 1::bigint, 'logged once');
+  perform pocket_preset_save(pg_temp.k(), 'Tea', -1, 3, 'food', p_new_id => id3);
+  perform pocket_preset_save(pg_temp.k(), 'Tea', -1, 3, 'food', p_new_id => id3);
+  perform pg_temp.eq((select count(*) from presets), 1::bigint, 'one button');
+  -- Older clients send no ID, and two equal coffees are two coffees.
+  perform pocket_add(pg_temp.k(), -4.5, 'Coffee', '2026-12-29', 'food');
+  perform pocket_add(pg_temp.k(), -4.5, 'Coffee', '2026-12-29', 'food');
+  perform pg_temp.eq((select count(*) from transactions where label = 'Coffee'), 3::bigint, 'no ID, no matching');
+end $$;
+
 select 'all tests passed' as result;
 rollback;

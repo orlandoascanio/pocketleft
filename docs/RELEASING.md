@@ -115,6 +115,8 @@ Synced subscription edits require [the subscriptions migration](../supabase/migr
 
 Switching currency on a synced ledger requires [the currencies migration](../supabase/migrations/20261229120000_currencies.sql). Until it is applied, the Mac app refuses to switch or save an amount in another currency while sync is on, and the web app only changes the label. Apply it before releasing a client that enables currency switching on synced ledgers.
 
+The web and phone apps add an ID to each new entry, planned payment and quick-add button, so one sent again after a lost reply isn't saved twice. That requires [the new IDs migration](../supabase/migrations/20261229180000_new_ids.sql). Until it is applied, they send without the ID and a repeat can still be saved twice. It works with older clients, so it can be applied before or after releasing them.
+
 ## Mobile builds
 
 Follow the [mobile guide](../mobile/README.md) for JavaScript tests, type checking, and simulator builds. For store distribution, configure the Expo EAS project and store credentials, then run `npx eas-cli@latest build` from `mobile/`. Test the resulting build before submitting with `npx eas-cli@latest submit`.

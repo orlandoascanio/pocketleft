@@ -54,7 +54,10 @@ export async function rpc<T = unknown>(server: Server, fn: string, args: Record<
   } finally {
     clearTimeout(timer);
   }
-  const body = res.status === 204 ? null : await res.json().catch(() => null);
+  const body = res.status === 204 ? null : await res.json().catch(() => {
+    if (res.ok && args.p_new_id) throw new ServerError("The reply was cut off.", false, true); // like being offline: send it again
+    return null;
+  });
   if (!res.ok) {
     throw new ServerError(body?.message || `HTTP ${res.status}`, body?.code === "28000", false, body?.code);
   }

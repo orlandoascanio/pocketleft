@@ -529,7 +529,7 @@ async function moneyRpc(fn, args) {
       throw Object.assign(new Error(`Your ledger is in ${now} now. Check the amount and try again.`), { moved: true });
     }
   }
-  return rpc(fn, args);
+  return PocketNew.send(rpc, fn, args);
 }
 
 // The same for an entry that waited here while offline, except that it can be converted like the switch did with the rest.
@@ -572,7 +572,10 @@ async function rpc(fn, args = {}, { noKey = false, fromQueue = false, quickEntry
     headers: { apikey: server.key, "Content-Type": "application/json" },
     body: JSON.stringify(noKey ? args : { k: key, ...args }),
   });
-  const body = res.status === 204 ? null : await res.json().catch(() => null);
+  const body = res.status === 204 ? null : await res.json().catch(() => {
+    if (res.ok && args.p_new_id) throw new TypeError("The reply was cut off."); // like being offline: send it again
+    return null;
+  });
   if (!res.ok) {
     const err = new Error(body?.message || `HTTP ${res.status}`);
     err.code = body?.code;
@@ -589,7 +592,7 @@ const queue = PocketQueue({
   read: readQueue,
   save: saveQueue,
   send: async ({ fn, args, qid, currency }) => {
-    const result = await rpc(fn, await inTodaysCurrency(args, currency));
+    const result = await PocketNew.send(rpc, fn, await inTodaysCurrency(args, currency));
     if (qid && result?.id) sentArrived(qid, result);
   },
 });
@@ -597,6 +600,7 @@ const queue = PocketQueue({
 // New entries survive being offline: they wait here and go out on the next sync.
 async function rpcAdd(fn, args, options) {
   if (desktop) return rpc(fn, args, options);
+  args = { ...args, p_new_id: PocketNew.id() };
   try { return await moneyRpc(fn, args); }
   catch (e) {
     if (!isNetErr(e)) throw e;
@@ -3258,7 +3262,7 @@ scheduleBlink();
 
 // Browsers sometimes keep an old copy of this page. Ask for the current version (never cached)
 // and reload into it when it changed, so nobody gets stuck on an old release.
-const APP_VERSION = "19";
+const APP_VERSION = "20";
 async function checkForUpdate() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });

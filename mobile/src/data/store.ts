@@ -256,12 +256,21 @@ class PocketStore {
       return await rpc<T>(this.state.server, fn, args, this.accessKey);
     } catch (e) {
       if (e instanceof ServerError && e.badKey) this.lockOut();
+      // An older server doesn't know the ID and saves nothing, so there it goes out without one.
+      if (e instanceof ServerError && e.code === "PGRST202" && args.p_new_id) {
+        const { p_new_id: _, ...rest } = args;
+        return this.call<T>(fn, rest);
+      }
       throw e;
     }
   }
 
-  /** New entries survive being offline: they wait here and go out on the next sync. */
-  private async callOrQueue<T>(fn: string, args: Record<string, unknown>): Promise<T | { queued: true }> {
+  /**
+   * New entries survive being offline: they wait here and go out on the next sync.
+   * Each has an ID made here, so if the reply gets lost, sending it again doesn't add it twice.
+   */
+  private async callOrQueue<T>(fn: string, input: Record<string, unknown>): Promise<T | { queued: true }> {
+    const args = { ...input, p_new_id: newID() };
     try {
       return await this.call<T>(fn, args);
     } catch (e) {
