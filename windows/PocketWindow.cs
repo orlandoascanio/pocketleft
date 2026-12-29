@@ -13,7 +13,7 @@ internal sealed class PocketWindow : Form
     private const string ClientHost = "pocketleft.example";
     private const string ClientUrl = "https://" + ClientHost + "/index.html";
     private const string WebViewDownload = "https://developer.microsoft.com/microsoft-edge/webview2/";
-    private const string SelfHostingGuide = "https://github.com/orlandoascanio/pocket/blob/main/SELF-HOSTING.md";
+    private const string SelfHostingGuide = "https://github.com/orlandoascanio/pocketleft/blob/main/SELF-HOSTING.md";
     private readonly string clientDirectory = Path.Combine(AppContext.BaseDirectory, "Client");
     private readonly string profileDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PocketLeft", "WebView2");

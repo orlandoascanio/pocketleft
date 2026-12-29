@@ -8,7 +8,7 @@ import Security
 
 enum AccountConfig {
     static let webURL = URL(string: "https://pocketleft.app/app/")!
-    static let selfHostGuide = URL(string: "https://github.com/orlandoascanio/pocket/blob/main/SELF-HOSTING.md")!
+    static let selfHostGuide = URL(string: "https://github.com/orlandoascanio/pocketleft/blob/main/SELF-HOSTING.md")!
     static let deviceName = "Mac · Pocket"
     /// Keep visible accounts fresh; hidden accounts can wait to reduce idle work.
     static func syncInterval(active: Bool, lowPower: Bool, failures: Int) -> TimeInterval {

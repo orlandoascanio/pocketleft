@@ -2,4 +2,3 @@
 supabase/.temp/
 supabase/.branches/
 .DS_Store
-docs/__fake.js

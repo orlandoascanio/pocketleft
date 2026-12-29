@@ -42,7 +42,7 @@ Keep the production signing identity and bundle ID compatible with the installed
    ```
 
 4. Verify the [latest Mac download](https://github.com/orlandoascanio/pocketleft/releases/latest/download/Pocket.dmg) and **Check for Updates** from the previous version. Update `VERSION` and `DMG_SIZE` in [`web/lib/site.ts`](../web/lib/site.ts) and add the published release to [`web/lib/releases.ts`](../web/lib/releases.ts). When the interface changes, refresh the affected tour screenshots. Set `POCKET_SNAPSHOT_DIR` to an output directory when running `swift test` in `mac/` to render native previews.
-5. Update the [feature tour](../FEATURES.md) if the release changes a screen it shows, and remove its note about unreleased features once they ship. This command renders 13 of its 20 screenshots and the demo ledger into a temporary folder. Capture `01`, `02`, `03`, `06`, `11`, `17`, and `18` by hand.
+5. Update the [feature tour](../FEATURES.md) if the release changes a screen it shows. This command renders 13 of its 20 screenshots and the demo ledger into a temporary folder. Capture `01`, `02`, `03`, `06`, `11`, `17`, and `18` by hand.
 
    ```sh
    cd mac
@@ -97,7 +97,7 @@ The default site runs without local environment overrides. [`web/.env.example`](
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Labels events by environment, such as `production`. |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Build-time source map uploads so website errors show readable stack traces. Use `orlando-ascanio` and `pocketleft-page`. Store the auth token as a private build variable. |
 
-Keep real credentials in the local ignored environment files or the deployment provider’s secret settings. See [website integrations](../web/SEO-SETUP.md) for analytics and monitoring verification.
+Keep real credentials in local ignored environment files or the deployment provider’s secret settings.
 
 ## Sync database
 
@@ -113,7 +113,7 @@ The test script runs against the linked project and rolls back its changes. Afte
 
 Synced subscription edits require [the subscriptions migration](../supabase/migrations/20261109120000_subscriptions.sql). It preserves the older clients’ RPC arguments and category behavior. Local ledgers work independently of the sync database.
 
-Switching currency on a synced ledger requires [the currencies migration](../supabase/migrations/20261229120000_currencies.sql). Until it is applied, the Mac app refuses to switch or save an amount in another currency while sync is on, and the web app only changes the label. Apply it before releasing the Mac version that includes the switch. The website’s currency answers and privacy page already describe the switch, so deploy the website together with that Mac release.
+Switching currency on a synced ledger requires [the currencies migration](../supabase/migrations/20261229120000_currencies.sql). Until it is applied, the Mac app refuses to switch or save an amount in another currency while sync is on, and the web app only changes the label. Apply it before releasing a client that enables currency switching on synced ledgers.
 
 ## Mobile builds
 
