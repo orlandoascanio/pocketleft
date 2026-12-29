@@ -76,7 +76,7 @@ const englishJsonLd = [
   },
 ];
 
-export function HomePage({ locale }: { locale: Locale }) {
+export function HomePage({ locale, shared = false }: { locale: Locale; shared?: boolean }) {
   const copy = HOME_COPY[locale];
   const spanish = locale === "es";
   const downloadPage = DOWNLOAD_PATHS[locale];
@@ -108,6 +108,14 @@ export function HomePage({ locale }: { locale: Locale }) {
       <main className="home">
         <section className="hero hero-dimensional wrap">
           <div className="hero-copy">
+            {shared && (
+              <p className="share-endorsement" role="note">
+                <span className="share-endorsement-dot" aria-hidden="true" />
+                {spanish
+                  ? "Alguien te recomendó Pocket — gratis, sin conexión y sin vincular tu banco."
+                  : "A friend shared Pocket with you — free, offline-first, no bank login."}
+              </p>
+            )}
             <HeroAnnounce>
               <a className="announce" href={"/changelog/#" + releaseId(VERSION)}>
                 <span className="announce-tag">{copy.newRelease}</span>

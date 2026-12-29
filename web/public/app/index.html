@@ -22,10 +22,10 @@
   <section id="lock" class="lock" hidden>
     <div id="lockPocket"></div>
     <h1>Open your Pocket</h1>
-    <p data-browser-onboarding>The browser app opens a ledger you’ve already set up with Pocket Sync.</p>
+    <p data-browser-onboarding>Open your own synced ledger, or one a partner or roommate shared with you.</p>
     <ol class="steps">
       <li><span>On a device that's already connected, open <b>Settings</b>. <span class="hint-inline">(On a Mac: Pocket → Settings → Sync.)</span></span></li>
-      <li><span>Choose <b>Pair a new device</b>. A 6-digit code appears.</span></li>
+      <li><span>Choose <b>Pair a device or invite someone</b>. A 6-digit code appears.</span></li>
       <li><span>Type that code here.</span></li>
     </ol>
     <form id="pairForm" autocomplete="off">
@@ -46,7 +46,7 @@
           <button class="btn subtle" type="submit">Use</button>
         </div>
         <p id="serverMsg" class="form-msg" role="alert"></p>
-        <p class="fine-print">Run Pocket on your own free Supabase project. <a href="https://github.com/orlandoascanio/pocket/blob/main/SELF-HOSTING.md">How it works</a>. <button id="serverReset" class="link" type="button" hidden>Back to the Pocket server</button></p>
+        <p class="fine-print">Run Pocket on your own free Supabase project. <a href="https://github.com/orlandoascanio/pocketleft/blob/main/SELF-HOSTING.md">How it works</a>. <button id="serverReset" class="link" type="button" hidden>Back to the Pocket server</button></p>
       </form>
     </details>
     <details class="alt">
@@ -298,14 +298,15 @@
       <button class="icon-btn close-sheet" type="button" aria-label="Close"></button>
     </div>
     <div id="deviceSettings">
-      <h3>Devices</h3>
-      <p class="lead">Each phone or computer gets its own access. Remove one and it's locked out right away.</p>
+      <h3>Devices &amp; sharing</h3>
+      <p class="lead">Pair your own phone or computer, or invite a partner or roommate to share this ledger. Remove any device and it's locked out right away.</p>
       <div id="devices" class="rows"></div>
       <div id="pairBox" class="rows" style="margin-top:10px" hidden>
         <div class="code num" id="pairShow"></div>
         <p class="code-note" id="pairNote"></p>
+        <button id="pairShare" class="btn wide subtle" type="button" style="margin-top:8px" hidden>Send invite</button>
       </div>
-      <button id="pairStart" class="btn wide subtle" type="button" style="margin-top:10px">Pair a new device</button>
+      <button id="pairStart" class="btn wide subtle" type="button" style="margin-top:10px">Pair a device or invite someone</button>
     </div>
     <h3>Quick-add buttons</h3>
     <p class="lead">Leave the amount empty for things that cost something different each time.</p>
@@ -323,6 +324,7 @@
       <p id="quickOpenIOS" class="fine-print" hidden>On iPhone and iPad, tap the amount once to bring up the keyboard.</p>
     </div>
     <p id="serverDetails" class="lead" style="margin-top:14px">Server: <b id="serverName"></b></p>
+    <button id="sharePocketBtn" class="btn wide subtle" type="button" style="margin-bottom:8px">Share Pocket</button>
     <button id="forget" class="btn wide ghost" type="button">Lock this device</button>
   </div>
 </dialog>

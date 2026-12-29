@@ -2547,6 +2547,54 @@ async function loadDevices({ quiet = false } = {}) {
   }
 }
 
+let activePairCode = null;
+
+function buildPairLink(code) {
+  const parts = [];
+  if (!isDefaultServer()) {
+    parts.push("server=" + encodeURIComponent(server.url));
+    parts.push("apikey=" + encodeURIComponent(server.key));
+  }
+  if (code) parts.push("code=" + code);
+  if (homeCurrency) parts.push("currency=" + homeCurrency);
+  return "https://pocketleft.app/app/#" + parts.join("&");
+}
+
+async function shareTextOrCopy(title, text, url, copiedMsg) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
+  }
+  const full = url && !text.includes(url) ? `${text} ${url}` : text;
+  try {
+    await navigator.clipboard.writeText(full);
+    toast(copiedMsg);
+  } catch {
+    toast(url || text);
+  }
+}
+
+function sharePocketApp() {
+  const es = String(navigator.language || "").toLowerCase().startsWith("es");
+  const url = es ? "https://pocketleft.app/es/share/" : "https://pocketleft.app/share/";
+  const text = es
+    ? "Uso Pocket para ver cuánto dinero me queda antes de gastar. Es gratis, sin conexión y sin vincular tu banco."
+    : "I use Pocket to see what's left before I spend. It's free, open source, and offline-first.";
+  shareTextOrCopy("Pocket", text, url, es ? "Enlace de Pocket copiado." : "Pocket link copied.");
+}
+
+function sharePairInvite() {
+  if (!activePairCode) return;
+  const link = buildPairLink(activePairCode);
+  const pretty = `${activePairCode.slice(0, 3)} ${activePairCode.slice(3)}`;
+  const text = `Join our shared Pocket ledger: open ${link} (or enter code ${pretty} in Pocket). This one-time code expires in 10 minutes.`;
+  shareTextOrCopy("Shared Pocket ledger", text, link, "Invite link copied.");
+}
+
 async function startPairing() {
   const btn = $("pairStart");
   btn.disabled = true;
@@ -2555,20 +2603,24 @@ async function startPairing() {
   try {
     const before = await loadDevices({ quiet: true });
     const { code, expires_at } = await rpc("pocket_pair_start");
+    activePairCode = code;
     restore();
     $("pairBox").hidden = false;
+    $("pairShare").hidden = false;
     $("pairShow").textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
     const end = new Date(expires_at).getTime();
     const tick = () => {
       const left = Math.max(0, Math.round((end - Date.now()) / 1000));
       if (!left) {
+        activePairCode = null;
+        $("pairShare").hidden = true;
         $("pairShow").textContent = "Expired";
         $("pairNote").textContent = "Make a new code when you're ready.";
         clearInterval(pairTimer); clearInterval(pairWatch);
         btn.disabled = false;
         return;
       }
-      $("pairNote").textContent = `On the new device, open ${isDefaultServer() ? "pocketleft.app/app" : "Pocket with “Use your own server” set to " + new URL(server.url).host} and type this code. Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.`;
+      $("pairNote").textContent = `On the other device (yours, or a partner or roommate's), open ${isDefaultServer() ? "pocketleft.app/app" : "Pocket with “Use your own server” set to " + new URL(server.url).host} and type this code. Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.`;
     };
     clearInterval(pairTimer); clearInterval(pairWatch);
     tick();
@@ -2579,6 +2631,8 @@ async function startPairing() {
       const n = await loadDevices({ quiet: true });
       if (n != null && before != null && n > before) {
         clearInterval(pairTimer); clearInterval(pairWatch);
+        activePairCode = null;
+        $("pairShare").hidden = true;
         $("pairShow").textContent = "Paired!";
         $("pairNote").textContent = "The new device is ready.";
         btn.disabled = false;
@@ -2589,6 +2643,8 @@ async function startPairing() {
   } catch {
     btn.disabled = false;
     restore();
+    activePairCode = null;
+    $("pairShare").hidden = true;
     $("pairBox").hidden = false;
     $("pairShow").textContent = "";
     $("pairNote").textContent = "Couldn't make a code. Check your connection and try again.";
@@ -2809,7 +2865,9 @@ function openSettings() {
   $("serverName").textContent = isDefaultServer() ? "Pocket" : new URL(server.url).host;
   $("pairBox").hidden = true;
   $("pairStart").disabled = false;
-  $("pairStart").textContent = "Pair a new device";
+  activePairCode = null;
+  $("pairShare").hidden = true;
+  $("pairStart").textContent = "Pair a device or invite someone";
   renderPresetList();
   if (!desktop) renderCurrency();
   if (!localLedger) loadDevices();
@@ -3040,6 +3098,8 @@ $("currency").addEventListener("change", (e) => {
 if (desktop) $("moneySettings").hidden = $("quickOpen").hidden = true;
 else if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) $("quickOpenIOS").hidden = false;
 $("pairStart").addEventListener("click", startPairing);
+$("pairShare").addEventListener("click", sharePairInvite);
+$("sharePocketBtn").addEventListener("click", sharePocketApp);
 $("amount").addEventListener("input", () => { recount(); updatePreview(); });
 $("counted").addEventListener("input", onCounted);
 $("payCurrency").addEventListener("change", (e) => pickPay(e.target.value));
