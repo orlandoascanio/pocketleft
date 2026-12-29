@@ -17,6 +17,24 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.8.6",
+    date: "2026-12-29",
+    title: "Take off what you stopped paying for.",
+    summary: "Pocket for Mac makes it easy to take off a subscription you no longer pay for, and adds amounts to the year ahead chart.",
+    theme: "update",
+    highlights: [
+      { title: "I Stopped Paying", description: "Click a subscription’s tile to see what you’d save without it, then choose I Stopped Paying to take it out of your totals, renewals and forecast. You’ll also find it when you click a renewal, and in its ⋯ menu." },
+      { title: "Not paying now", description: "Those subscriptions stay at the bottom of the tab, where Resume brings one back. Past payments stay in History." },
+      { title: "Amounts on the year ahead", description: "Round amounts beside the chart, in your currency, show how much adds up by any point in the year." },
+    ],
+    detailsTitle: "Good to know",
+    details: [
+      "I Stopped Paying replaces Pause Tracking, and the Paused section is now called Not paying now.",
+      "Pocket can’t cancel a subscription for you, so remember to cancel with the service too.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.8.6",
+  },
+  {
     version: "1.8.5",
     date: "2026-12-29",
     title: "Pay for it in installments.",

@@ -155,15 +155,15 @@ export const GUIDES: Guide[] = [
         id: "try-without-one",
         title: "See what you'd save without a subscription",
         paragraphs: [
-          "Under What each one costs, every subscription is a tile, and bigger tiles cost more. Click a tile to cross it off. The totals drop, and Pocket shows what you'd save in a year without it. Click Put Back to restore everything.",
-          "This is only a preview. It doesn't pause the schedule in Pocket or cancel anything with the provider.",
+          "Under What each one costs, every subscription is a tile, and bigger tiles cost more. Click a tile to cross it off. The totals drop, and Pocket shows what you'd save in a year without it. Click Put Back to restore everything, or I Stopped Paying if you've already canceled it.",
+          "Crossing off a tile is only a preview. It doesn't change the schedule in Pocket or cancel anything with the provider.",
         ],
       },
       {
         id: "pause-or-cancel",
         title: "Update Pocket after you cancel with the provider",
         paragraphs: [
-          "Cancel with the service provider to stop future billing. Then use Delete Schedule in the subscription's row menu to remove its future charges and reminders from Pocket. Earlier charges stay in History. If you only want to suspend the schedule in Pocket, choose Pause Tracking.",
+          "Cancel with the service provider to stop future billing. Then click the subscription under Renewals and choose I Stopped Paying. Pocket moves it to Not paying now and leaves it out of your totals, forecast and reminders. If you subscribe again, choose Resume. To remove it completely, use Delete Schedule in its ⋯ menu. Earlier charges stay in History either way.",
         ],
       },
     ],
