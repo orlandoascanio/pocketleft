@@ -186,7 +186,7 @@ export const RELEASES: Release[] = [
     ],
     source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.5.5",
     guideLinks: [
-      { title: "Set your payday and cushion", url: "/guides/freelance-income/#before-payday" },
+      { title: "Set your payday", url: "/guides/freelance-income/#before-payday" },
       { title: "Undo a quick entry", url: "/guides/quick-add-spending/#undo" },
       { title: "Hide the menu bar balance", url: "/guides/menu-bar-balance/#screen-sharing" },
     ],

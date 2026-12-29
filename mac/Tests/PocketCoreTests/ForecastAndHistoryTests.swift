@@ -64,6 +64,25 @@ final class ForecastAndHistoryTests: XCTestCase {
 
     /// The median of six full weeks: the laptop doesn't count as a usual week, and scheduled money, income,
     /// today and days before the window are left out.
+    /// Spending the allowance never goes below zero, and spending a dollar a day more does.
+    func testAllowanceIsTheMostThatNeverRunsOut() throws {
+        let today = day("2026-12-29")
+        for (start, events) in [(36_927, [(-4_099, 24)]), (30_000, [(-25_000, 14), (200_000, 15)]), (30_000, [(-29_000, 3), (200_000, 4)]),
+                                (100_000, [(150_000, 10), (-165_000, 10), (-20_000, 28)])] {
+            var l = Ledger(currency: "USD")
+            l.entries = [Entry(cents: start, label: "Start", day: today, category: Categories.start)]
+            l.rules = events.map { Rule(cents: $0.0, label: "Planned", cadence: .monthly, anchor: today.adding(days: $0.1), total: 1) }
+            let a = try XCTUnwrap(l.project(today: today, days: 30).allowance)
+            XCTAssertNil(l.project(today: today, days: 30, everyday: a.weekly / 7).hitZero)
+            XCTAssertNotNil(l.project(today: today, days: 30, everyday: a.weekly / 7 + 100).hitZero)
+        }
+        var l = Ledger(currency: "USD")
+        l.entries = [Entry(cents: 1_000, label: "Start", day: today, category: Categories.start)]
+        XCTAssertEqual(l.project(today: today, days: 30).allowance, .init(weekly: 233, total: 1_000, until: today.adding(days: 30), days: 30))
+        l.rules = [Rule(cents: -2_000, label: "Bill", cadence: .monthly, anchor: today.adding(days: 5), total: 1)]
+        XCTAssertNil(l.project(today: today, days: 30).allowance, "the bill alone takes it below zero")
+    }
+
     func testEverydaySpendingIsTheAverageWeekWithoutTheUnusualOnes() {
         var l = Ledger()
         l.add(Entry(cents: 100_000, label: "Starting balance", day: day("2026-09-01"), category: Categories.start))

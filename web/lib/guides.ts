@@ -566,8 +566,8 @@ export const GUIDES: Guide[] = [
         id: "before-payday",
         title: "See what you can spend before payday",
         paragraphs: [
-          "In Pocket for Mac 1.8.3 or later, open Plan and find Left until your next paycheck. It uses your next planned income. Click Edit to pick another date, or to keep an amount aside. Pocket takes the bills due first and what you keep aside off today’s balance, and leaves out income awaiting confirmation.",
-          "If you have $820, $450 in bills due first, and keep $100 aside, Pocket shows $270 left. If you usually spend about $120 in that time, it says that should last. With a Friday paycheck, Thursday’s rent is already taken off.",
+          "In Pocket for Mac 1.8.3 or later, open Plan and find Left until your next paycheck. It uses your next planned income. Click Edit to pick another date. Pocket takes the bills due first off today’s balance, and leaves out income awaiting confirmation.",
+          "If you have $820 and $450 in bills due first, Pocket shows $370 left. If you usually spend about $120 in that time, it says that should last. With a Friday paycheck, Thursday’s rent is already taken off.",
         ],
       },
       {

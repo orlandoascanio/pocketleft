@@ -72,7 +72,7 @@ Search by description and narrow the history by activity type, category, and dat
 
 Plan projects the balance over one month, three months, six months, or one year. It highlights the projected low point, upcoming scheduled payments, and runway. The forecast can include typical everyday spending alongside scheduled items.
 
-Left until your next paycheck is today's balance without the bills due first and any amount you keep aside. It names your next planned income, or shows a date if you pick one. Pocket compares it with what you usually spend in that time and says whether it should last. The Coming up list includes paychecks, bills, and subscriptions, with controls to edit, skip, pause, or stop their schedules.
+Left until your next paycheck is today's balance without the bills due first. It names your next planned income, or shows a date if you pick one. Pocket compares it with what you usually spend in that time and says whether it should last. The Coming up list includes paychecks, bills, and subscriptions, with controls to edit, skip, pause, or stop their schedules.
 
 ![Pocket Plan showing forecast ranges, projected balances, money left until the next paycheck, everyday spending, and upcoming payments](docs/features/10-plan-forecast.png)
 

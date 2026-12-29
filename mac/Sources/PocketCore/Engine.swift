@@ -461,6 +461,29 @@ extension Projection {
         return (income, bills, start + income - bills - lowBalance)
     }
 
+    /// What's free to spend: `total` by `until`, or `weekly` if it goes out evenly.
+    public struct Allowance: Equatable, Sendable {
+        public var weekly: Cents
+        public var total: Cents
+        public var until: Day
+        public var days: Int
+    }
+
+    /// The most that can go out evenly from tomorrow without any day dropping below zero. The tightest day sets it,
+    /// so money that arrives after a big bill isn't spent before it. nil when the balance drops below zero on its own.
+    public var allowance: Allowance? {
+        guard start >= 0, hitZero == nil, days > 0 else { return nil }
+        let before = points.filter { $0.day > today }.map { ($0.day, $0.before) }
+        let after = steps.filter { $0.occurrence.day > today }.map { ($0.occurrence.day, $0.after) }
+        var tightest = (day: end, days: days, room: endBalance)
+        for (day, balance) in before + after {
+            let ahead = today.days(until: day)
+            // Compared as balance / days, without rounding. A tie goes to the later day.
+            if balance * tightest.days < tightest.room * ahead { tightest = (day, ahead, balance) }
+        }
+        return Allowance(weekly: tightest.room * 7 / tightest.days, total: tightest.room, until: tightest.day, days: tightest.days)
+    }
+
     /// The balance at the end of any day in the range, between payments too.
     public func balance(on day: Day) -> Cents {
         guard let point = points.last(where: { $0.day <= day }) else { return start }

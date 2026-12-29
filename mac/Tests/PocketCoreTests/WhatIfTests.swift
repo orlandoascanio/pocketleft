@@ -64,11 +64,11 @@ final class WhatIfTests: XCTestCase {
         if late { l.addRule(Rule(cents: 45_000, label: "Client", cadence: .monthly, anchor: day("2026-12-23"), total: 1, auto: false), today: dec26) }
         return l
     }
-    private func ask(_ l: Ledger, _ cents: Cents, _ on: String, days: Int = 30, cushion: Cents = 0, spending: EverydaySpending?? = nil,
+    private func ask(_ l: Ledger, _ cents: Cents, _ on: String, days: Int = 30, spending: EverydaySpending?? = nil,
                      late: Bool = true) -> PurchaseVerdict {
         let spending = spending ?? usual
         return l.purchaseVerdict(PurchaseIdea(cents: cents, day: day(on)), today: dec26, days: days, everyday: spending?.perDay ?? 0,
-                                 spending: spending, payday: day("2027-01-04"), cushion: cushion, includeOverdueIncome: late)
+                                 spending: spending, payday: day("2027-01-04"), includeOverdueIncome: late)
     }
 
     func testTheAnswerGoesFromYesToNoAsThePriceGrows() {
@@ -103,11 +103,10 @@ final class WhatIfTests: XCTestCase {
         XCTAssertEqual(ask(200_000), .spendLessBy(dec26.adding(days: 400_000 / 2_380 + 1), insteadOf: runsOut))
     }
 
-    func testTheAnswerCanDependOnLateIncomeOrTheCushion() {
+    func testTheAnswerCanDependOnLateIncome() {
         XCTAssertEqual(ask(household(late: true), 30_000, "2026-12-28"), .needsIncome(45_000))
         XCTAssertEqual(ask(household(late: true), 30_000, "2026-12-28", late: false), .missesBill(short: 1_676, on: day("2026-12-31"), bill: "Rent"))
         XCTAssertEqual(ask(household(late: true), 500, "2026-12-28"), .yes(.untilPayday(27_824)))
-        XCTAssertEqual(ask(household(), 20_000, "2026-12-28", cushion: 10_000), .usesCushion(1_676))
     }
 
     func testWithoutHistoryOnlyTheBillsDecide() {

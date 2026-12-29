@@ -28,7 +28,9 @@ struct PlanView: View {
                     header(p)
                     SaveFailureView()
                     ForecastCard(projection: p, trial: trial(p), highlighted: highlighted, wide: wide,
-                                 withoutOverdueIncome: $previewWithoutOverdueIncome)
+                                 withoutOverdueIncome: $previewWithoutOverdueIncome) {
+                        onEdit(EditTarget(kind: .new(EntryDraft(spent: false, amount: "", label: ""))))
+                    }
                     if store.loadError == nil {
                         pair {
                             PaydayCard()
@@ -63,7 +65,7 @@ struct PlanView: View {
     private func trial(_ p: Projection) -> Projection? {
         guard let idea, idea.day <= p.end else { return nil }
         return store.ledger.withPlannedPurchase(idea, label: idea.label ?? "Purchase")
-            .project(today: store.today, days: store.range, everyday: store.forecastEveryday, includeOverdueIncome: !previewWithoutOverdueIncome)
+            .project(today: store.today, days: store.range, includeOverdueIncome: !previewWithoutOverdueIncome)
     }
 
     private func header(_ p: Projection) -> some View {
@@ -325,7 +327,7 @@ private struct UpcomingRow<Actions: View>: View {
     var body: some View {
         let o = step.occurrence
         PlanRow(rule: rule, day: o.day, note: SubscriptionRow.countdown(to: o.day, today: store.today),
-                amountNote: "\(store.forecastAmount(step.after)) \(step.after < 0 ? "after" : "left")",
+                amountNote: "\(store.money.string(step.after)) \(step.after < 0 ? "after" : "left")",
                 amountNoteNegative: step.after < 0, action: { open = true }) {
             if o.isNext {
                 Button(o.cents > 0 ? "Mark as Received…" : "Mark as Paid…") { open = true }

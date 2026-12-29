@@ -18,7 +18,7 @@ export const FACTS: Fact[] = [
   },
   {
     label: "Left until your next paycheck",
-    value: "On Mac, Plan takes the bills due before your next income, and any amount you keep aside, off today’s balance. With enough history, it also says whether that should last at your usual spending. Income awaiting confirmation isn’t counted. [Set the date and what you keep aside](/guides/freelance-income/#before-payday).",
+    value: "On Mac, Plan takes the bills due before your next income off today’s balance. With enough history, it also says whether that should last at your usual spending. Income awaiting confirmation isn’t counted. [Set the date](/guides/freelance-income/#before-payday).",
   },
   {
     label: "Can I afford it?",
@@ -69,7 +69,7 @@ export const FACTS_ES: Fact[] = [
   },
   {
     label: "Disponible hasta el próximo cobro",
-    value: "En Mac, Plan resta del saldo de hoy las facturas que vencen antes de tu próximo ingreso y lo que quieras apartar. Si ya tienes suficiente historial, también te dice si debería alcanzarte con tus gastos habituales. Los ingresos sin confirmar no cuentan. [Configura la fecha y lo que apartas](/guides/freelance-income/#before-payday).",
+    value: "En Mac, Plan resta del saldo de hoy las facturas que vencen antes de tu próximo ingreso. Si ya tienes suficiente historial, también te dice si debería alcanzarte con tus gastos habituales. Los ingresos sin confirmar no cuentan. [Configura la fecha](/guides/freelance-income/#before-payday).",
   },
   {
     label: "Prueba una compra",

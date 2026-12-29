@@ -42,13 +42,6 @@ func rangeName(_ days: Int) -> String {
     }
 }
 
-/// "About 7 months of money at your usual pace."
-func monthsLeftText(_ months: Double) -> String {
-    if months < 1 { return "Money for less than a month" }
-    if months < 24 { let n = Int(months.rounded()); return "Money for about \(n) month\(n == 1 ? "" : "s")" }
-    return "Money for about \(Int(months / 12)) years"
-}
-
 struct RunwayLine: View {
     var runway: Projection.Runway
     var range = 91

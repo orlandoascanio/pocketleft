@@ -60,7 +60,7 @@ const englishJsonLd = [
       "Subscription costs compared by month or year, with a preview of the savings from dropping one",
       "Expected payments that wait for confirmation",
       "Balance forecast for the next 1, 3, 6 or 12 months, including usual everyday spending",
-      "See what’s left until your next paycheck, after the bills due first and any amount you keep aside",
+      "See what’s left until your next paycheck, after the bills due first",
       "Enter a price to find out if you can afford it before saving anything",
       "Import a CSV or PDF bank or card statement with duplicate checks and one-step undo",
       "History search and filters by name, category, amount and date",

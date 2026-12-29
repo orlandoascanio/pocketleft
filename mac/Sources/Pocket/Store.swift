@@ -89,12 +89,11 @@ final class Store: ObservableObject {
             invalidateProjections()
         }
     }
-    /// Whether the forecast counts everyday spending, not only scheduled payments.
+    /// Whether the runway in Overview and the menu bar counts everyday spending, not only scheduled payments.
     @Published var includeEveryday: Bool {
         didSet {
             defaults.set(includeEveryday, forKey: "includeEveryday")
             cachedRunway = nil
-            invalidateProjections()
         }
     }
     /// Categories left out of the everyday estimate, by `Categories.key`.
@@ -103,14 +102,12 @@ final class Store: ObservableObject {
             defaults.set(everydayExcluded.sorted(), forKey: "everydayExcluded")
             cachedEveryday = nil
             cachedRunway = nil
-            invalidateProjections()
         }
     }
     @Published var hideDesktopBalance: Bool { didSet { defaults.set(hideDesktopBalance, forKey: "hideDesktopBalance") } }
     @Published var hideDockIcon: Bool { didSet { defaults.set(hideDockIcon, forKey: "hideDockIcon") } }
     /// Suggestions someone hid, with the payment they hid them at. A newer payment brings one back.
     @Published private(set) var hiddenSuggestions: [String: String] { didSet { defaults.set(hiddenSuggestions, forKey: "hiddenSubscriptionSuggestions") } }
-    @Published var paydayCushion: Cents { didSet { defaults.set(paydayCushion, forKey: "paydayCushion") } }
     @Published var paydayDate: String { didSet { defaults.set(paydayDate, forKey: "paydayDate") } }
     /// Newest first. Entries keep these ids until the account answers with its own (see `flush`).
     @Published private(set) var statementImports: [StatementBatch] {
@@ -250,17 +247,17 @@ final class Store: ObservableObject {
         cachedEverydaySources = .some(value)
         return value
     }
-    /// Everyday spending the forecast counts, in cents a day.
-    var forecastEveryday: Cents { includeEveryday ? everyday?.perDay ?? 0 : 0 }
+    /// Everyday spending the runway in Overview and the menu bar counts, in cents a day. Plan only compares with it.
+    var runwayEveryday: Cents { includeEveryday ? everyday?.perDay ?? 0 : 0 }
+    /// What Plan shows: today's balance and planned payments, nothing guessed.
     func projection(includeOverdueIncome: Bool = true) -> Projection {
         if includeOverdueIncome, let cached = cachedProjectionWithOverdue { return cached }
         if !includeOverdueIncome, let cached = cachedProjectionWithoutOverdue { return cached }
-        let value = ledger.project(today: today, days: range, everyday: forecastEveryday, includeOverdueIncome: includeOverdueIncome)
+        let value = ledger.project(today: today, days: range, includeOverdueIncome: includeOverdueIncome)
         if includeOverdueIncome { cachedProjectionWithOverdue = value }
         else { cachedProjectionWithoutOverdue = value }
         return value
     }
-    var monthsLeft: Double? { ledger.monthsLeft(everyday: forecastEveryday) }
     /// The activation policy Pocket should use given whether its main window is visible.
     func dockActivationPolicy(mainWindowVisible: Bool) -> NSApplication.ActivationPolicy {
         mainWindowVisible && !hideDockIcon ? .regular : .accessory
@@ -321,8 +318,8 @@ final class Store: ObservableObject {
 
     var runway: Projection.Runway? {
         if let cachedRunway { return cachedRunway }
-        let everyday = forecastEveryday
-        let p = range == 91 ? projection(includeOverdueIncome: true) : ledger.project(today: today, days: 91, everyday: everyday)
+        let everyday = runwayEveryday
+        let p = range == 91 && everyday == 0 ? projection(includeOverdueIncome: true) : ledger.project(today: today, days: 91, everyday: everyday)
         let value: Projection.Runway? = (p.steps.isEmpty && everyday == 0 && balance >= 0) ? nil : p.runway
         cachedRunway = .some(value)
         return value
@@ -384,7 +381,6 @@ final class Store: ObservableObject {
         hideDesktopBalance = defaults.bool(forKey: "hideDesktopBalance")
         hideDockIcon = defaults.bool(forKey: "hideDockIcon")
         hiddenSuggestions = defaults.dictionary(forKey: "hiddenSubscriptionSuggestions") as? [String: String] ?? [:]
-        paydayCushion = defaults.integer(forKey: "paydayCushion")
         paydayDate = defaults.string(forKey: "paydayDate") ?? ""
         statementImports = defaults.data(forKey: "statementImports")
             .flatMap { try? JSONDecoder().decode([StatementBatch].self, from: $0) } ?? []

@@ -21,14 +21,11 @@ extension Store {
         return isPaycheck ? "your next paycheck" : "your next income"
     }
 
-    /// What's left to live on before payday, once bills and the cushion are out, and what usually gets spent by then.
+    /// What's left to live on before payday, once bills are out, and what usually gets spent by then.
     func untilPayday(_ projection: Projection) -> (left: Cents, usual: Cents) {
         let usual = projection.toLowest.everyday
-        return (projection.lowBalance + usual - paydayCushion, usual)
+        return (projection.lowBalance + usual, usual)
     }
-
-    /// A balance that's still to come. Counting everyday spending makes it a guess, and cents would hide that.
-    func forecastAmount(_ cents: Cents) -> String { forecastEveryday > 0 ? "about \(money.whole(cents))" : money.string(cents) }
 }
 
 /// What there is to live on until the next income: today's balance without the bills due first. Whether it lasts comes after.
@@ -63,7 +60,7 @@ struct PaydayCard: View {
             Text("\(short ? "Short before" : "Left until") \(store.paydayName(payday))").font(.headline).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             Button("Edit") { editing = true }.buttonStyle(AccentLinkButtonStyle())
-                .accessibilityLabel("Edit the date and what you keep aside")
+                .accessibilityLabel("Edit the date")
                 .popover(isPresented: $editing, arrowEdge: .bottom) { PaydayEditor().presentationBackground(Palette.surface) }
         }
         money.quietCents(abs(until.left), size: 26, weight: .bold, color: color, quiet: !short && lasts ? Palette.accentMuted : color)
@@ -88,38 +85,36 @@ struct PaydayCard: View {
     }
 
     private func meaning(_ payday: Day, left: Cents, bills: Bool) -> String {
-        let days = store.today.days(until: payday), cushion = store.paydayCushion
+        let days = store.today.days(until: payday)
         // Non-breaking, so the last line is never "8 days." alone.
         let away = days == 1 ? "tomorrow" : "\(payday.short), in\u{a0}\(days)\u{a0}days"
         let income = store.income(on: payday)
         // Income that has to be confirmed might not come on the day.
         let confirmed = income.map { income in store.ledger.rules.contains { $0.id == income.ruleID && $0.auto } } ?? false
         let when = income.map { "\($0.label) \(confirmed ? "arrives" : "is due") \(away)." } ?? "That's \(days == 1 ? away : "in\u{a0}\(days)\u{a0}days")."
-        if left + cushion < 0 { return "Your bills come to more than you have. \(when)" }
-        if left < 0 { return "Your bills are covered, but not the \(store.money.string(cushion)) you keep aside. \(when)" }
+        if left < 0 { return "Your bills come to more than you have. \(when)" }
         return (bills ? "What you have after your bills. " : "You have no bills before then. ") + when
     }
 
     /// Adds up to the amount above it.
     private func sum(_ projection: Projection, before payday: Day) -> some View {
-        let parts = projection.toLowest, cushion = store.paydayCushion
+        let parts = projection.toLowest
         // Income partway can make an earlier day the tightest one, and then only the bills up to it count.
         let all = projection.steps.reduce(0) { $0 - min(0, $1.occurrence.cents) } == parts.bills
         return VStack(spacing: 4) {
             line("Today's balance", projection.start)
             if parts.income > 0 { line("Income through \(projection.lowDay.short)", parts.income, signed: true) }
             if parts.bills > 0 { line(all ? "Bills before \(payday.short)" : "Bills through \(projection.lowDay.short)", -parts.bills) }
-            if cushion > 0 { line("Kept aside", -cushion, color: .primary) }
         }
         .font(.callout)
     }
 
-    private func line(_ title: String, _ cents: Cents, signed: Bool = false, color: Color? = nil) -> some View {
+    private func line(_ title: String, _ cents: Cents, signed: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).foregroundStyle(Palette.muted)
             Spacer(minLength: 0)
             Text(store.money.string(cents, signed: signed)).fontWeight(.medium)
-                .foregroundStyle(color ?? (cents < 0 ? Palette.negative : signed && cents > 0 ? Palette.accent : Color.primary))
+                .foregroundStyle(cents < 0 ? Palette.negative : signed && cents > 0 ? Palette.accent : Color.primary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -134,18 +129,13 @@ struct PaydayCard: View {
     }
 }
 
-/// The day money comes in next, and what to leave alone until then. Changes count right away, so the card behind it follows.
+/// The day money comes in next. Changes count right away, so the card behind it follows.
 struct PaydayEditor: View {
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
-    @State private var cushionText = ""
     @FocusState private var typing: Bool
 
     private var proposed: Day { store.payday ?? store.today.adding(days: 7) }
-    private var cushion: Cents? {
-        let text = cushionText.trimmed
-        return text.isEmpty ? 0 : Money.parse(text, allowZero: true)
-    }
     /// Picking the day of the next planned income goes back to following it.
     private var date: Binding<Date> {
         Binding(get: { proposed.localDate }, set: { store.paydayDate = Day($0) == store.suggestedPayday ? "" : Day($0).iso })
@@ -157,23 +147,16 @@ struct PaydayEditor: View {
             PopoverRows {
                 PopoverDayRow(title: "Next income", value: proposed.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
                               date: date, from: store.today.adding(days: 1).localDate, to: store.today.adding(days: 365).localDate, typing: $typing)
-                PopoverDivider()
-                PopoverAmountRow(title: "Keep aside", text: $cushionText, typing: $typing, onSubmit: done)
             }
-            Text(cushion == nil ? "Enter an amount of zero or more." : "What you keep aside isn't for spending.")
-                .font(.callout).foregroundStyle(cushion == nil ? Palette.negative : Palette.muted)
-                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 8) {
                 Button("Done", action: done)
-                    .buttonStyle(WideButtonStyle(prominent: true)).keyboardShortcut(.defaultAction).disabled(cushion == nil)
+                    .buttonStyle(WideButtonStyle(prominent: true)).keyboardShortcut(.defaultAction)
                 if let next = store.suggestedPayday, next != proposed {
                     Button("Use Next Income, \(next.short)") { store.paydayDate = "" }.buttonStyle(WideButtonStyle())
                 }
             }
         }
         .popoverCard(typing: $typing)
-        .onAppear { cushionText = store.paydayCushion == 0 ? "" : Money.edit(store.paydayCushion) }
-        .onChange(of: cushionText) { if let cushion { store.paydayCushion = cushion } }
     }
 
     /// The income on that day, as it looks in Coming up.
@@ -189,7 +172,6 @@ struct PaydayEditor: View {
     }
 
     private func done() {
-        guard cushion != nil else { return }
         if store.payday == nil { store.paydayDate = proposed.iso }
         dismiss()
     }
@@ -324,26 +306,29 @@ struct TryPurchaseCard: View {
     }
 
     /// The answer in words, and the one reason that decides it.
-    private func words(_ verdict: PurchaseVerdict) -> (answer: Answer, text: String, reason: String?) {
+    private func words(_ verdict: PurchaseVerdict, planned: Projection) -> (answer: Answer, text: String, reason: String?) {
         let money = store.money, payday = store.payday.map { store.paydayName($0) } ?? "then"
+        // The chart above only has planned payments, so a day it doesn't show has to say where it comes from.
+        func below(_ day: Day) -> String {
+            let onChart = planned.start < 0 || planned.steps.contains { $0.occurrence.day == day && $0.after < 0 }
+            return onChart ? "But you're set to go below zero around \(day.short)" : "But at your usual pace you'd go below zero around \(day.short)"
+        }
         switch verdict {
         case .yes(let note):
             let reason: String? = switch note {
             case .untilPayday(let left): "You'd still have \(money.string(left)) until \(payday)."
-            case .shortBefore(let day): "But you're set to go below zero around \(day.short), before you'd buy it."
-            case .shortAnyway(let day): "But you're set to go below zero around \(day.short), with or without it."
+            case .shortBefore(let day): below(day) + ", before you'd buy it."
+            case .shortAnyway(let day): below(day) + ", with or without it."
             case nil: nil
             }
             return (.yes, "Yes, you can afford it", reason)
         case .tight(let lowest, let day):
-            return (.maybe, "Yes, but it would be tight", "You'd be down to about \(money.whole(lowest)) around \(day.short).")
+            return (.maybe, "Yes, but it would be tight", "At your usual pace, you'd be down to about \(money.whole(lowest)) around \(day.short).")
         case .spendLess(let left, let usual):
             return (.maybe, "Only if you spend less than usual", "You'd have \(money.string(left)) until \(payday). You usually spend about \(money.whole(usual)).")
         case .spendLessBy(let day, let before):
             return (.maybe, "Only if you spend less than usual",
                     "At your usual pace, you'd go below zero around \(day.short)\(before.map { " instead of \($0.short)" } ?? "").")
-        case .usesCushion(let cents):
-            return (.maybe, "Only if you use what you keep aside", "It would take \(money.string(cents)) of your \(money.string(store.paydayCushion)).")
         case .needsIncome(let cents):
             return (.maybe, "Only if the money you're waiting for arrives",
                     cents > 0 ? "Without that \(money.string(cents)), you couldn't cover your bills." : "Otherwise you couldn't cover your bills.")
@@ -358,11 +343,11 @@ struct TryPurchaseCard: View {
     }
 
     private func answer(_ idea: PurchaseIdea) -> some View {
-        let check = store.ledger.checkPurchase(idea, today: store.today, days: store.range, everyday: store.forecastEveryday,
+        let check = store.ledger.checkPurchase(idea, today: store.today, days: store.range, everyday: 0,
                                                includeOverdueIncome: includeOverdueIncome)
         let verdict = words(store.ledger.purchaseVerdict(
-            idea, today: store.today, days: store.range, everyday: store.forecastEveryday, spending: store.everyday,
-            payday: store.payday, cushion: store.paydayCushion, excluding: store.everydayExcluded, includeOverdueIncome: includeOverdueIncome))
+            idea, today: store.today, days: store.range, everyday: store.everyday?.perDay ?? 0, spending: store.everyday,
+            payday: store.payday, excluding: store.everydayExcluded, includeOverdueIncome: includeOverdueIncome), planned: check.before)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: verdict.answer.symbol)
@@ -397,8 +382,7 @@ struct TryPurchaseCard: View {
 
     /// What a balance is now, and what it would be.
     private func change(_ title: String, _ before: Cents, _ after: Cents) -> some View {
-        let guess = store.forecastEveryday > 0, money = store.money
-        func text(_ cents: Cents) -> String { guess ? money.whole(cents) : money.string(cents) }
+        let text = { (cents: Cents) in store.money.string(cents) }
         return GridRow {
             Text(title).foregroundStyle(Palette.muted).lineLimit(1).gridColumnAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             Text(text(before)).foregroundStyle(Palette.muted)

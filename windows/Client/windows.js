@@ -155,7 +155,6 @@
   };
 
   const paydayKey = `${currencyKey}.payday`;
-  const cushionKey = `${currencyKey}.cushion`;
 
   function renderPayday() {
     const date = document.getElementById("pocketPayday");
@@ -166,19 +165,18 @@
     const saved = ls.get(paydayKey);
     const suggested = upcoming.find((item) => Number(item.amount) > 0 && item.due_on >= date.min && item.due_on <= date.max);
     date.value = saved >= date.min && saved <= date.max ? saved : suggested?.due_on || "";
-    const cushion = document.getElementById("pocketPaydayCushion");
     const result = document.getElementById("pocketPaydayResult");
     const detail = document.getElementById("pocketPaydayDetail");
-    if (!date.value || !cushion.validity.valid) {
-      result.textContent = !date.value ? "Choose your next payday within 30 days." : "Enter a cushion of zero or more.";
+    if (!date.value) {
+      result.textContent = "Choose your next payday within 30 days.";
       result.classList.remove("warn");
       detail.textContent = "";
       return;
     }
     const days = Math.round((asDate(date.value) - asDate(today)) / 86400000) - 1;
     const p = project(proj.start, { days, beforePayday: true });
-    const extra = Math.round(p.low.bal * 100) - Math.round(Number(cushion.value) * 100);
-    result.textContent = extra < 0 ? `${fmt(-extra / 100)} short of your cushion` : `${fmt(extra / 100)} available to spend today`;
+    const extra = Math.round(p.low.bal * 100);
+    result.textContent = extra < 0 ? `${fmt(-extra / 100)} short before payday` : `${fmt(extra / 100)} available to spend today`;
     result.classList.toggle("warn", extra < 0);
     const usual = p.daily > 0 ? `Includes ${fmt(p.daily / 100)} per day of usual spending.` : "Usual spending needs more history.";
     detail.textContent = `Lowest projected balance is ${fmt(p.low.bal)} on ${shortFmt.format(asDate(p.low.date))}. ${usual} Income awaiting confirmation is excluded.`;
@@ -188,21 +186,12 @@
     const card = document.createElement("section");
     card.className = "section card pocket-payday";
     card.innerHTML = `<h2>Available until payday</h2>
-      <div class="fields2">
-        <label>Payday<input id="pocketPayday" type="date"></label>
-        <label>Keep at least<input id="pocketPaydayCushion" type="number" min="0" max="999999999.99" step="0.01"></label>
-      </div>
+      <label>Payday<input id="pocketPayday" type="date"></label>
       <div id="pocketPaydayResult" class="plan-title" role="status"></div>
       <p id="pocketPaydayDetail" class="fine-print"></p>`;
     const date = card.querySelector("#pocketPayday");
     date.addEventListener("change", () => {
       if (date.validity.valid) ls.set(paydayKey, date.value);
-      renderPayday();
-    });
-    const cushion = card.querySelector("#pocketPaydayCushion");
-    cushion.value = ls.get(cushionKey) || "0";
-    cushion.addEventListener("input", () => {
-      if (cushion.validity.valid) ls.set(cushionKey, cushion.value);
       renderPayday();
     });
     document.getElementById("panel-plan").prepend(card);

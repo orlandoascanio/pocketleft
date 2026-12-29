@@ -115,7 +115,6 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
             .relative(.init(amount: 3, minuteOfDay: 600)),
             .relative(.init(amount: 1, minuteOfDay: 540)),
         ], for: nil)
-        store.paydayCushion = 30_000
 
         // Export demo ledger so we can also launch PocketDev.app with it!
         try store.export(to: URL(fileURLWithPath: out + "/demo-ledger.json"))

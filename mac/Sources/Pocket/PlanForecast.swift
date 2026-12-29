@@ -7,7 +7,49 @@ extension Day {
     var short: String { localDate.formatted(.dateTime.month(.abbreviated).day()) }
 }
 
-/// The forecast in one card: where the balance ends up, what takes it there, and when.
+extension Projection {
+    /// The day the money runs out when nothing is planned to come in. The chart stops there: past it,
+    /// every balance would only say that nobody has added their income yet.
+    var outOfMoney: Day? { moneyIn == 0 && lateIncome.isEmpty ? hitZero : nil }
+}
+
+/// "You can spend about $76 a week", and how that compares with a usual week.
+struct SpendingWords: Equatable {
+    /// nil when the balance is below zero at some point whatever gets spent, so there's no amount to give.
+    var room: String?
+    var usual: String?
+    /// The usual week costs more than there is.
+    var over = false
+
+    init(_ projection: Projection, usual: EverydaySpending?, money: Money) {
+        guard let allowance = projection.allowance else {
+            // An amount someone can't pay for isn't one to compare with, but the date above leaves it out.
+            if projection.hitZero != nil, let usual {
+                self.usual = "That's before the \(money.whole(usual.weekly)) a week you usually spend."
+                over = true
+            }
+            return
+        }
+        // Under a week away, "a week" would promise money there isn't.
+        let short = allowance.days < 7
+        let cents = short ? allowance.total : allowance.weekly
+        let typical = usual.map { short ? $0.perDay * allowance.days : $0.weekly }
+        // Rounded down: it's a limit.
+        let whole = cents / 100 * 100
+        if whole > 0 {
+            room = "You can spend about \(money.whole(whole))\(short ? "" : " a week")\(allowance.until == projection.end ? "" : " until \(allowance.until.short)")."
+        } else {
+            room = "There's nothing left for anything else\(allowance.until == projection.end ? "" : " until \(allowance.until.short)")."
+        }
+        guard let typical else { return }
+        over = typical > cents
+        let amount = "about \(money.whole(typical))\(short ? " in that time" : over || whole == 0 ? " a week" : "")"
+        self.usual = over && whole > 0 ? "You usually spend more: \(amount)." : "You usually spend \(amount)."
+    }
+}
+
+/// The forecast in one card: where planned payments leave the balance, what that is a week, and when.
+/// Nothing in it is a guess. What usually gets spent is only there to compare with.
 struct ForecastCard: View {
     @EnvironmentObject private var store: Store
     let projection: Projection
@@ -17,18 +59,22 @@ struct ForecastCard: View {
     let highlighted: Day?
     let wide: Bool
     @Binding var withoutOverdueIncome: Bool
+    var onAddIncome: () -> Void = {}
     @State private var showSources = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let likely = store.everyday.map(projection.likely) ?? []
         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
         VStack(alignment: .leading, spacing: 12) {
             layout {
-                verdict(likely).frame(maxWidth: .infinity, alignment: .leading)
-                breakdown.frame(width: wide ? 384 : nil)
+                VStack(alignment: .leading, spacing: 10) {
+                    verdict
+                    spending
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                breakdown.frame(width: wide ? 340 : nil)
             }
-            ForecastChart(projection: projection, trial: trial, likely: likely, money: store.money, highlighted: highlighted)
+            ForecastChart(projection: projection, trial: trial, money: store.money, highlighted: highlighted)
                 .frame(height: 262)
         }
         .panel()
@@ -41,77 +87,95 @@ struct ForecastCard: View {
         let headline: Text
         let spoken: String
         var notes: [String] = []
-        /// The lowest point, and whether spending more than usual could take it below zero.
-        var lowest: (text: String, risky: Bool)?
     }
 
-    /// The chart already shows how far the balance could move, so this only says when it's worth a look.
-    private static let risk = "Spending more than usual could take you below zero."
-
-    private func verdict(_ likely: [LikelyRange]) -> some View {
-        let v = verdictInfo(likely)
+    private var verdict: some View {
+        let v = verdictInfo
         return VStack(alignment: .leading, spacing: 2) {
             Text(v.eyebrow).font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
             v.headline
                 .monospacedDigit().lineLimit(2).minimumScaleFactor(0.6)
                 .contentTransition(.numericText(value: Double(projection.endBalance)))
                 .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 1), value: projection.endBalance)
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(v.notes, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
-                if let lowest = v.lowest {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        if lowest.risky { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.cautionIcon) }
-                        Text(lowest.text).foregroundStyle(lowest.risky ? Palette.caution : Palette.muted)
-                    }
-                    .help(lowest.risky ? Self.risk : "")
-                }
-            }
-            .font(.callout).foregroundStyle(Palette.muted).monospacedDigit()
-            .padding(.top, 2)
+            ForEach(v.notes, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+                .font(.callout).foregroundStyle(Palette.muted).monospacedDigit()
         }
         .accessibilityElement()
-        .accessibilityLabel(([v.eyebrow + " " + v.spoken] + v.notes + (v.lowest.map { [$0.text] + ($0.risky ? [Self.risk] : []) } ?? [])).joined(separator: ". "))
+        .accessibilityLabel(([v.eyebrow + " " + v.spoken] + v.notes).joined(separator: ". "))
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func verdictInfo(_ likely: [LikelyRange]) -> Verdict {
+    private var verdictInfo: Verdict {
         let p = projection, money = store.money, runway = p.runway
         let words = runway.text(p.days)
         func amount(_ color: Color, _ quiet: Color) -> Text { money.quietCents(p.endBalance, size: 32, weight: .bold, color: color, quiet: quiet) }
         func date(_ text: String, _ color: Color) -> Text { Text(text).font(.system(size: 30, weight: .bold)).foregroundStyle(color).tracking(-0.6) }
-        // Cents would claim to know what nobody can.
-        let guess = p.everyday > 0
-        let lowest = "Lowest: \(store.forecastAmount(p.lowBalance)) on \(p.lowDay.short)"
-        let ending = "\(store.forecastAmount(p.endBalance)) by \(p.end.short)."
+        let lowest = "Lowest: \(money.string(p.lowBalance)) on \(p.lowDay.short)"
         switch runway {
         case .lastsPast:
-            let risky = likely.contains { $0.low < 0 }
-            let dips = p.lowBalance < p.start && p.lowDay != p.end && p.lowDay != p.today
-            let months = withoutOverdueIncome ? nil : store.monthsLeft
+            let dips = p.lowBalance < min(p.start, p.endBalance) && p.lowDay != p.today
             let when = p.end.short + (p.days >= 365 ? ", \(String(p.end.year))" : "")
-            return Verdict(eyebrow: guess ? "Likely left on \(when)" : "Left on \(when)",
-                           headline: guess ? date(money.whole(p.endBalance), Palette.accent) : amount(Palette.accent, Palette.accentMuted),
-                           spoken: guess ? "about \(money.whole(p.endBalance))" : money.string(p.endBalance),
-                           notes: months.map { [monthsLeftText($0)] } ?? [], lowest: dips || risky ? (lowest, risky) : nil)
+            return Verdict(eyebrow: "Left on \(when)", headline: amount(Palette.accent, Palette.accentMuted), spoken: money.string(p.endBalance),
+                           notes: [p.moneyOut > 0 ? "After planned payments" : nil, dips ? lowest : nil].compactMap { $0 })
         case .runsOut(let day):
-            let when = SubscriptionRow.countdown(to: day, today: p.today)
-            // A bill sets the day whatever else is spent. Everyday spending only makes it likely.
-            let early = likely.first { $0.low < 0 }.map(\.day).flatMap { $0 < day ? $0 : nil }
-            return Verdict(eyebrow: early == nil ? words.lead : "Likely runs out around", headline: date(words.strong, Palette.negative), spoken: words.strong,
-                           notes: [early == nil ? when : when + ", maybe sooner"], lowest: (lowest, false))
+            return Verdict(eyebrow: words.lead, headline: date(words.strong, Palette.negative), spoken: words.strong,
+                           notes: [SubscriptionRow.countdown(to: day, today: p.today)] + (p.outOfMoney == nil ? [lowest] : []))
         case .belowForWholeRange:
             return Verdict(eyebrow: "\(words.lead) \(words.strong)", headline: amount(Palette.negative, Palette.negative),
                            spoken: money.string(p.endBalance), notes: ["On \(p.end.short)"])
         case .backAboveOnce, .backAboveOn:
             return Verdict(eyebrow: words.lead, headline: date(words.strong, Palette.accent), spoken: words.strong,
-                           notes: ["Then \(ending)"])
+                           notes: ["Then \(money.string(p.endBalance)) by \(p.end.short)."])
         }
+    }
+
+    // MARK: What there is to spend
+
+    /// What someone can do with the forecast: how much is free each week, next to what they usually spend.
+    @ViewBuilder private var spending: some View {
+        let words = SpendingWords(projection, usual: store.everyday, money: store.money)
+        VStack(alignment: .leading, spacing: 3) {
+            if let room = words.room {
+                Text(room).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+            }
+            if let usual = words.usual {
+                // The link goes on the same line when there's room.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) { compared(usual, over: words.over).fixedSize(); weeksLink }
+                    VStack(alignment: .leading, spacing: 3) { compared(usual, over: words.over); weeksLink }
+                }
+            } else if store.everydaySources != nil {
+                weeksLink
+            } else if store.hasRecordedEntries {
+                Text("After two weeks of purchases, you'll see what you usually spend here.")
+                    .font(.callout).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if projection.outOfMoney != nil {
+                Text("No income is planned, so your balance can only go down.")
+                    .font(.callout).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                Button("Add Income…", action: onAddIncome).padding(.top, 3).disabled(store.loadError != nil)
+            }
+        }
+        .monospacedDigit()
+    }
+
+    private func compared(_ usual: String, over: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if over { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.cautionIcon).accessibilityHidden(true) }
+            Text(usual).foregroundStyle(over ? Palette.caution : Palette.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
+    }
+
+    private var weeksLink: some View {
+        Button("See your weeks") { showSources = true }.buttonStyle(AccentLinkButtonStyle()).fixedSize()
+            .popover(isPresented: $showSources, arrowEdge: .bottom) { EverydaySourcesView().presentationBackground(Palette.surface) }
     }
 
     // MARK: What takes it there
 
-    /// Today's balance, and everything that changes it: green comes in, red goes out. The amounts add up to the one at the end.
-    /// The two that are guesses have a switch, and say what they're based on.
+    /// Today's balance, and everything planned that changes it: green comes in, red goes out. The amounts add up to the one at the end.
+    /// Late income might not come, so it has a switch.
     private var breakdown: some View {
         let p = projection, money = store.money
         // Late income has its own line, so it isn't counted twice.
@@ -138,30 +202,7 @@ struct ForecastCard: View {
             } else {
                 line("Planned payments", amount: money.string(0), color: Palette.muted)
             }
-            if let sources = store.everydaySources {
-                VStack(alignment: .leading, spacing: 2) {
-                    line("Everyday spending", amount: !store.includeEveryday ? "Not counted" : p.everydayTotal > 0 ? "≈ \(money.whole(-p.everydayTotal))" : money.string(0),
-                         color: store.includeEveryday && p.everydayTotal > 0 ? Palette.negative : Palette.muted) {
-                        counted("Count everyday spending", isOn: $store.includeEveryday)
-                            .help("Turn this off to see the forecast with planned payments only.")
-                    }
-                    source(weeksText(sources), link: "See your weeks") { showSources = true }
-                        .popover(isPresented: $showSources, arrowEdge: .bottom) { EverydaySourcesView().presentationBackground(Palette.surface) }
-                }
-            } else if store.hasRecordedEntries {
-                VStack(alignment: .leading, spacing: 2) {
-                    line("Everyday spending", amount: "Not counted yet", color: Palette.muted)
-                    Text("Pocket estimates it after two weeks of everyday purchases.").font(.callout).foregroundStyle(Palette.muted)
-                }
-            }
         }
-    }
-
-    /// "Most weeks cost $127 to $239."
-    private func weeksText(_ sources: EverydaySources) -> String {
-        guard let e = store.everyday else { return "Nothing you're counting has come up lately." }
-        return e.knowsRange ? "Most weeks cost \(store.money.whole(e.low)) to \(store.money.whole(e.high))."
-            : "About \(store.money.whole(e.weekly)) a week, from \(sources.weeks) weeks."
     }
 
     /// "Freelance client was due Dec 23." Late is anything due before today, however far ahead the forecast looks.
@@ -176,7 +217,7 @@ struct ForecastCard: View {
         Toggle(label, isOn: isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden()
     }
 
-    /// Where a guess comes from, and the way to check it.
+    /// Why something might not happen, and the way to check it.
     private func source(_ text: String, link: String, action: @escaping () -> Void) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(text).font(.callout).foregroundStyle(Palette.muted).lineLimit(2)
@@ -210,7 +251,7 @@ struct ForecastCard: View {
     }
 }
 
-/// The purchases behind the everyday estimate. Unticking a category leaves it out everywhere the estimate is used.
+/// The purchases behind "You usually spend". Unticking a category leaves it out everywhere that's used.
 struct EverydaySourcesView: View {
     @EnvironmentObject private var store: Store
 
@@ -264,13 +305,12 @@ struct EverydaySourcesView: View {
                     Text("Last week")
                 }
                 .font(.caption).foregroundStyle(Palette.muted)
-                Text(e.knowsRange
-                     ? "The forecast expects about \(money.whole(e.weekly)) a week. The shaded area on the chart is for weeks that go differently. Pale weeks were unusual, so they count for less."
-                     : "The forecast expects about \(money.whole(e.weekly)) a week. After five weeks it also shows how far off that could be.")
+                Text("You usually spend about \(money.whole(e.weekly)) a week."
+                     + (e.knowsRange && e.history.contains { !(e.low...e.high).contains($0) } ? " Pale weeks were unusual, so they count for less." : ""))
                     .font(.callout).foregroundStyle(Palette.muted).padding(.top, 4)
             }
         } else {
-            Text("Nothing here is counted in the forecast.").font(.callout).foregroundStyle(Palette.muted)
+            Text("Nothing here is counted.").font(.callout).foregroundStyle(Palette.muted)
         }
     }
 
@@ -292,12 +332,10 @@ struct EverydaySourcesView: View {
     }
 }
 
-/// The projected balance: it jumps when a payment lands, and slopes down with everyday spending.
+/// The projected balance: flat until a payment lands.
 struct ForecastChart: View {
     let projection: Projection
     var trial: Projection? = nil
-    /// Where the balance is likely to be, drawn around the line.
-    var likely: [LikelyRange] = []
     let money: Money
     var highlighted: Day? = nil
     @State private var selected: Date?
@@ -325,11 +363,12 @@ struct ForecastChart: View {
         }
         add(p.today, "-", p.start)
         add(p.today, "+", p.points.last { $0.day == p.today }?.balance ?? p.start)
-        for point in p.points where point.day > p.today {
+        let last = p.outOfMoney ?? p.end
+        for point in p.points where point.day > p.today && point.day <= last {
             add(point.day, "-", point.before, -60)
             add(point.day, "+", point.balance)
         }
-        add(p.end, "=", p.endBalance)
+        add(last, "=", p.balance(on: last))
         return out
     }
 
@@ -337,13 +376,14 @@ struct ForecastChart: View {
     /// So does one that starts or stops going below zero, because its red part wouldn't show until the move ended.
     private var shape: String {
         projection.points.map(\.day).filter { $0 > projection.today }.map(\.iso).joined() + projection.today.iso + projection.end.iso
-            + (projection.lowBalance < 0 ? "below" : "") + (likely.contains { $0.low < 0 } ? "maybe" : "")
+            + (projection.lowBalance < 0 ? "below" : "") + (projection.outOfMoney?.iso ?? "")
     }
 
     /// The day pointed at here or in Coming up. Close to a payment, it lands on it.
     private var focus: Day? {
-        guard let selected else { return highlighted }
-        let day = min(max(Day(selected), projection.today), projection.end)
+        let last = projection.outOfMoney ?? projection.end
+        guard let selected else { return highlighted.flatMap { $0 <= last ? $0 : nil } }
+        let day = min(max(Day(selected), projection.today), last)
         let reach = projection.days / 90
         let near = projection.points.dropFirst().min { abs($0.day.days(until: day)) < abs($1.day.days(until: day)) }
         return near.flatMap { abs($0.day.days(until: day)) <= reach ? $0.day : nil } ?? day
@@ -364,13 +404,6 @@ struct ForecastChart: View {
     /// What the shapes mean, where the pointed-at day goes once there is one.
     private var legend: some View {
         HStack(spacing: 14) {
-            if likely.contains(where: { $0.low < $0.high }) {
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 3).fill(Palette.accent.opacity(0.24)).frame(width: 16, height: 10)
-                        .overlay { Capsule().fill(Palette.accent).frame(height: 2) }
-                    Text("Your balance, and where it's likely to be")
-                }
-            }
             if trial != nil {
                 HStack(spacing: 6) {
                     Line().stroke(Color.primary.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 4])).frame(width: 18, height: 2)
@@ -393,26 +426,20 @@ struct ForecastChart: View {
     private var chart: some View {
         let p = projection
         let line = Self.samples(p), dashed = trial.map(Self.samples)
-        let values = (line + (dashed ?? [])).map(\.value) + likely.flatMap { [Double($0.low) / 100, Double($0.high) / 100] }
+        let values = (line + (dashed ?? [])).map(\.value)
         // Never a floor above zero: how close the line gets to it is the point.
         let bottom = min(0, values.min() ?? 0), top = max(0, values.max() ?? 0)
         let height = max(top - bottom, 1)
         let domain = (bottom < 0 ? bottom - height * 0.08 : 0)...(top + height * 0.06)
         let zero = domain.upperBound / (domain.upperBound - domain.lowerBound)
         // Past this many, dots hide the line instead of marking it.
-        let dots = p.points.count <= 40 ? p.points.dropFirst().map { Dot(id: $0.day.iso, date: $0.day.localDate, balance: $0.balance) } : []
+        let last = p.outOfMoney ?? p.end
+        let dots = p.points.count <= 40 ? p.points.dropFirst().filter { $0.day <= last }.map { Dot(id: $0.day.iso, date: $0.day.localDate, balance: $0.balance) } : []
         let focus = focus
         return Chart {
             ForEach(line) { s in
                 AreaMark(x: .value("Day", s.date), y: .value("Balance", s.value), stacking: .unstacked)
                     .foregroundStyle(split(zero, Palette.accent.opacity(0.11), Palette.negative.opacity(0.13)))
-            }
-            .alignsMarkStylesWithPlotArea()
-            ForEach(likely) { r in
-                AreaMark(x: .value("Day", r.day.localDate.addingTimeInterval(r.afterPayments ? 0 : -60)),
-                         yStart: .value("At least", Double(r.low) / 100), yEnd: .value("At most", Double(r.high) / 100),
-                         series: .value("Forecast", "Likely"))
-                    .foregroundStyle(split(zero, Palette.accent.opacity(0.18), Palette.negative.opacity(0.2)))
             }
             .alignsMarkStylesWithPlotArea()
             RuleMark(y: .value("Zero", 0))
@@ -441,8 +468,8 @@ struct ForecastChart: View {
                 focusMarks(focus)
             } else {
                 // The headline has the last balance, and the axis its date, so the dot needs no label.
-                dot(p.end, p.endBalance)
-                if p.lowBalance < p.start, p.lowDay != p.end {
+                dot(last, p.balance(on: last))
+                if p.lowBalance < min(p.start, p.balance(on: last)), p.lowDay < last {
                     // The line rises on both sides of its lowest point, so the label only fits under it.
                     if Double(p.lowBalance) / 100 - domain.lowerBound > height * 0.2 {
                         dot(p.lowDay, p.lowBalance).annotation(position: .bottom, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -495,7 +522,7 @@ struct ForecastChart: View {
                 }
             }
         }
-        .accessibilityLabel("Projected balance until \(p.end.localDate.formatted(date: .abbreviated, time: .omitted)), ending at \(money.string(p.endBalance))")
+        .accessibilityLabel("Projected balance until \(last.localDate.formatted(date: .abbreviated, time: .omitted)), ending at \(money.string(p.balance(on: last)))")
     }
 
     /// Both ends of the range, and the start of each month: the same months Coming up is grouped by. Weeks when it's only one month.
@@ -532,16 +559,14 @@ struct ForecastChart: View {
         let p = projection, balance = p.balance(on: day)
         // Today has two points, and its payments are on the second.
         let events = p.points.last { $0.day == day }?.events ?? []
-        let range = likely.last { $0.day <= day && $0.afterPayments }.map { (under: $0.high - p.balance(on: $0.day), over: p.balance(on: $0.day) - $0.low) }
         var notes = events.prefix(2).map { "\($0.label) \(money.string($0.cents, signed: true))" }
         if events.count > 2 { notes.append("\(events.count - 2) more") }
         if let trial, trial.balance(on: day) != balance {
-            notes.append("\(p.everyday > 0 ? money.whole(trial.balance(on: day)) : money.string(trial.balance(on: day))) with the purchase")
+            notes.append("\(money.string(trial.balance(on: day))) with the purchase")
         }
-        if let range, range.under + range.over > 0 { notes.append("likely \(money.whole(balance - range.over)) to \(money.whole(balance + range.under))") }
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(p.everyday > 0 && day > p.today ? "About \(money.whole(balance))" : money.string(balance)).font(.headline)
+                Text(money.string(balance)).font(.headline)
                     .foregroundStyle(balance < 0 ? Palette.negative : Color.primary)
                 Text(day == p.today ? "Today" : day.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                     .font(.callout).foregroundStyle(Palette.muted)

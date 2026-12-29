@@ -72,7 +72,6 @@ public enum PurchaseVerdict: Equatable, Sendable {
     case spendLess(left: Cents, usual: Cents)
     /// The same, further out than the next payday.
     case spendLessBy(Day, insteadOf: Day?)
-    case usesCushion(Cents)
     /// It counts on income that hasn't been confirmed.
     case needsIncome(Cents)
     case missesBill(short: Cents, on: Day, bill: String)
@@ -106,7 +105,7 @@ extension Projection {
 extension Ledger {
     /// `days`, `everyday` and `includeOverdueIncome` are what the forecast shows; `spending` is what's usually spent, counted there or not.
     public func purchaseVerdict(_ idea: PurchaseIdea, today: Day, days: Int, everyday: Cents, spending: EverydaySpending? = nil,
-                                payday: Day? = nil, cushion: Cents = 0, excluding: Set<String> = [],
+                                payday: Day? = nil, excluding: Set<String> = [],
                                 includeOverdueIncome: Bool = true) -> PurchaseVerdict {
         let span = max(days, today.days(until: idea.day) + 14), day = idea.day
         let trial = withPlannedPurchase(idea, label: idea.label ?? "Purchase")
@@ -143,13 +142,12 @@ extension Ledger {
            let before = projectBeforePayday(today: today, payday: payday, everyday: perDay, excluding: excluding),
            let after = trial.projectBeforePayday(today: today, payday: payday, everyday: perDay, excluding: excluding),
            after.lowBalance < before.lowBalance {
-            let usual = after.toLowest.everyday, left = after.lowBalance + usual - cushion
-            if left + cushion < 0 {
+            let usual = after.toLowest.everyday, left = after.lowBalance + usual
+            if left < 0 {
                 let unconfirmed = Set(rules.lazy.filter { !$0.auto && $0.cents > 0 }.map(\.id))
                 return .needsIncome(upcoming(today: today, days: today.days(until: payday) - 1)
                     .filter { unconfirmed.contains($0.ruleID) }.reduce(0) { $0 + $1.cents })
             }
-            if left < 0 { return .usesCushion(-left) }
             if left < usual { return .spendLess(left: left, usual: usual) }
             note = .untilPayday(left)
         }

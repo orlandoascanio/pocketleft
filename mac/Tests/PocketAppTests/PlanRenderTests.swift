@@ -40,7 +40,6 @@ final class PlanRenderTests: XCTestCase {
         XCTAssertTrue(store.addRule(Rule(cents: -165_000, label: "Rent", cadence: .monthly, anchor: store.today.adding(days: 5), category: "bills")))
         XCTAssertTrue(store.addRule(Rule(cents: 45_000, label: "Freelance client", cadence: .monthly, anchor: store.today.adding(days: -2), auto: false, category: "pay")))
         XCTAssertTrue(store.addRule(Rule(cents: -3_500, label: "Gym", cadence: .monthly, anchor: store.today.adding(days: 3), active: false, category: "fun")))
-        store.paydayCushion = 10_000
         return store
     }
 
@@ -54,7 +53,7 @@ final class PlanRenderTests: XCTestCase {
             NSApp.appearance = NSAppearance(named: appearance)
             let p = home.projection(), rent = try XCTUnwrap(p.steps.first { $0.occurrence.label == "Rent" })
             let idea = PurchaseIdea(cents: 30_000, day: home.today.adding(days: 3))
-            let trial = home.ledger.withPlannedPurchase(idea, label: "Boots").project(today: home.today, days: 91, everyday: home.forecastEveryday)
+            let trial = home.ledger.withPlannedPurchase(idea, label: "Boots").project(today: home.today, days: 91)
             let states = VStack(spacing: 14) {
                 ForecastCard(projection: p, trial: trial, highlighted: nil, wide: true, withoutOverdueIncome: .constant(false))
                 ForecastCard(projection: p, trial: trial, highlighted: rent.occurrence.day, wide: true, withoutOverdueIncome: .constant(false))
@@ -76,6 +75,8 @@ final class PlanRenderTests: XCTestCase {
         try capture(PlanView(onEdit: { _ in }).background(Palette.bg).environmentObject(home), size: NSSize(width: 824, height: 1_500), path: path + "/home-year.png")
         down.range = 30
         try capture(PlanView(onEdit: { _ in }).background(Palette.bg).environmentObject(down), size: NSSize(width: 824, height: 1_000), path: path + "/down-month.png")
+        short.range = 365
+        try capture(PlanView(onEdit: { _ in }).background(Palette.bg).environmentObject(short), size: NSSize(width: 824, height: 1_000), path: path + "/short-year.png")
     }
 
     /// Every answer the purchase card gives.
@@ -108,6 +109,65 @@ final class PlanRenderTests: XCTestCase {
         }
     }
 
+    /// Plan shows only what's planned, whatever the runway in Overview counts.
+    func testPlanLeavesEverydaySpendingOut() throws {
+        let store = try subscriptionsOnly()
+        for range in [30, 91] {
+            store.range = range
+            XCTAssertGreaterThan(store.runwayEveryday, 0)
+            let p = store.projection()
+            XCTAssertEqual(p.everyday, 0)
+            XCTAssertEqual(p.endBalance, store.balance - p.moneyOut)
+        }
+        // The runway looks 91 days ahead, and Plan's forecast for the same days isn't it.
+        XCTAssertEqual(store.runway, store.ledger.project(today: store.today, days: 91, everyday: store.runwayEveryday).runway)
+    }
+
+    /// The weekly amount, against a usual week, for each way the money can go.
+    func testWhatThereIsToSpend() throws {
+        let today = try XCTUnwrap(Day(iso: "2026-12-29")), money = Money(currency: "USD")
+        let usual = EverydaySpending(weekly: 3_600, low: 0, high: 7_300, history: [0, 3_600, 7_300, 3_600, 3_500])
+        func words(_ cents: Cents, days: Int = 30, usual: EverydaySpending? = usual, _ rules: [(Cents, Int)] = []) -> SpendingWords {
+            var l = Ledger(currency: "USD")
+            l.entries = [Entry(cents: cents, label: "Start", day: today, category: Categories.start)]
+            l.rules = rules.map { Rule(cents: $0.0, label: "Bill", cadence: .monthly, anchor: today.adding(days: $0.1), total: 1) }
+            return SpendingWords(l.project(today: today, days: days), usual: usual, money: money)
+        }
+        let plenty = words(36_927, [(-4_099, 24)])
+        XCTAssertEqual(plenty.room, "You can spend about $76 a week.")
+        XCTAssertEqual(plenty.usual, "You usually spend about $36.")
+        XCTAssertFalse(plenty.over)
+        let little = words(12_000)
+        XCTAssertEqual(little.room, "You can spend about $28 a week.")
+        XCTAssertEqual(little.usual, "You usually spend more: about $36 a week.")
+        XCTAssertTrue(little.over)
+        XCTAssertEqual(words(30_000, [(-25_000, 14), (200_000, 15)]).room, "You can spend about $23 a week until \(today.adding(days: 15).short).", "Up to the day the money arrives")
+        let soon = words(30_000, [(-29_000, 3), (200_000, 4)])
+        XCTAssertEqual(soon.room, "You can spend about $10 until \(today.adding(days: 4).short).")
+        XCTAssertEqual(soon.usual, "You usually spend more: about $21 in that time.")
+        let none = words(4_099, [(-4_099, 24)])
+        XCTAssertEqual(none.room, "There's nothing left for anything else.")
+        XCTAssertEqual(none.usual, "You usually spend about $36 a week.")
+        XCTAssertTrue(none.over)
+        let out = words(4_000, [(-4_099, 24)])
+        XCTAssertNil(out.room)
+        XCTAssertEqual(out.usual, "That's before the $36 a week you usually spend.")
+        XCTAssertNil(words(36_927, usual: nil).usual)
+        XCTAssertNil(words(-500).usual, "Nothing to compare when it starts below zero")
+    }
+
+    /// The chart stops where the money does, but only when no income is planned.
+    func testTheForecastStopsWhenNothingComesIn() throws {
+        let store = try subscriptionsOnly(cents: 45_000)
+        store.range = 365
+        let p = store.projection()
+        XCTAssertNotNil(p.hitZero)
+        XCTAssertEqual(p.outOfMoney, p.hitZero)
+        XCTAssertTrue(store.addRule(Rule(cents: 100, label: "Interest", cadence: .monthly, anchor: store.today.adding(days: 8))))
+        XCTAssertNotNil(store.projection().hitZero)
+        XCTAssertNil(store.projection().outOfMoney)
+    }
+
     /// The amount and the lines under it have to add up, and "usually" is what decides if it lasts.
     func testMoneyUntilPaydayIsTheBalanceWithoutTheBills() throws {
         let store = try household()
@@ -117,8 +177,8 @@ final class PlanRenderTests: XCTestCase {
         let projection = try XCTUnwrap(store.ledger.projectBeforePayday(today: store.today, payday: payday, everyday: perDay))
         let bills = store.ledger.upcoming(today: store.today, days: 7).filter { $0.cents < 0 }.reduce(0) { $0 - $1.cents }
         let until = store.untilPayday(projection)
-        XCTAssertEqual(until.left, store.balance - bills - 10_000)
-        XCTAssertEqual(until.left - until.usual, projection.lowBalance - 10_000)
+        XCTAssertEqual(until.left, store.balance - bills)
+        XCTAssertEqual(until.left - until.usual, projection.lowBalance)
         XCTAssertGreaterThan(until.usual, 0)
     }
 
@@ -143,8 +203,7 @@ final class PlanRenderTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["POCKET_PLAN_SNAPSHOTS"] else { throw XCTSkip("Opt-in native renders") }
         _ = NSApplication.shared
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        let stores = try [900_000, 217_000, 160_000, 210_000].map { try household(cents: $0) }
-        stores[0].paydayCushion = 0
+        let stores = try [900_000, 217_000, 160_000, 207_000].map { try household(cents: $0) }
         let empty = try makeStore()
         XCTAssertTrue(empty.start(currency: "USD", cents: 50_000, openAtLogin: false))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -214,7 +273,7 @@ final class PlanRenderTests: XCTestCase {
         for (width, wide) in [(760.0, true), (516.0, false)] {
             let cards = VStack(spacing: 14) {
                 ForEach([nil, 0, 5, 8, 21, 22, 30], id: \.self) { days in
-                    ForecastChart(projection: p, likely: store.everyday.map(p.likely) ?? [], money: store.money,
+                    ForecastChart(projection: p, money: store.money,
                                   highlighted: days.map { store.today.adding(days: $0) }).frame(height: 262).panel()
                 }
             }
@@ -239,7 +298,7 @@ final class PlanRenderTests: XCTestCase {
         window.orderFront(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         let changes: [(String, () -> Void)] = [
-            ("late", { store.paydayDate = "late off" }), ("everyday", { store.includeEveryday = false }),
+            ("late", { store.paydayDate = "late off" }),
             ("3m", { store.range = 91 }), ("1y", { store.range = 365 }), ("1m", { store.range = 30 }),
         ]
         for (name, change) in changes {

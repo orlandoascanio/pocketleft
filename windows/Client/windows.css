@@ -226,8 +226,7 @@ main { max-width: 1280px; padding: 16px clamp(16px, 2.5vw, 32px) 24px; }
 :root[data-pocket-view="quick"][data-pocket-hide-balance] .hero { display: none; }
 
 .pocket-payday { padding: 16px; }
-.pocket-payday .fields2 { margin: 10px 0; }
-.pocket-payday label { display: grid; gap: 4px; }
+.pocket-payday label { display: grid; gap: 4px; margin: 10px 0; }
 
 .pocket-local-form { padding: 16px; margin: 14px 0 28px; text-align: left; }
 .pocket-local-form h2, .pocket-local-form p { margin: 0 0 10px; }
