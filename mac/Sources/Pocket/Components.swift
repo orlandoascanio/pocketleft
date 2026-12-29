@@ -103,10 +103,46 @@ struct MoneyRow: View {
     var dimmed = false
     var handlesHoverBackground = true
     @EnvironmentObject var store: Store
+
+    var body: some View {
+        MoneyRowContent(
+            category: category,
+            symbol: symbol,
+            title: title,
+            tag: tag,
+            note: note,
+            cents: cents,
+            charged: charged,
+            rightNote: rightNote,
+            rightNegative: rightNegative,
+            selected: selected,
+            dimmed: dimmed,
+            handlesHoverBackground: handlesHoverBackground,
+            money: store.money
+        )
+    }
+}
+
+/// Store-free row layout so scrolling lists do not subscribe every row to `Store` or attach duplicate hover tracking.
+struct MoneyRowContent: View {
+    var category: String?
+    var symbol: String? = nil
+    var title: String
+    var tag: String? = nil
+    var note: String
+    var cents: Cents
+    /// Shown instead of `cents` when it was paid in another currency.
+    var charged: Charge? = nil
+    var rightNote: String? = nil
+    var rightNegative = false
+    var selected = false
+    var dimmed = false
+    var handlesHoverBackground = true
+    var money: Money
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 11) {
+        let row = HStack(spacing: 11) {
             CategoryIcon(category: category, cents: cents, size: 32, symbol: symbol)
                 .opacity(dimmed ? 0.55 : 1)
             VStack(alignment: .leading, spacing: 2) {
@@ -143,19 +179,25 @@ struct MoneyRow: View {
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 10)
-        .background(
-            // Concentric inside Card (outer 14 = inner 10 + padding 4).
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(handlesHoverBackground ? (selected ? Palette.accent.opacity(0.14) : hovering ? Color.primary.opacity(0.045) : .clear) : .clear)
-        )
-        .contentShape(Rectangle())
-        .onHover { if handlesHoverBackground { hovering = $0 } }
+
+        if handlesHoverBackground {
+            row
+                .background(
+                    // Concentric inside Card (outer 14 = inner 10 + padding 4).
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(selected ? Palette.accent.opacity(0.14) : hovering ? Color.primary.opacity(0.045) : .clear)
+                )
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        } else {
+            row
+        }
     }
 
     private var amountText: Text {
         let color = cents > 0 ? Palette.accent : Palette.ink
         let quiet = cents > 0 ? Palette.accentMuted : Palette.muted
-        let base = (charged.map { Money(currency: $0.currency) } ?? store.money).quietCents(charged?.cents ?? cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
+        let base = (charged.map { Money(currency: $0.currency) } ?? money).quietCents(charged?.cents ?? cents, size: 13.5, weight: .semibold, color: color, quiet: quiet, smallCents: false)
         guard cents > 0 else { return base }
         return Text("\(Text("+").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(quiet))\(base)")
     }
@@ -211,10 +253,20 @@ struct SurfaceElevationModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let stroke = borderColor ?? (contrast == .increased ? Palette.line : colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07))
         content
-            .background(Palette.surface, in: shape)
+            .background {
+                // Cast shadows from the card shape itself rather than rasterizing the entire card subtree offscreen.
+                if colorScheme == .dark {
+                    shape.fill(Palette.surface)
+                } else {
+                    ZStack {
+                        shape.fill(Palette.surface)
+                            .shadow(color: .black.opacity(0.03), radius: 5, y: 2)
+                        shape.fill(Palette.surface)
+                            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+                    }
+                }
+            }
             .overlay(shape.strokeBorder(stroke, lineWidth: borderWidth))
-            .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.05), radius: 2, y: 1)
-            .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.03), radius: 5, y: 2)
             .overlay {
                 if let focusRingColor {
                     RoundedRectangle(cornerRadius: radius + 2, style: .continuous)

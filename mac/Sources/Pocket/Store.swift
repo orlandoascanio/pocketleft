@@ -198,6 +198,8 @@ final class Store: ObservableObject {
     private var cachedEveryday: EverydaySpending??
     private var cachedEverydaySources: EverydaySources??
     private var cachedSpentThisMonth: Cents?
+    private var cachedMonthSummary: Summary?
+    private var cachedSubscriptionIndex: Ledger.SubscriptionSuggestionIndex?
     private var cachedHasRecordedEntries: Bool?
     private var cachedRunway: Projection.Runway??
     private var cachedRecentEntries: [Entry]?
@@ -213,6 +215,8 @@ final class Store: ObservableObject {
         cachedEveryday = nil
         cachedEverydaySources = nil
         cachedSpentThisMonth = nil
+        cachedMonthSummary = nil
+        cachedSubscriptionIndex = nil
         cachedHasRecordedEntries = nil
         cachedRunway = nil
         cachedRecentEntries = nil
@@ -281,6 +285,22 @@ final class Store: ObservableObject {
         let value = ledger.spent(in: today.yearMonth)
         cachedSpentThisMonth = value
         return value
+    }
+    var monthSummary: Summary {
+        if let cachedMonthSummary { return cachedMonthSummary }
+        let value = ledger.summary(in: today.yearMonth.first...today)
+        cachedMonthSummary = value
+        return value
+    }
+    func subscriptionSuggestion(for entry: Entry) -> SubscriptionSuggestion? {
+        let index: Ledger.SubscriptionSuggestionIndex
+        if let cachedSubscriptionIndex {
+            index = cachedSubscriptionIndex
+        } else {
+            index = Ledger.SubscriptionSuggestionIndex(ledger: ledger)
+            cachedSubscriptionIndex = index
+        }
+        return index.suggestion(for: entry)
     }
     var hasRecordedEntries: Bool {
         if let cachedHasRecordedEntries { return cachedHasRecordedEntries }

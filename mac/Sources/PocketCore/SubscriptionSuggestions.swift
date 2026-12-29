@@ -69,19 +69,40 @@ extension Ledger {
         .sorted { ($1.lastPaid, $0.label) < ($0.lastPaid, $1.label) }
     }
 
+    /// Precomputed rule lookup so checking many history entries avoids re-parsing every rule each time.
+    public struct SubscriptionSuggestionIndex: Sendable {
+        private let byRuleID: [UUID: Rule]
+        private let byKey: [String: Rule]
+
+        public init(ledger: Ledger) {
+            var byRuleID: [UUID: Rule] = [:]
+            var byKey: [String: Rule] = [:]
+            for rule in ledger.liveRules where rule.cents < 0 && !rule.isOnce {
+                byRuleID[rule.id] = rule
+                let key = PaymentName(rule.label).key
+                if byKey[key] == nil { byKey[key] = rule }
+            }
+            self.byRuleID = byRuleID
+            self.byKey = byKey
+        }
+
+        public func suggestion(for entry: Entry) -> SubscriptionSuggestion? {
+            guard entry.cents < 0 else { return nil }
+            let name = PaymentName(entry.label)
+            let rule = entry.ruleID.flatMap { byRuleID[$0] } ?? byKey[name.key]
+            guard rule?.isSubscription != true else { return nil }
+            let named = name.months.flatMap(Cadence.init(months:))
+            return SubscriptionSuggestion(id: name.key, label: rule?.label ?? name.display, cents: rule?.cents ?? entry.cents,
+                                          category: entry.category, lastPaid: entry.day, rule: rule,
+                                          cadence: rule?.cadence ?? named ?? .monthly,
+                                          unmatchedMonths: rule == nil && named == nil ? name.months : nil,
+                                          charged: rule == nil ? entry.charged : rule?.charged)
+        }
+    }
+
     /// The suggestion for one payment in History, whatever its category. Nil when a subscription already covers it.
     public func subscriptionSuggestion(for entry: Entry, today: Day) -> SubscriptionSuggestion? {
-        guard entry.cents < 0 else { return nil }
-        let name = PaymentName(entry.label)
-        let repeating = liveRules.filter { $0.cents < 0 && !$0.isOnce }
-        let rule = repeating.first { $0.id == entry.ruleID } ?? repeating.first { PaymentName($0.label).key == name.key }
-        guard rule?.isSubscription != true else { return nil }
-        let named = name.months.flatMap(Cadence.init(months:))
-        return SubscriptionSuggestion(id: name.key, label: rule?.label ?? name.display, cents: rule?.cents ?? entry.cents,
-                                      category: entry.category, lastPaid: entry.day, rule: rule,
-                                      cadence: rule?.cadence ?? named ?? .monthly,
-                                      unmatchedMonths: rule == nil && named == nil ? name.months : nil,
-                charged: rule == nil ? entry.charged : rule?.charged)
+        SubscriptionSuggestionIndex(ledger: self).suggestion(for: entry)
     }
 }
 
@@ -94,11 +115,14 @@ struct PaymentName {
     init(_ label: String) {
         var text = label
         var months: Int?
-        if let match = text.firstMatch(of: #/(?i)\s*\(\s*(\d{1,2})\s*(months?|mo|years?|yrs?)\s*\)\s*$/#), let count = Int(match.1), count > 0 {
+        if text.contains(")"),
+           let match = text.firstMatch(of: #/(?i)\s*\(\s*(\d{1,2})\s*(months?|mo|years?|yrs?)\s*\)\s*$/#),
+           let count = Int(match.1), count > 0 {
             months = match.2.lowercased().hasPrefix("y") ? count * 12 : count
             text.removeSubrange(match.range)
         }
-        if let match = text.firstMatch(of: #/(?i)\s+[·|–—\-]\s*(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?(\s+\d{2,4})?\s*$/#) {
+        if text.contains(where: { $0 == "-" || $0 == "·" || $0 == "|" || $0 == "–" || $0 == "—" }),
+           let match = text.firstMatch(of: #/(?i)\s+[·|–—\-]\s*(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?(\s+\d{2,4})?\s*$/#) {
             text.removeSubrange(match.range)
         }
         text = text.trimmingCharacters(in: .whitespaces)

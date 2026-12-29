@@ -18,8 +18,6 @@ struct HistoryView: View {
     @State private var showSearch = false
     @State private var showFilters = false
     @State private var historySnapshot = HistorySnapshot()
-    @State private var historyLimit = 100
-    @State private var hoveredEntryID: Entry.ID?
     @FocusState private var searchFocused: Bool
 
     private var isScoped: Bool { scope != nil }
@@ -51,11 +49,15 @@ struct HistoryView: View {
         history
             .onChange(of: store.ledger.entries, initial: true) { _, _ in
                 historySnapshot = HistorySnapshot(ledger: store.ledger, query: effectiveQuery)
-                historyLimit = 100
+            }
+            .onChange(of: store.ledger.currency) { _, _ in
+                historySnapshot = HistorySnapshot(ledger: store.ledger, query: effectiveQuery)
+            }
+            .onChange(of: store.ledger.pastCurrencies) { _, _ in
+                historySnapshot = HistorySnapshot(ledger: store.ledger, query: effectiveQuery)
             }
             .onChange(of: effectiveQuery) { _, value in
                 historySnapshot.filter(value)
-                historyLimit = 100
                 exportMessage = nil
             }
             .confirmationDialog("Delete “\(pendingDelete?.label ?? "")”?", isPresented: Binding(
@@ -70,7 +72,7 @@ struct HistoryView: View {
         let all = historySnapshot.entries
         let after = historySnapshot.balanceAfter
         let shown = historySnapshot.matching
-        let groups = historySnapshot.grouped(limit: historyLimit)
+        let groups = historySnapshot.displayedGroups
         let yesterday = store.today.adding(days: -1)
         let hasActionableEntries = isScoped ? (!shown.isEmpty || hasUserSearch) : !all.isEmpty
 
@@ -189,84 +191,49 @@ struct HistoryView: View {
                     .padding(.vertical, 20)
                     .frame(maxWidth: .infinity)
             }
-            ForEach(groups, id: \.day) { day, entries in
-                let money = historyMoney(day)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(day == store.today ? "Today" : day == yesterday ? "Yesterday"
-                             : day.localDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                        Spacer()
-                        if entries.count > 1 {
-                            let net = historySnapshot.netByDay[day] ?? 0
-                            Text(money.string(net, signed: true))
-                                .font(.system(size: 12.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(net > 0 ? Palette.accent : Palette.muted)
-                        }
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(groups, id: \.day) { day, entries in
+                    let money = historyMoney(day)
+                    let rows = entries.map { e in
+                        let left = after[e.id] ?? 0
+                        return HistoryRowModel(
+                            entry: e,
+                            note: [showsCategoryNote ? e.category.map(Categories.name) : nil,
+                                   e.ruleID != nil ? "Scheduled payment" : nil,
+                                   // In its day's own currency there's nothing to convert.
+                                   e.charged != nil && e.charged?.currency != money.currency ? "counted as \(money.string(abs(historySnapshot.counted(e))))" : nil]
+                                .compactMap { $0 }.joined(separator: " · "),
+                            money: store.money,
+                            rightNote: showsRunningBalance ? "left \(money.string(left))" : nil,
+                            rightNegative: showsRunningBalance && left < 0,
+                            canSaveAsPreset: store.canSaveAsPreset(e),
+                            subscriptionSuggestion: store.subscriptionSuggestion(for: e)
+                        )
                     }
-                    .padding(.horizontal, 6)
-                    Card {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, e in
-                            let left = after[e.id] ?? 0
-                            Button { onEdit(EditTarget(kind: .entry(e))) } label: {
-                                MoneyRow(
-                                    category: e.category,
-                                    title: e.label,
-                                    note: [showsCategoryNote ? e.category.map(Categories.name) : nil,
-                                           e.ruleID != nil ? "Scheduled payment" : nil,
-                                           // In its day's own currency there's nothing to convert.
-                                           e.charged != nil && e.charged?.currency != money.currency ? "counted as \(money.string(abs(historySnapshot.counted(e))))" : nil]
-                                        .compactMap { $0 }.joined(separator: " · "),
-                                    cents: e.cents,
-                                    charged: e.charged,
-                                    rightNote: showsRunningBalance ? "left \(money.string(left))" : nil,
-                                    rightNegative: showsRunningBalance && left < 0,
-                                    handlesHoverBackground: false
-                                )
-                            }
-                            .buttonStyle(MoneyRowButtonStyle(onHoverChange: { isHovering in
-                                if isHovering {
-                                    hoveredEntryID = e.id
-                                } else if hoveredEntryID == e.id {
-                                    hoveredEntryID = nil
-                                }
-                            }))
-                            .accessibilityHint("Open to edit this entry")
-                            .contextMenu {
-                                Button("Edit…") { onEdit(EditTarget(kind: .entry(e))) }
-                                if store.canSaveAsPreset(e) {
-                                    Button("Save as Quick-Add Button") { store.saveAsPreset(e.id) }
-                                }
-                                if let suggestion = store.ledger.subscriptionSuggestion(for: e, today: store.today) {
-                                    Button(suggestion.rule == nil ? "Add to Subscriptions…" : "Show in Subscriptions") {
-                                        if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
-                                        else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
-                                    }
-                                }
-                                Divider()
-                                Button("Delete…", role: .destructive) { pendingDelete = e }
-                            }
-                            .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
-                            if index < entries.count - 1 {
-                                let hidesDivider = hoveredEntryID == e.id || hoveredEntryID == entries[index + 1].id
-                                Rectangle()
-                                    .fill(Palette.line)
-                                    .frame(height: 1)
-                                    .padding(.leading, 53)
-                                    .padding(.trailing, 10)
-                                    .opacity(hidesDivider ? 0 : 1)
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HistoryDayHeader(
+                            day: day,
+                            today: store.today,
+                            yesterday: yesterday,
+                            net: entries.count > 1 ? (historySnapshot.netByDay[day] ?? 0) : nil,
+                            money: money
+                        )
+                        .equatable()
+                        HistoryDayCard(
+                            rows: rows,
+                            onEdit: onEdit,
+                            onSaveAsPreset: { store.saveAsPreset($0) },
+                            onSetSubscription: { store.setSubscription($0, true) },
+                            onDelete: { pendingDelete = $0 }
+                        )
                     }
                 }
-            }
-            if shown.count > historyLimit {
-                Button("Show \(min(100, shown.count - historyLimit)) more") { historyLimit += 100 }
-                    .buttonStyle(HistoryControlStyle())
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
+                if shown.count > historySnapshot.displayedLimit {
+                    Button("Show \(min(100, shown.count - historySnapshot.displayedLimit)) more") { historySnapshot.showMore() }
+                        .buttonStyle(HistoryControlStyle())
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                }
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.ledger.entries.count)
@@ -510,6 +477,132 @@ struct HistoryView: View {
             if query.from == nil { query.from = store.today.yearMonth.first }
             if query.to == nil { query.to = store.today }
         }
+    }
+}
+
+private struct HistoryRowModel: Identifiable, Equatable {
+    let entry: Entry
+    let note: String
+    let money: Money
+    let rightNote: String?
+    let rightNegative: Bool
+    let canSaveAsPreset: Bool
+    let subscriptionSuggestion: SubscriptionSuggestion?
+    var id: Entry.ID { entry.id }
+}
+
+private struct HistoryDayHeader: View, Equatable {
+    let day: Day
+    let today: Day
+    let yesterday: Day
+    let net: Cents?
+    let money: Money
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(day == today ? "Today" : day == yesterday ? "Yesterday"
+                 : day.localDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+            Spacer()
+            if let net {
+                Text(money.string(net, signed: true))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(net > 0 ? Palette.accent : Palette.muted)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+/// Isolates hover-driven divider hiding to a single multi-entry day card so scrolling never invalidates the list.
+private struct HistoryDayCard: View {
+    let rows: [HistoryRowModel]
+    let onEdit: (EditTarget) -> Void
+    let onSaveAsPreset: (Entry.ID) -> Void
+    let onSetSubscription: (UUID) -> Void
+    let onDelete: (Entry) -> Void
+
+    @State private var hoveredEntryID: Entry.ID?
+
+    var body: some View {
+        let tracksDividerHover = rows.count > 1
+        Card {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                HistoryEntryRow(
+                    model: row,
+                    onHoverChange: tracksDividerHover ? { isHovering in
+                        if isHovering {
+                            hoveredEntryID = row.id
+                        } else if hoveredEntryID == row.id {
+                            hoveredEntryID = nil
+                        }
+                    } : nil,
+                    onEdit: onEdit,
+                    onSaveAsPreset: onSaveAsPreset,
+                    onSetSubscription: onSetSubscription,
+                    onDelete: onDelete
+                )
+                .equatable()
+                if index < rows.count - 1 {
+                    let hidesDivider = hoveredEntryID == row.id || hoveredEntryID == rows[index + 1].id
+                    Rectangle()
+                        .fill(Palette.line)
+                        .frame(height: 1)
+                        .padding(.leading, 53)
+                        .padding(.trailing, 10)
+                        .opacity(hidesDivider ? 0 : 1)
+                }
+            }
+        }
+    }
+}
+
+private struct HistoryEntryRow: View, Equatable {
+    let model: HistoryRowModel
+    let onHoverChange: ((Bool) -> Void)?
+    let onEdit: (EditTarget) -> Void
+    let onSaveAsPreset: (Entry.ID) -> Void
+    let onSetSubscription: (UUID) -> Void
+    let onDelete: (Entry) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model == rhs.model && (lhs.onHoverChange == nil) == (rhs.onHoverChange == nil)
+    }
+
+    var body: some View {
+        let e = model.entry
+        Button { onEdit(EditTarget(kind: .entry(e))) } label: {
+            MoneyRowContent(
+                category: e.category,
+                title: e.label,
+                note: model.note,
+                cents: e.cents,
+                charged: e.charged,
+                rightNote: model.rightNote,
+                rightNegative: model.rightNegative,
+                handlesHoverBackground: false,
+                money: model.money
+            )
+        }
+        .buttonStyle(MoneyRowButtonStyle(onHoverChange: onHoverChange))
+        .accessibilityHint("Open to edit this entry")
+        .contextMenu {
+            Button("Edit…") { onEdit(EditTarget(kind: .entry(e))) }
+            if model.canSaveAsPreset {
+                Button("Save as Quick-Add Button") { onSaveAsPreset(e.id) }
+            }
+            if let suggestion = model.subscriptionSuggestion {
+                Button(suggestion.rule == nil ? "Add to Subscriptions…" : "Show in Subscriptions") {
+                    if let rule = suggestion.rule { onSetSubscription(rule.id) }
+                    else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
+                }
+            }
+            Divider()
+            Button("Delete…", role: .destructive) { onDelete(e) }
+        }
+        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
     }
 }
 

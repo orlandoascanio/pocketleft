@@ -273,8 +273,7 @@ struct MonthlySpendingCard: View {
     var action: () -> Void
 
     var body: some View {
-        let monthRange = store.today.yearMonth.first...store.today
-        let summary = store.ledger.summary(in: monthRange)
+        let summary = store.monthSummary
         let monthName = store.today.localDate.formatted(.dateTime.month(.wide))
         let topCategories = Array(summary.byCategory.prefix(4))
 

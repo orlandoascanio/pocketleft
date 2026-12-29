@@ -1,7 +1,7 @@
 import Foundation
 
 /// Formats and parses amounts in the person's chosen currency.
-public struct Money: Sendable {
+public struct Money: Equatable, Sendable {
     public let currency: String
     public let locale: Locale
 

@@ -335,7 +335,7 @@ struct OverviewView: View {
     @Binding var scrollTarget: String?
     var onEdit: (EditTarget) -> Void
 
-    @State private var width: CGFloat = 760
+    @State private var isWide = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var showComposer: Bool { composerOpen || !store.hasRecordedEntries }
@@ -343,7 +343,7 @@ struct OverviewView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 16) {
                         hero
                         if store.saveError != nil { SaveFailureView() }
@@ -358,7 +358,7 @@ struct OverviewView: View {
                         }
                         if store.loadError == nil {
                             OverviewBentoGrid(
-                                wide: width >= 580,
+                                wide: isWide,
                                 onOpenPlan: { store.windowRequest = .section(.plan) },
                                 onOpenCategories: { store.windowRequest = .section(.insights) }
                             )
@@ -369,7 +369,7 @@ struct OverviewView: View {
                     HistoryView(query: $query, title: "Recent activity", onEdit: onEdit).id("history")
                 }
                 .frame(maxWidth: 760)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .onGeometryChange(for: Bool.self) { $0.size.width >= 580 } action: { if isWide != $0 { isWide = $0 } }
                 .padding(.horizontal, 32).padding(.vertical, 24)
                 .frame(maxWidth: .infinity)
             }

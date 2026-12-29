@@ -74,6 +74,13 @@ final class HistorySnapshotTests: XCTestCase {
         let all = snap.grouped(limit: 10)
         XCTAssertEqual(all.map(\.day), [d3, d2, d1])
         XCTAssertEqual(all[1].entries.map(\.label), ["C", "B"])
+
+        var paged = HistorySnapshot(entries: (0..<125).map { i in
+            Entry(cents: -100, label: "Item \(i)", day: d1.adding(days: i / 2), created: Date(timeIntervalSince1970: Double(i)))
+        })
+        XCTAssertEqual(paged.displayedGroups.reduce(0) { $0 + $1.entries.count }, 100)
+        paged.showMore()
+        XCTAssertEqual(paged.displayedGroups.reduce(0) { $0 + $1.entries.count }, 125)
     }
 
     func testServerStateISO8601ParserHandlesPostgresAndOffsetFormats() throws {
@@ -119,8 +126,14 @@ final class HistorySnapshotTests: XCTestCase {
         store.addEntry(cents: -3_600, label: "Dinner", day: store.today, category: "food")
         XCTAssertEqual(store.balance, 42_800)
         XCTAssertEqual(store.spentThisMonth, 7_200)
+        XCTAssertEqual(store.monthSummary.spent, 7_200)
         XCTAssertTrue(store.hasRecordedEntries)
         XCTAssertEqual(store.recentEntries.map(\.label), ["Dinner", "Lunch", "Coffee"])
+
+        let coffee = try XCTUnwrap(store.ledger.entries.first { $0.label == "Coffee" })
+        XCTAssertEqual(store.subscriptionSuggestion(for: coffee)?.label, "Coffee")
+        store.addRule(Rule(cents: -1_200, label: "Coffee", cadence: .monthly, anchor: store.today, auto: true, category: "subscriptions", subscription: true))
+        XCTAssertNil(store.subscriptionSuggestion(for: coffee), "Cached suggestion index must invalidate when rules change")
 
         store.range = 30
         XCTAssertEqual(store.projection().days, 30)

@@ -6,6 +6,8 @@ struct HistorySnapshot {
     let balanceAfter: [Entry.ID: Cents]
     private(set) var matching: [Entry]
     private(set) var netByDay: [Day: Cents] = [:]
+    private(set) var displayedLimit: Int = 100
+    private(set) var displayedGroups: [(day: Day, entries: [Entry])] = []
     /// What the matching entries add up to. An estimate when they span a change of currency.
     private(set) var net: (cents: Cents, currency: String, estimated: Bool) = (0, "USD", false)
     private let ledger: Ledger
@@ -58,6 +60,13 @@ struct HistorySnapshot {
         } else {
             net = (matching.reduce(0) { $0 + $1.cents }, ledger.currency, currencies.count > 1)
         }
+        displayedLimit = 100
+        displayedGroups = grouped(limit: displayedLimit)
+    }
+
+    mutating func showMore(by count: Int = 100) {
+        displayedLimit += count
+        displayedGroups = grouped(limit: displayedLimit)
     }
 
     /// Groups the already newest-first `matching` prefix by day in a single linear pass.

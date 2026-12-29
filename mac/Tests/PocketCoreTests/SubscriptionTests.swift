@@ -217,6 +217,13 @@ final class SubscriptionTests: XCTestCase {
             ("Adobe Creative Cloud", nil),
         ]
         for (label, slug) in cases { XCTAssertEqual(Brand.named(label)?.slug, slug, label) }
+
+        // Every alias in Brand.all must resolve cleanly through the word index.
+        for brand in Brand.all {
+            for alias in brand.names {
+                XCTAssertEqual(Brand.named(alias)?.slug, brand.slug, "alias '\(alias)'")
+            }
+        }
     }
 
     func testTreemapFillsItsBoundsInProportionWithoutOverlap() {
