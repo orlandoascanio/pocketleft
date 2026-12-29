@@ -338,25 +338,51 @@ enum UpdateInstaller {
 }
 
 enum AboutPanel {
-    /// The standard About window, with what Pocket is and where it comes from.
-    static func show() {
+    static let authorURL = URL(string: "https://www.orlandoascanio.com")!
+
+    /// Builds the attributed credits shown in the standard About window.
+    static func makeCredits() -> NSAttributedString {
+        let font = NSFont.systemFont(ofSize: 11)
+        let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         let credits = NSMutableAttributedString(
             string: "Your balance in the menu bar, and how long it will last.\n",
-            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+            attributes: base)
         let links = [("pocketleft.app", "https://pocketleft.app"), ("Source code", "https://github.com/orlandoascanio/pocketleft"),
                      ("Star on GitHub", "https://github.com/orlandoascanio/pocketleft")]
         for (i, (title, link)) in links.enumerated() {
-            credits.append(NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: link)!]))
-            if i < links.count - 1 { credits.append(NSAttributedString(string: " · ", attributes: [.font: NSFont.systemFont(ofSize: 11)])) }
+            credits.append(NSAttributedString(string: title, attributes: [.font: font, .link: URL(string: link)!]))
+            if i < links.count - 1 { credits.append(NSAttributedString(string: " · ", attributes: base)) }
         }
+        credits.append(NSAttributedString(string: "\n", attributes: base))
         let centered = NSMutableParagraphStyle()
         centered.alignment = .center
         credits.addAttribute(.paragraphStyle, value: centered, range: NSRange(location: 0, length: credits.length))
+
+        let bylineStyle = NSMutableParagraphStyle()
+        bylineStyle.alignment = .center
+        bylineStyle.paragraphSpacingBefore = 8
+        let bylineBase: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: bylineStyle,
+        ]
+        credits.append(NSAttributedString(string: "Made by ", attributes: bylineBase))
+        credits.append(NSAttributedString(string: "Orlando Ascanio", attributes: [
+            .font: font,
+            .link: authorURL,
+            .paragraphStyle: bylineStyle,
+        ]))
+        credits.append(NSAttributedString(string: ". Free and open source.", attributes: bylineBase))
+        return credits
+    }
+
+    /// The standard About window, with what Pocket is and where it comes from.
+    static func show() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "Pocket",
-            .credits: credits,
-            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "Made by Orlando Ascanio. Free and open source.",
+            .credits: makeCredits(),
+            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "",
         ])
     }
 }
