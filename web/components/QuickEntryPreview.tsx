@@ -4,7 +4,7 @@ import Image from "next/image";
 import type { Locale } from "@/lib/locale";
 import { useState } from "react";
 import { useDownloadPlatform } from "@/components/PlatformDownload";
-import macPanel from "@/public/media/menu-bar-2026-10-14.png";
+import macPanel from "@/public/media/menu-bar-1-8-5-light.webp";
 import windowsPanel from "@/public/media/windows-0-1-4-quick-entry.webp";
 
 const panels = {

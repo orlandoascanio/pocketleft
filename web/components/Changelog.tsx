@@ -78,7 +78,7 @@ function ReleaseNotes({ release, earlier = false }: { release: Release; earlier?
       {release.theme === "sync"
         ? <div className="release-visual-copy"><span className="release-visual-mark"><img src="/pocket-icon.webp" alt="" width={32} height={32} />Pocket 1.1</span><p>Your Mac.<br />Your phone.<br /><span>Your server.</span></p><span className="release-visual-note">Sync is optional. You’re in control.</span></div>
         : <div className="release-visual-copy"><span className="release-visual-mark"><img src="/pocket-icon.webp" alt="" width={32} height={32} />Pocket 1.2</span><p>Got it.<br />Skip it.<br /><span>Save it.</span></p><span className="release-visual-note">Every action, one click away.</span></div>}
-      <div className="release-visual-screen"><Image src="/screenshot-overview.png" alt="Pocket for Mac’s Overview window with balance, history and quick-add buttons" width={1600} height={1283} sizes="(max-width: 700px) 80vw, 440px" /></div>
+      <div className="release-visual-screen"><Image src="/screenshot-overview.png" alt="Pocket for Mac’s Overview window with the balance, forecast, spending by category and recent activity" width={1600} height={1283} sizes="(max-width: 700px) 80vw, 440px" /></div>
     </figure>}
     <ul className="release-highlights">{release.highlights.map(item => <li key={item.title}><span className="release-bullet" aria-hidden="true" /><div><Heading>{item.title}</Heading><p>{item.description}</p></div></li>)}</ul>
     <ReleaseDetails title={release.detailsTitle} items={release.details} />

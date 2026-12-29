@@ -56,7 +56,7 @@ export const GUIDES: Guide[] = [
     published: "2026-10-13",
     updated: "2026-12-29",
     image: "/screenshot-overview.png",
-    imageAlt: "Pocket Overview with the recorded balance, the entry field, a payment waiting for confirmation and history",
+    imageAlt: "Pocket Overview with the recorded balance, forecast, spending by category, a payment waiting for confirmation and recent activity",
     related: ["quick-add-spending", "expected-income", "back-up-your-data"],
     sections: [
       {
@@ -114,10 +114,10 @@ export const GUIDES: Guide[] = [
     minutes: 4,
     published: "2026-11-22",
     updated: "2026-12-29",
-    image: "/media/subscriptions-light-2026-12-26.png",
+    image: "/media/subscriptions-1-8-5-light.webp",
     imageAlt: "Pocket for Mac Subscriptions tab showing cost totals, tiles sized by cost, and upcoming renewals",
-    imageWidth: 2000,
-    imageHeight: 1560,
+    imageWidth: 2304,
+    imageHeight: 1928,
     related: ["getting-started", "manual-vs-bank-sync", "menu-bar-balance"],
     sections: [
       {

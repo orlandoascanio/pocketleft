@@ -4,7 +4,7 @@ PocketLeft is a free, offline expense tracker at pocketleft.app. On Mac, your re
 
 [Download Pocket](https://pocketleft.app/) · [Open the web app](https://pocketleft.app/app/) · [Read the guides](https://pocketleft.app/guides/) · [Mac feature tour](FEATURES.md) · [Changelog](https://pocketleft.app/changelog/)
 
-<img src="web/public/media/overview-2026-10-14.png" alt="Pocket for Mac showing the current balance, quick-entry controls, and transaction history" width="720">
+<img src="web/public/media/overview-1-8-5-light.webp" alt="Pocket for Mac showing the current balance, forecast, spending by category, and recent activity" width="720">
 
 ## Get started
 
