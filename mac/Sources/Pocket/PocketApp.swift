@@ -373,13 +373,16 @@ struct Onboarding: View {
                             .strokeBorder(amountError != nil ? Palette.negative : focused ? Palette.accent : Palette.line,
                                           lineWidth: focused || amountError != nil ? 1.5 : 1)
                     )
-                    Picker("Currency", selection: $currency) {
-                        ForEach(Self.currencies(including: currency), id: \.self) { Text($0).tag($0) }
+                    Menu {
+                        Picker("Currency", selection: $currency) {
+                            ForEach(Self.currencies(including: currency), id: \.self) { Text($0).tag($0) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    } label: {
+                        SheetMenuLabel(title: currency)
                     }
-                    .labelsHidden()
-                    .controlSize(.large)
-                    .frame(width: 90)
-                    .accessibilityLabel("Currency")
+                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(SettingsButtonStyle(large: true)).fixedSize()
+                    .accessibilityLabel("Currency: \(currency)")
                 }
                 Text("Use your everyday spending account. Overdrawn? Type −50.")
                     .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
@@ -414,8 +417,7 @@ struct Onboarding: View {
                         .foregroundStyle(store.balance < 0 ? Palette.negative : Color.primary)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.line))
+                .modifier(SurfaceElevationModifier(radius: 14))
             }
             Text(store.hasRecordedEntries
                  ? "Click your balance at the top of your screen whenever you spend or receive money."

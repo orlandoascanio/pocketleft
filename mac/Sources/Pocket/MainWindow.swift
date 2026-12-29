@@ -114,6 +114,7 @@ struct MainWindow: View {
                         Text("Your balance is unavailable").font(.title2.weight(.semibold))
                         SaveFailureView()
                         Button("Open Settings to Restore a Backup") { section = .settings }
+                            .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true))
                     }
                     .padding(32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -299,14 +300,13 @@ struct EditSheet: View {
 
     private var entrySheet: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SaveFailureView().padding(.horizontal, 20).padding(.top, 16)
+            if store.saveError != nil { SaveFailureView().padding(.horizontal, 20).padding(.top, 16) }
             EntryEditor(state: state, onClose: { dismiss() })
         }
-            .frame(width: 440)
-            .fixedSize(horizontal: false, vertical: true)
-            .tint(Palette.accent)
+            .sheetSurface(width: 440)
             .onAppear {
                 state.store = store
+                state.closesOnSave = true
                 switch target.kind {
                 case .entry(let e): state.load(e)
                 case .rule(let r): state.load(r)
@@ -510,7 +510,7 @@ struct WaitingCard: View {
     let occurrence: Occurrence
     var compact = false
     @State private var confirming = false
-    @State private var amount = ""
+    @State private var amount: String
     @State private var date = Date()
     @State private var error: String?
     @FocusState private var amountFocused: Bool
@@ -520,6 +520,7 @@ struct WaitingCard: View {
         self.compact = compact
         _confirming = State(initialValue: initiallyExpanded)
         _error = State(initialValue: initialError)
+        _amount = State(initialValue: Money.edit(occurrence.cents))
     }
 
     private var income: Bool { occurrence.cents > 0 }
@@ -565,27 +566,10 @@ struct WaitingCard: View {
                 }
             }
             if confirming {
-                HStack(spacing: 8) {
-                    Text(income ? "Arrived" : "Paid").font(.callout).foregroundStyle(Palette.muted)
-                    TextField("Amount", text: $amount, prompt: Text(store.money.placeholder))
-                        .textFieldStyle(.roundedBorder).frame(width: 110).monospacedDigit()
-                        .focused($amountFocused)
-                        .amountInput($amount)
-                        .accessibilityLabel(income ? "Amount that arrived" : "Amount paid")
-                        .onSubmit(confirm)
-                    Text("on").font(.callout).foregroundStyle(Palette.muted)
-                    DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
-                        .labelsHidden().accessibilityLabel(income ? "Date it arrived" : "Date paid")
-                    Spacer(minLength: 4)
-                    Button("Cancel") {
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 1)) { confirming = false }
-                        error = nil
-                    }
-                    .buttonStyle(WaitingActionButtonStyle(prominent: false))
-                    Button("Log It", action: confirm)
-                        .buttonStyle(WaitingActionButtonStyle(prominent: true))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { actual; Spacer(minLength: 8); finish }
+                    VStack(alignment: .leading, spacing: 8) { actual; finish.frame(maxWidth: .infinity, alignment: .trailing) }
                 }
-                .controlSize(.regular)
                 .transition(.opacity)
                 .onAppear { amountFocused = true }
             }
@@ -594,7 +578,42 @@ struct WaitingCard: View {
         .padding(compact ? 10 : 12)
         .modifier(SurfaceElevationModifier(radius: 14))
         .accessibilityElement(children: .contain)
-        .onAppear { amount = Money.edit(occurrence.cents) }
+        .onChange(of: amount) { error = nil }
+    }
+
+    /// What happened, as a sentence: "Arrived, $100.00, Today".
+    private var actual: some View {
+        HStack(spacing: 8) {
+            Text(income ? "Arrived" : "Paid").foregroundStyle(Palette.muted)
+            HStack(spacing: 3) {
+                Text(store.money.symbol).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                TextField("Amount", text: $amount, prompt: Text(store.money.placeholder).foregroundStyle(Palette.placeholder))
+                    .labelsHidden().fontWeight(.medium).monospacedDigit()
+                    .focused($amountFocused)
+                    .amountInput($amount)
+                    .accessibilityLabel(income ? "Amount that arrived" : "Amount paid")
+                    .onSubmit(confirm)
+            }
+            .sheetField(focused: amountFocused, invalid: error != nil)
+            .frame(width: 104)
+            DayButton(title: income ? "Date it arrived" : "Date paid", date: $date, to: Date())
+        }
+        .font(.system(size: 13))
+        .fixedSize()
+    }
+
+    private var finish: some View {
+        HStack(spacing: 6) {
+            Button("Cancel") {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 1)) { confirming = false }
+                error = nil
+            }
+            .buttonStyle(WaitingActionButtonStyle(prominent: false))
+            .keyboardShortcut(.cancelAction)
+            Button("Log It", action: confirm)
+                .buttonStyle(WaitingActionButtonStyle(prominent: true))
+        }
+        .fixedSize()
     }
 
     private var waitingAmountText: Text {

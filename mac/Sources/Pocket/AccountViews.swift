@@ -203,15 +203,15 @@ struct SyncStatusLabel: View {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text).monospacedDigit()
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Palette.muted)
         .accessibilityElement(children: .combine)
     }
     private var waiting: Int { store.outbox.count }
     private var color: Color {
         switch store.syncState {
-        case .ok: waiting == 0 ? Palette.accent : .orange
-        case .syncing: .secondary
-        case .offline, .badKey: .orange
+        case .ok: waiting == 0 ? Palette.accent : Palette.cautionIcon
+        case .syncing: Palette.muted
+        case .offline, .badKey: Palette.cautionIcon
         }
     }
     private var text: String {
@@ -234,6 +234,9 @@ struct ConnectSheet: View {
     @State private var serverKey = ""
     @State private var showServer = false
     @State private var busy = false
+    @FocusState private var focus: Field?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private enum Field { case code, address, key }
     @State private var error: String?
     private let syncKey = AccountKeyStore.pocketSyncKey()
 
@@ -241,73 +244,111 @@ struct ConnectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Connect to Your Pocket").font(.headline).frame(maxWidth: .infinity)
+            SheetHeader("Connect to your Pocket", note: "Your phone and this Mac, on the same balance", icon: { SheetIcon(symbol: "iphone") })
+                .padding(.bottom, 2)
             if syncKey != nil {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Pocket Sync is set up on this Mac", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Palette.accent).font(.callout.weight(.medium))
-                    Text("Use the same account here. Your balance and history come over as they are.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button { run { try await store.connect(key: syncKey!, server: .original) } } label: {
-                        Text("Use Pocket Sync's Account").frame(maxWidth: .infinity)
+                SheetCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("Pocket Sync is set up on this Mac", systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Palette.accent)
+                            Text("Use the same account here. Your balance and history come over as they are.")
+                                .font(.system(size: 12.5)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("Use Pocket Sync's Account") { run { try await store.connect(key: syncKey!, server: .original) } }
+                            .buttonStyle(WideButtonStyle(prominent: true))
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .padding(14)
+                }
+            }
+            SheetCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Join with a pairing code").font(.system(size: 13.5, weight: .semibold))
+                        Text("On a device that's already connected, open Settings and choose Pair a new device.")
+                            .font(.system(size: 12.5)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Pairing code", text: $code, prompt: Text("000000").foregroundStyle(Palette.placeholder.opacity(0.6)))
+                            .labelsHidden()
+                            .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit()).tracking(3)
+                            .focused($focus, equals: .code)
+                            .sheetField(focused: focus == .code, height: 38)
+                            .onChange(of: code) { _, v in code = String(v.filter(\.isNumber).prefix(6)); if !code.isEmpty { error = nil } }
+                            .onSubmit(pair)
+                        Button("Connect", action: pair)
+                            .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true))
+                            .disabled(code.count != 6 || chosen == nil || busy)
+                    }
                 }
                 .padding(14)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Join with a pairing code").font(.callout.weight(.semibold))
-                HStack {
-                    TextField("000 000", text: $code)
-                        .textFieldStyle(.roundedBorder).controlSize(.large)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
-                        .onChange(of: code) { _, v in code = String(v.filter(\.isNumber).prefix(6)) }
-                        .onSubmit(pair)
-                    Button("Connect", action: pair).controlSize(.large)
-                        .disabled(code.count != 6 || chosen == nil || busy)
-                }
-                Text("On a device that's already connected, open Settings and choose Pair a new device.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            DisclosureGroup(isExpanded: $showServer) {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("Server address", text: $serverURL, prompt: Text("https://your-project.supabase.co"))
-                        .textFieldStyle(.roundedBorder)
-                    TextField("Publishable key", text: $serverKey, prompt: Text("sb_publishable_…"))
-                        .textFieldStyle(.roundedBorder)
-                    HStack(alignment: .firstTextBaseline) {
-                        Button("Set Up This Server") { if let s = chosen { run { try await store.setUp(s) } } }
-                            .disabled(chosen == nil || busy)
+            SheetCard {
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1)) { showServer.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Server").font(.system(size: 13, weight: .medium))
                         Spacer()
-                        Link("How to make one", destination: AccountConfig.selfHostGuide).font(.callout)
+                        Text(chosen.map { $0 == .original ? "Pocket" : $0.host } ?? "Not set")
+                            .font(.system(size: 13)).foregroundStyle(Palette.muted).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.muted)
+                            .rotationEffect(.degrees(showServer ? 90 : 0))
                     }
-                    Text("For a new, empty server: creates your Pocket there and moves everything on this Mac into it. Then pair your phone from Settings.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).frame(height: 42).contentShape(Rectangle())
                 }
-                .padding(.top, 8)
-            } label: {
-                HStack {
-                    Text("Server").font(.callout.weight(.semibold))
-                    Spacer()
-                    Text(chosen.map { $0 == .original ? "Pocket" : $0.host } ?? "Not set").font(.callout).foregroundStyle(.secondary)
+                .buttonStyle(RowButtonStyle())
+                .accessibilityValue(showServer ? "Expanded" : "Collapsed")
+                if showServer {
+                    SettingsDivider(inset: 0)
+                    serverFields.transition(.opacity)
                 }
             }
-            if let error { Text(error).font(.callout).foregroundStyle(Palette.negative).fixedSize(horizontal: false, vertical: true) }
-            HStack {
-                if busy { ProgressView().controlSize(.small) }
+            if let error { SheetError(text: error) }
+            HStack(spacing: 8) {
+                if busy {
+                    ProgressView().controlSize(.small)
+                    Text("Connecting…").font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+                }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(SettingsButtonStyle(large: true)).keyboardShortcut(.cancelAction)
             }
+            .padding(.top, 2)
         }
-        .padding(22)
-        .frame(width: 420)
-        .tint(Palette.accent)
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 18)
+        .sheetSurface(width: 420)
         .disabled(busy)
         .onAppear {
             serverURL = store.server.url.absoluteString
             serverKey = store.server.apiKey
+            if syncKey == nil { focus = .code }
         }
+    }
+
+    private var serverFields: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Address").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                TextField("Server address", text: $serverURL, prompt: Text("https://your-project.supabase.co").foregroundStyle(Palette.placeholder))
+                    .labelsHidden().font(.system(size: 12.5)).focused($focus, equals: .address).sheetField(focused: focus == .address)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Publishable key").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                TextField("Publishable key", text: $serverKey, prompt: Text("sb_publishable_…").foregroundStyle(Palette.placeholder))
+                    .labelsHidden().font(.system(size: 12.5)).focused($focus, equals: .key).sheetField(focused: focus == .key)
+            }
+            Text("For a new, empty server: creates your Pocket there and moves everything on this Mac into it. Then pair your phone from Settings.")
+                .font(.system(size: 12)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Set Up This Server") { if let s = chosen { run { try await store.setUp(s) } } }
+                    .buttonStyle(SettingsButtonStyle(tone: .accent))
+                    .disabled(chosen == nil || busy)
+                Spacer()
+                Link("How to make one", destination: AccountConfig.selfHostGuide)
+                    .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Palette.accent)
+            }
+        }
+        .padding(14)
     }
 
     private func pair() {
@@ -334,47 +375,67 @@ struct PairSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("Pair a Device").font(.headline)
-            Text("Scan this with your phone's camera. On another computer, open this link, or open Pocket and enter the code.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Link(store.server == .original ? "pocketleft.app/app" : "Open Pocket for this server",
-                 destination: store.server.webLink(code: pairing?.code, currency: store.ledger.currency)).font(.callout)
+        VStack(spacing: 14) {
+            VStack(spacing: 5) {
+                Text("Pair a device").font(.display(20, .semibold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+                Text("Scan this with your phone's camera. On another computer, open this link, or open Pocket and enter the code.")
+                    .font(.system(size: 13)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Link(store.server == .original ? "pocketleft.app/app" : "Open Pocket for this server",
+                     destination: store.server.webLink(code: pairing?.code, currency: store.ledger.currency))
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.accent)
+            }
             if let p = pairing {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let left = max(0, Int(p.expires.timeIntervalSince(ctx.date)))
-                    VStack(spacing: 8) {
-                        QRCode(url: store.server.webLink(code: p.code, currency: store.ledger.currency))
-                            .opacity(left > 0 ? 1 : 0.15)
-                        Text("\(p.code.prefix(3)) \(p.code.suffix(3))")
-                            .font(.system(size: 44, weight: .bold, design: .rounded)).tracking(1).monospacedDigit()
-                            .textSelection(.enabled)
-                        Text(left > 0 ? "Enter this code there. Expires in \(left / 60):\(String(format: "%02d", left % 60))" : "Expired. Make a new code.")
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            copied = NSPasteboard.general.setString(p.code, forType: .string)
-                        } label: { Label(copied ? "Copied" : "Copy Code", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                            .disabled(left == 0)
-                    }
-                }
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in codeCard(p, left: max(0, Int(p.expires.timeIntervalSince(ctx.date)))) }
             } else if let error {
-                Text(error).font(.callout).foregroundStyle(Palette.negative)
+                SheetError(text: error)
             } else {
                 ProgressView().controlSize(.small).frame(height: 80)
             }
-            HStack {
+            HStack(spacing: 8) {
                 Button("New Code", action: start)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }
+                    .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true)).keyboardShortcut(.defaultAction)
             }
-            .padding(.top, 6)
+            .buttonStyle(SettingsButtonStyle(large: true))
+            .padding(.top, 2)
         }
-        .padding(24)
-        .frame(width: 360)
-        .tint(Palette.accent)
+        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 18)
+        .sheetSurface(width: 360)
         .task { start() }
+    }
+
+    private func codeCard(_ p: (code: String, expires: Date), left: Int) -> some View {
+        SheetCard {
+            VStack(spacing: 8) {
+                QRCode(url: store.server.webLink(code: p.code, currency: store.ledger.currency))
+                    .opacity(left > 0 ? 1 : 0.15)
+                HStack(spacing: 6) {
+                    Text("\(p.code.prefix(3)) \(p.code.suffix(3))")
+                        .font(.display(38, .bold)).tracking(1).monospacedDigit()
+                        .textSelection(.enabled)
+                        .opacity(left > 0 ? 1 : 0.35)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(p.code, forType: .string)
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 13, weight: .medium)).foregroundStyle(copied ? Palette.accent : Palette.muted)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(RoundButtonStyle(size: 30))
+                    .disabled(left == 0)
+                    .help(copied ? "Copied" : "Copy code")
+                    .accessibilityLabel(copied ? "Copied" : "Copy code")
+                }
+                .padding(.leading, 36)
+                Text(left > 0 ? "Expires in \(left / 60):\(String(format: "%02d", left % 60))" : "Expired. Make a new code.")
+                    .font(.system(size: 12.5)).foregroundStyle(left > 0 ? Palette.muted : Palette.negative).monospacedDigit()
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+        }
     }
 
     private func start() {

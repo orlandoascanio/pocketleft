@@ -37,7 +37,7 @@ struct MenuPanel: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, 16).padding(.top, 14)
-            if store.saveError != nil { SaveFailureView().padding(.horizontal, 16).padding(.top, 10) }
+            if store.saveError != nil { SaveFailureView().padding(.horizontal, 12).padding(.top, 10) }
             if !store.ledger.presets.isEmpty {
                 QuickBar(onAsk: { quick.start(from: $0) }).padding(.horizontal, 12).padding(.top, 12)
             }
@@ -73,7 +73,7 @@ struct MenuPanel: View {
             + (store.hasRecordedEntries ? 0 : 44)
             + (quick.error == nil ? 0 : 22)
             + (store.receipt == nil ? 0 : 58)
-            + (store.saveError == nil ? 0 : 112)
+            + (store.saveError == nil ? 0 : 132)
             + (store.showSharePrompt ? 48 : 0)
             + (store.hideDesktopBalance || store.waiting.isEmpty ? 0 : 46)
             + (store.hideDesktopBalance ? 0 : 48 + CGFloat(max(1, min(3, store.ledger.entries.count))) * 50)

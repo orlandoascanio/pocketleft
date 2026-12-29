@@ -14,6 +14,8 @@ enum Frequency: String, CaseIterable, Identifiable {
         default: cadence!.name
         }
     }
+    /// For a menu, where there's room: "Every 3 months".
+    var longName: String { cadence?.name ?? name }
 }
 
 struct EntryDraft: Equatable {
@@ -62,6 +64,7 @@ final class EditorState: ObservableObject {
     }
     @Published var label = "" {
         didSet {
+            if error != nil { error = nil }
             guard !categoryTouched, mode == .new, let store else { return }
             if let c = store.ledger.guessCategory(for: label, income: !spent) { category = c }
         }
@@ -83,6 +86,8 @@ final class EditorState: ObservableObject {
     @Published var showDetails = false
 
     weak var store: Store?
+    /// A sheet closes after it saves. Emptying the form first would show a blank "New entry" while it slides away.
+    var closesOnSave = false
     private var subscriptionOnly = false
     /// The past payment a new subscription is being filled in from.
     private(set) var suggestion: SubscriptionSuggestion?
@@ -225,7 +230,8 @@ final class EditorState: ObservableObject {
 
     @discardableResult
     func save() -> Bool {
-        guard let store else { return false }
+        // Return pressed again while the sheet slides away must not save twice.
+        guard let store, !(closesOnSave && saved > 0) else { return false }
         let startingBalance = editingEntry && category == Categories.start
         guard let cents = Money.parse(amount, allowZero: startingBalance) else { error = "Enter an amount, like 9.99"; return false }
         let l = label.trimmed
@@ -270,212 +276,183 @@ final class EditorState: ObservableObject {
             error = "Couldn't save. Your entry is still here; try again."
             return false
         }
-        reset()
         saved += 1
+        guard !closesOnSave else { return true }
+        reset()
         focusAmount += 1
         return true
     }
 }
 
-private struct EntryBodyHeight: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
-/// A compact entry sheet with native fields and room for scheduling when needed.
+/// A new entry or payment, or an existing one: how much and what for, then when, then the choices most people leave alone.
 struct EntryEditor: View {
     @EnvironmentObject var store: Store
     @ObservedObject var state: EditorState
     var onClose: (() -> Void)? = nil
 
-    @FocusState private var focus: Field?
+    @State private var amountFocused = false
+    @FocusState private var labelFocused: Bool
     @State private var confirmDelete = false
-    @State private var bodyHeight: CGFloat = 300
-    enum Field { case amount, label }
+    @State private var bodyHeight: CGFloat = 380
+    /// The form fills in as the sheet opens, which shouldn't play as a change.
+    @State private var opened = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var categories: [PocketCore.Category] { state.spent ? Categories.spending : Categories.income }
+    private var spring: Animation? { reduceMotion || !opened ? nil : .spring(response: 0.28, dampingFraction: 1) }
+    private var allowsZero: Bool { state.editingEntry && state.category == Categories.start }
+    private var scrolls: Bool { bodyHeight > maximumBodyHeight }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                Text(title).font(.system(size: 20, weight: .semibold))
-                Spacer(minLength: 8)
-                Picker("Type", selection: $state.spent) {
-                    Text("Spent").tag(true)
-                    Text("Got money").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 204)
-            }
-            .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 20)
+            SheetHeader(title, accessory: {
+                QuietSwitch(label: "Type", options: [("Spent", "Spent", true), ("Got money", "Got money", false)],
+                            selection: $state.spent, optionWidth: 84)
+            })
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 16)
 
             ScrollView {
                 fields
-                    .padding(.horizontal, 24).padding(.bottom, 20)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: EntryBodyHeight.self, value: proxy.size.height)
-                    })
+                    .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 18)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(bodyHeight, maximumBodyHeight))
-            .onPreferenceChange(EntryBodyHeight.self) { if $0 > 0 { bodyHeight = $0 } }
 
-            Divider()
-            HStack(spacing: 8) {
-                if state.mode != .new {
-                    Button("\(deleteTitle)…", role: .destructive) { confirmDelete = true }
-                    if let rule = state.editingRule, !rule.isOnce {
-                        Button(rule.active ? "Pause" : "Resume") {
-                            guard store.setActive(rule.id, !rule.active) else { return }
-                            state.reset()
-                            onClose?()
-                        }
-                    }
+            if scrolls { Rectangle().fill(Palette.line).frame(height: 1) }
+            VStack(spacing: 12) {
+                if let error = state.error {
+                    SheetError(text: error).accessibilityLabel("Couldn't save. \(error)")
                 }
-                Spacer()
-                Button("Cancel") { state.reset(); onClose?() }.keyboardShortcut(.cancelAction)
-                Button(buttonTitle) { state.save() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(Money.parse(state.amount, allowZero: state.editingEntry && state.category == Categories.start) == nil)
+                footer
             }
-            .controlSize(.large)
-            .padding(.horizontal, 24).padding(.vertical, 16)
+            .padding(.horizontal, 20).padding(.top, scrolls ? 14 : 0).padding(.bottom, 18)
         }
+        .foregroundStyle(Palette.ink)
         .background(Palette.bg)
         .confirmationDialog(deleteQuestion, isPresented: $confirmDelete) {
             Button(deleteTitle, role: .destructive) { performDelete() }
         } message: { Text(deleteMessage) }
-        .onChange(of: state.focusAmount) { _, _ in focus = .amount }
-        .onAppear { state.store = store; if state.mode == .new { focus = .amount } }
+        .onChange(of: state.focusAmount) { _, _ in amountFocused = true }
+        .onAppear {
+            state.store = store
+            if state.mode == .new { amountFocused = true }
+            DispatchQueue.main.async { opened = true }
+        }
     }
 
     private var maximumBodyHeight: CGFloat {
-        max(240, min(480, (NSScreen.main?.visibleFrame.height ?? 780) - 200))
+        max(240, min(500, (NSScreen.main?.visibleFrame.height ?? 780) - 220))
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            if state.mode != .new {
+                Button("\(deleteTitle)…", role: .destructive) { confirmDelete = true }
+                    .buttonStyle(SettingsButtonStyle(tone: .destructive, large: true))
+                if let rule = state.editingRule, !rule.isOnce {
+                    Button(rule.active ? "Pause" : "Resume") {
+                        if store.setActive(rule.id, !rule.active) { onClose?() }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Button("Cancel") { onClose?() }.keyboardShortcut(.cancelAction)
+            Button(buttonTitle, action: save)
+                .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(Money.parse(state.amount, allowZero: allowsZero) == nil)
+        }
+        .buttonStyle(SettingsButtonStyle(large: true))
     }
 
     private var fields: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                fieldLabel("Amount")
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(store.money.symbol).foregroundStyle(.secondary)
-                    TextField("Amount", text: $state.amount, prompt: Text(store.money.placeholder))
-                        .textFieldStyle(.plain)
-                        .monospacedDigit()
-                        .foregroundStyle(state.spent ? Color.primary : Palette.accent)
-                        .focused($focus, equals: .amount)
-                        .amountInput($state.amount, allowsSign: true)
-                        .onSubmit { focus = .label }
-                    Text(store.ledger.currency).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            amountCard
+            SheetCard {
+                SheetCategoryRow(income: !state.spent, category: state.category) {
+                    state.category = $0
+                    state.categoryTouched = true
                 }
-                .font(.system(size: 36, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(focus == .amount ? Palette.accent : Palette.line))
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                fieldLabel("Description")
-                TextField("Description", text: $state.label, prompt: Text(placeholder))
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.large)
-                    .focused($focus, equals: .label)
-                    .onSubmit { state.save() }
-            }
-
-            HStack(alignment: .top, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    fieldLabel(dateCaption)
-                    DatePicker(dateCaption, selection: $state.date, displayedComponents: .date)
-                        .labelsHidden().controlSize(.large)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 6) {
-                    fieldLabel("Category")
-                    Picker("Category", selection: Binding(get: { state.category }, set: {
-                        state.category = $0
-                        state.categoryTouched = true
-                    })) {
-                        if state.category == Categories.start { Text("Starting balance").tag(Optional(Categories.start)) }
-                        Text("None").tag(String?.none)
-                        Divider()
-                        ForEach(categories) { Label($0.name, systemImage: $0.symbol).tag(Optional($0.id)) }
-                    }
-                    .labelsHidden().pickerStyle(.menu).controlSize(.large)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if !state.editingEntry {
-                HStack(alignment: .top, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        fieldLabel("Repeat")
-                        Picker("Repeat", selection: $state.frequency) {
-                            ForEach(Frequency.allCases) { Text($0.cadence?.name ?? "Once").tag($0) }
-                        }
-                        .labelsHidden().pickerStyle(.menu).controlSize(.large)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                SettingsDivider(inset: 14)
+                SheetDayRow(title: dateCaption, date: $state.date)
+                if !state.editingEntry {
+                    SettingsDivider(inset: 14)
+                    SheetFrequencyRow(title: "Repeat", frequency: $state.frequency)
                     if state.frequency != .once {
-                        VStack(alignment: .leading, spacing: 6) {
-                            fieldLabel(state.editingRule != nil ? "Payments left" : "Number of payments")
-                            TextField(state.editingRule != nil ? "Payments left" : "Number of payments", text: $state.times, prompt: Text("No end"))
-                                .textFieldStyle(.roundedBorder).controlSize(.large).monospacedDigit()
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        SettingsDivider(inset: 14)
+                        SheetCountRow(title: state.editingRule != nil ? "Payments left" : "Number of payments", count: $state.times)
+                            .transition(.opacity)
                     }
                 }
             }
-
-            if state.mode == .new && state.frequency == .once && !state.isFuture {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(state.spent ? "I haven't paid this yet" : "I'm still waiting for this money", isOn: $state.awaiting)
-                        .toggleStyle(.checkbox)
-                    Text(state.awaiting ? "Waits in Overview until you confirm the real amount and date. Your balance doesn't change until then."
-                                        : state.spent ? "For a bill you owe but haven't paid." : "For money someone owes you, like a client payment or a refund.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } else if state.isPlanned && !state.editingEntry {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(state.spent ? "Confirm each payment" : "Confirm when money arrives",
-                           isOn: Binding(get: { state.confirm }, set: { state.confirm = $0; state.confirmTouched = true }))
-                        .toggleStyle(.checkbox)
-                    Text(state.confirm ? "Waits in Overview until you confirm the real amount and date." : "Counts automatically on its date.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if state.spent && state.frequency != .once && !state.editingEntry {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Show in Subscriptions", isOn: Binding(
-                        get: { state.subscription ?? (state.category == "subscriptions") },
-                        set: { state.subscription = $0 }))
-                        .toggleStyle(.checkbox)
-                    Text("Keep its category. This uses the same payment in Plan.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if state.mode == .new && !state.isPlanned {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Also save as a quick-add button", isOn: $state.savePreset).toggleStyle(.checkbox)
-                    Text("Use ⌘1 to ⌘9 for the first nine buttons.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let error = state.error {
-                Text(error).font(.callout).foregroundStyle(Palette.negative)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Couldn't save. \(error)")
-            }
+            if !state.editingEntry { choices }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(spring, value: state.frequency == .once)
+        .animation(spring, value: state.isPlanned)
     }
 
-    private func fieldLabel(_ text: String) -> some View {
-        Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+    /// The same shape as quick entry in Overview: a large amount, then what it was for.
+    private var amountCard: some View {
+        let invalid = state.error != nil
+        let focused = amountFocused || labelFocused
+        return VStack(spacing: 0) {
+            HStack(spacing: 3) {
+                Text(store.money.symbol)
+                    .font(.system(size: 25, weight: .semibold, design: .rounded))
+                    .foregroundStyle(state.spent ? Palette.muted : Palette.accent)
+                    .accessibilityHidden(true)
+                AmountField(text: $state.amount, focused: $amountFocused, size: 32, placeholder: store.money.placeholder,
+                            textColor: NSColor(state.spent ? Palette.ink : Palette.accent), showFocusRing: false) {
+                    if state.label.trimmed.isEmpty { labelFocused = true } else { save() }
+                }
+                .frame(height: 42)
+                Text(store.ledger.currency).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.muted)
+            }
+            .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 7)
+            Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 14)
+            TextField("Description", text: $state.label, prompt: Text(placeholder).foregroundStyle(Palette.placeholder))
+                .labelsHidden().textFieldStyle(.plain).font(.system(size: 14))
+                .focused($labelFocused)
+                .onSubmit(save)
+                .padding(.horizontal, 14).padding(.vertical, 11)
+        }
+        .modifier(SurfaceElevationModifier(
+            radius: 14,
+            borderColor: invalid ? Palette.negative : focused ? Palette.accent.opacity(0.78) : nil,
+            borderWidth: invalid || focused ? 1.25 : 1,
+            focusRingColor: invalid ? Palette.negative : focused ? Palette.accent : nil
+        ))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
+    }
+
+    private var choices: some View {
+        SheetCard {
+            if state.mode == .new && state.frequency == .once && !state.isFuture {
+                SheetToggleRow(title: state.spent ? "I haven't paid this yet" : "I'm still waiting for this money",
+                               note: state.awaiting ? "Waits in Overview until you confirm the real amount and date. Your balance doesn't change until then."
+                                   : state.spent ? "For a bill you owe but haven't paid." : "For money someone owes you, like a client payment or a refund.",
+                               isOn: $state.awaiting)
+            } else {
+                SheetToggleRow(title: state.spent ? "Confirm each payment" : "Confirm when money arrives",
+                               note: state.confirm ? "Waits in Overview until you confirm the real amount and date." : "Counts automatically on its date.",
+                               isOn: Binding(get: { state.confirm }, set: { state.confirm = $0; state.confirmTouched = true }))
+            }
+            if state.spent && state.frequency != .once {
+                SettingsDivider(inset: 14)
+                SheetToggleRow(title: "Show in Subscriptions", note: "It keeps its category, and stays the same payment in Plan.",
+                               isOn: Binding(get: { state.subscription ?? (state.category == "subscriptions") }, set: { state.subscription = $0 }))
+            }
+            if state.mode == .new && !state.isPlanned {
+                SettingsDivider(inset: 14)
+                SheetToggleRow(title: "Also save as a quick-add button", note: "⌘1 to ⌘9 trigger the first nine.", isOn: $state.savePreset)
+            }
+        }
+    }
+
+    private func save() {
+        guard !state.save() else { return }
+        // Take the cursor to what's missing.
+        if Money.parse(state.amount, allowZero: allowsZero) == nil { amountFocused = true } else if state.label.trimmed.isEmpty { labelFocused = true }
     }
 
     private var title: String {
@@ -502,13 +479,6 @@ struct EntryEditor: View {
         if state.frequency != .once { return "Add Repeating" }
         if state.waitsNow { return "Add to Waiting" }
         return state.isFuture ? (state.spent ? "Add Planned" : "Add Expected") : (state.spent ? "Add Spending" : "Add Money In")
-    }
-
-    private var hint: String? {
-        guard state.mode == .new else { return nil }
-        if state.frequency != .once { return "Leave the number of payments empty if it never ends." }
-        if state.isFuture { return "Shows in Plan until its date." }
-        return nil
     }
 
     private var deleteTitle: String {
@@ -540,7 +510,6 @@ struct EntryEditor: View {
         case .rule(let r): guard store.removeRule(r.id) else { return }
         case .new: break
         }
-        state.reset()
         onClose?()
     }
 }

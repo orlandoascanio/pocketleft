@@ -4,99 +4,115 @@ import SwiftUI
 struct SubscriptionEditor: View {
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var state: EditorState
     let existing: Rule?
     var suggestion: SubscriptionSuggestion? = nil
-    @State private var showOptions = false
     @FocusState private var nameFocused: Bool
+    @State private var amountFocused = false
+    /// The form fills in as the sheet opens, which shouldn't play as a change.
+    @State private var opened = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "repeat")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Palette.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Palette.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-                Text(existing == nil ? "New Subscription" : "Edit Subscription")
-                    .font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader(existing == nil ? "New subscription" : "Edit subscription", icon: { badge })
+                .padding(.bottom, 2)
+            priceCard
+            SheetCard {
+                SheetFrequencyRow(title: "Billing cycle", options: Frequency.allCases.filter { $0.cadence != nil }, frequency: $state.frequency)
+                SettingsDivider(inset: 14)
+                SheetDayRow(title: "Next renewal", date: $state.date)
+                SettingsDivider(inset: 14)
+                SheetCategoryRow(income: false, category: state.category) { state.category = $0 }
+                SettingsDivider(inset: 14)
+                SheetCountRow(title: "Renewals remaining", count: $state.times)
             }
-            field("Subscription name") {
-                TextField("Subscription name", text: $state.label, prompt: Text("e.g. Netflix"))
-                    .labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
-                    .focused($nameFocused)
-            }
-            Card {
-                VStack(spacing: 12) {
-                    HStack(alignment: .top, spacing: 24) {
-                        field("Price per renewal") {
-                            HStack(spacing: 6) {
-                                Text(store.money.symbol).foregroundStyle(.secondary)
-                                TextField("Price per renewal", text: $state.amount, prompt: Text(store.money.placeholder))
-                                    .labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
-                                    .monospacedDigit()
-                                    .amountInput($state.amount)
-                                Text(store.ledger.currency).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        field("Billing cycle") {
-                            Picker("Billing cycle", selection: $state.frequency) {
-                                ForEach(Frequency.allCases.filter { $0.cadence != nil }) { frequency in
-                                    Text(frequency.cadence?.name ?? frequency.name).tag(frequency)
-                                }
-                            }.labelsHidden().pickerStyle(.menu).controlSize(.large)
-                        }
-                    }
-                    Divider()
-                    HStack {
-                        Text("Next renewal").fontWeight(.medium)
-                        Spacer()
-                        DatePicker("Next renewal", selection: $state.date, displayedComponents: .date)
-                            .labelsHidden().controlSize(.large)
-                    }
-                }
-                .padding(8)
-            }
-            if let suggestion {
-                Text(suggestionNote(suggestion)).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            DisclosureGroup("More Options", isExpanded: $showOptions) {
-                options.padding(.top, 10)
-            }
-            SaveFailureView()
-            if let error = state.error {
-                Text(error).font(.callout).foregroundStyle(Palette.negative)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
+            if let suggestion { note(suggestionNote(suggestion), symbol: "clock.arrow.circlepath") }
             savingNotice
+            if store.saveError != nil { SaveFailureView() }
+            if let error = state.error { SheetError(text: error) }
             HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
-                Button(existing == nil ? "Add Subscription" : "Save Changes") {
-                    if state.save() { dismiss() }
-                }
-                .buttonStyle(.borderedProminent).tint(Palette.accent).keyboardShortcut(.defaultAction)
-                .disabled(state.label.trimmed.isEmpty || Money.parse(state.amount) == nil)
+                    .buttonStyle(SettingsButtonStyle(large: true)).keyboardShortcut(.cancelAction)
+                Button(existing == nil ? "Add Subscription" : "Save Changes", action: save)
+                    .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true)).keyboardShortcut(.defaultAction)
+                    .disabled(state.label.trimmed.isEmpty || Money.parse(state.amount) == nil)
             }
-            .controlSize(.large)
+            .padding(.top, 4)
         }
-        .padding(22)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
-        .presentationBackground(Palette.bg)
-        .background { Palette.bg.ignoresSafeArea() }
-        .tint(Palette.accent)
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 18)
+        .sheetSurface(width: 440)
         .onAppear {
             state.store = store
+            state.closesOnSave = true
             if let suggestion { state.startSubscription(from: suggestion, today: store.today) } else { state.startSubscription(existing) }
-            showOptions = !state.times.isEmpty || (existing != nil && state.category != "subscriptions")
             nameFocused = existing == nil && suggestion == nil
+            DispatchQueue.main.async { opened = true }
         }
+    }
+
+    /// Becomes the logo as soon as the name is one Pocket knows.
+    private var badge: some View {
+        let brand = BrandLogo.brand(for: state.label)
+        return ZStack {
+            if let brand {
+                SubscriptionBadge(label: state.label, color: brand.tint, size: 36).id(brand.slug)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+            } else {
+                SheetIcon(symbol: "repeat").transition(.opacity)
+            }
+        }
+        .animation(!opened ? nil : reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 1), value: brand?.slug)
+    }
+
+    private var priceCard: some View {
+        let focused = nameFocused || amountFocused
+        let invalid = state.error != nil
+        return VStack(spacing: 0) {
+            TextField("Subscription name", text: $state.label, prompt: Text("Name, like Netflix").foregroundStyle(Palette.placeholder))
+                .labelsHidden().textFieldStyle(.plain).font(.system(size: 15, weight: .medium))
+                .focused($nameFocused)
+                .onSubmit { if Money.parse(state.amount) == nil { amountFocused = true } else { save() } }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+            Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 14)
+            HStack(spacing: 3) {
+                Text(store.money.symbol)
+                    .font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(Palette.muted)
+                    .accessibilityHidden(true)
+                AmountField(text: $state.amount, focused: $amountFocused, size: 28, placeholder: store.money.placeholder,
+                            textColor: NSColor(Palette.ink), showFocusRing: false, allowsSign: false,
+                            accessibilityLabel: "Price per renewal",
+                            accessibilityHelp: "Enter the price of one renewal. Return saves the subscription.") {
+                    if state.label.trimmed.isEmpty { nameFocused = true } else { save() }
+                }
+                .frame(height: 38)
+                Text("\(store.ledger.currency) per renewal").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.muted)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 7)
+        }
+        .modifier(SurfaceElevationModifier(
+            radius: 14,
+            borderColor: invalid ? Palette.negative : focused ? Palette.accent.opacity(0.78) : nil,
+            borderWidth: invalid || focused ? 1.25 : 1,
+            focusRingColor: invalid ? Palette.negative : focused ? Palette.accent : nil
+        ))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
+    }
+
+    private func save() {
+        if state.save() { dismiss() }
+    }
+
+    private func note(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(Palette.accent)
+        }
+        .font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4)
     }
 
     private func suggestionNote(_ suggestion: SubscriptionSuggestion) -> String {
@@ -109,48 +125,13 @@ struct SubscriptionEditor: View {
         let charges = state.subscriptionChargesOnSave
         if let first = charges.first {
             let price = store.money.string(abs(first.cents))
-            Label {
-                if charges.count > 1 {
-                    Text("Saving will record \(charges.count) payments of \(price) each in History.")
-                } else if first.day == store.today {
-                    Text("Saving will record \(price) in History today.")
-                } else {
-                    Text("Saving will record \(price) in History for \(first.day.localDate.formatted(.dateTime.month(.abbreviated).day().year())).")
-                }
-            } icon: {
-                Image(systemName: "info.circle").foregroundStyle(Palette.accent)
-            }
-            .font(.callout)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var options: some View {
-        HStack(alignment: .top, spacing: 24) {
-            field("Category") {
-                Picker("Category", selection: $state.category) {
-                    Text("None").tag(String?.none)
-                    if let category = state.category,
-                       !Categories.spending.contains(where: { $0.id == category }) {
-                        Text(category).tag(Optional(category))
-                    }
-                    Divider()
-                    ForEach(Categories.spending) { Label($0.name, systemImage: $0.symbol).tag(Optional($0.id)) }
-                }.labelsHidden().pickerStyle(.menu)
-            }
-            field("Renewals remaining") {
-                TextField("Renewals remaining", text: $state.times, prompt: Text("No end"))
-                    .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
+            if charges.count > 1 {
+                note("Saving will record \(charges.count) payments of \(price) each in History.", symbol: "info.circle")
+            } else if first.day == store.today {
+                note("Saving will record \(price) in History today.", symbol: "info.circle")
+            } else {
+                note("Saving will record \(price) in History for \(first.day.localDate.formatted(.dateTime.month(.abbreviated).day().year())).", symbol: "info.circle")
             }
         }
-    }
-
-    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

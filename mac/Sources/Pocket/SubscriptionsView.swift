@@ -9,6 +9,7 @@ struct SubscriptionsView: View {
     @State private var crossedOff: Set<UUID> = []
     @State private var stopping: Rule?
     @State private var editingReminders: RenewalReminderTarget?
+    @State private var othersOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -51,23 +52,7 @@ struct SubscriptionsView: View {
                 }
                 reminders
                 if !otherRepeating.isEmpty {
-                    DisclosureGroup {
-                        Card {
-                            ForEach(otherRepeating) { rule in
-                                HStack {
-                                    MoneyRow(category: rule.category, title: rule.label, note: rule.cadence.name,
-                                             cents: rule.cents, dimmed: !rule.active)
-                                    Button("Include") { store.setSubscription(rule.id, true) }
-                                        .help("Show \(rule.label) in Subscriptions without changing its category")
-                                        .accessibilityLabel("Include \(rule.label) in Subscriptions")
-                                        .padding(.trailing, 8)
-                                }
-                            }
-                        }.padding(.top, 8)
-                    } label: {
-                        Text("Add from repeating payments (\(otherRepeating.count))")
-                            .font(.callout.weight(.medium))
-                    }
+                    others(otherRepeating)
                 }
             }
             .frame(maxWidth: 760)
@@ -110,13 +95,47 @@ struct SubscriptionsView: View {
     private var addButton: some View {
         Button { onEdit(EditTarget(kind: .subscription(nil))) } label: {
             Label("Add Subscription", systemImage: "plus")
-        }.buttonStyle(.borderedProminent).controlSize(.large)
+        }.buttonStyle(SettingsButtonStyle(tone: .prominent, large: true))
             .disabled(store.loadError != nil)
     }
 
     private func crossOff(_ ids: Set<UUID>, _ on: Bool) {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
             if on { crossedOff.formUnion(ids) } else { crossedOff.subtract(ids) }
+        }
+    }
+
+    /// Repeating payments that could count as subscriptions. Opens like All schedules in Plan.
+    private func others(_ rules: [Rule]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) { othersOpen.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text("Other repeating payments").font(.display(17, .semibold))
+                    Text("\(rules.count)").font(.callout).foregroundStyle(Palette.muted).monospacedDigit()
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.muted)
+                        .rotationEffect(.degrees(othersOpen ? 90 : 0))
+                    Spacer(minLength: 8)
+                }
+                .padding(.vertical, 3).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(othersOpen ? "Hide repeating payments" : "Count one of these as a subscription")
+            .accessibilityValue(othersOpen ? "Expanded" : "Collapsed")
+            if othersOpen {
+                Card {
+                    ForEach(rules) { rule in
+                        HStack(spacing: 4) {
+                            MoneyRow(category: rule.category, title: rule.label, note: rule.cadence.name, cents: rule.cents, dimmed: !rule.active)
+                            Button("Include") { store.setSubscription(rule.id, true) }
+                                .buttonStyle(SettingsButtonStyle(tone: .accent))
+                                .help("Show \(rule.label) in Subscriptions without changing its category")
+                                .accessibilityLabel("Include \(rule.label) in Subscriptions")
+                                .padding(.trailing, 8)
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
         }
     }
 
@@ -139,14 +158,15 @@ struct SubscriptionsView: View {
                             if let rule = suggestion.rule { store.setSubscription(rule.id, true) }
                             else { onEdit(EditTarget(kind: .subscriptionFrom(suggestion))) }
                         } label: {
-                            Text(suggestion.rule == nil ? "Add…" : "Include").frame(minWidth: 48)
+                            Text(suggestion.rule == nil ? "Add…" : "Include").frame(minWidth: 44)
                         }
+                        .buttonStyle(SettingsButtonStyle(tone: .accent))
                         .accessibilityLabel("\(suggestion.rule == nil ? "Add" : "Include") \(suggestion.label) in Subscriptions")
                         .disabled(store.loadError != nil)
                         Button { store.hideSuggestion(suggestion) } label: {
-                            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle())
+                            Image(systemName: "xmark").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Palette.muted)
                         }
-                        .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                        .buttonStyle(RoundButtonStyle(size: 24))
                         .help("Hide until you pay for it again")
                         .accessibilityLabel("Hide \(suggestion.label)")
                     }
@@ -199,7 +219,7 @@ struct SubscriptionsView: View {
             HStack(spacing: 12) {
                 CategoryIcon(category: nil, cents: -1, symbol: "bell")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Remind me before renewals")
+                    Text("Remind me before renewals").font(.system(size: 13.5, weight: .medium))
                     if store.subscriptionReminders {
                         Text(store.reminderMessage ?? "\(store.renewalReminders.defaults.count) per renewal by default")
                             .font(.caption).foregroundStyle(Palette.muted)
@@ -209,11 +229,12 @@ struct SubscriptionsView: View {
                 Spacer(minLength: 8)
                 if store.subscriptionReminders {
                     Button("Defaults…") { editingReminders = .defaults }
+                        .buttonStyle(SettingsButtonStyle())
                         .accessibilityLabel("Change default renewal reminders")
                 }
                 Toggle("Remind me before renewals", isOn: $store.subscriptionReminders)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.switch).controlSize(.small)
             }
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
@@ -259,7 +280,10 @@ struct SubscriptionRow: View {
             .buttonStyle(.plain)
             .accessibilityHint(rule.active ? "Shows renewal dates" : "Edits this subscription")
             .contextMenu { managementActions }
-            .popover(isPresented: $showingRenewal, arrowEdge: .bottom) { details }
+            .popover(isPresented: $showingRenewal, arrowEdge: .bottom) {
+                SubscriptionDetails(rule: rule, color: color, onReminders: { showingRenewal = false; onReminders() },
+                                    onEdit: { showingRenewal = false; onEdit() })
+            }
             Menu {
                 managementActions
             } label: {
@@ -337,56 +361,54 @@ struct SubscriptionRow: View {
         default: return "In \(Int((Double(days) / 30.44).rounded())) months"
         }
     }
+}
 
-    private var details: some View {
+/// One subscription up close: what it charges next, and what it has cost so far.
+struct SubscriptionDetails: View {
+    @EnvironmentObject private var store: Store
+    let rule: Rule
+    let color: Color
+    let onReminders: () -> Void
+    let onEdit: () -> Void
+
+    var body: some View {
         let later = (1...3).filter { n in rule.remaining.map { n < $0 } ?? true }.map { rule.occurrence(rule.posted + $0) }
         let logged = store.ledger.entries.filter { $0.ruleID == rule.id && $0.cents < 0 }
-        return VStack(alignment: .leading, spacing: 12) {
-            Text(rule.label).font(.headline)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(rule.next < store.today ? "Overdue payment" : "Next renewal")
-                    .font(.caption).foregroundStyle(Palette.muted)
-                charge(on: rule.next, cents: rule.cents)
+        return VStack(spacing: 14) {
+            PopoverHeader(title: rule.label, note: (rule.next < store.today ? "Overdue since " : "Renews ") + short(rule.next), cents: rule.cents) {
+                SubscriptionBadge(label: rule.label, color: color)
             }
-            if !later.isEmpty {
-                Divider()
-                Text("After that").font(.caption).foregroundStyle(Palette.muted)
-                ForEach(later, id: \.self) { charge(on: $0, cents: rule.cents) }
-            }
-            if !logged.isEmpty {
-                Divider()
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("Logged so far, \(logged.count) \(logged.count == 1 ? "payment" : "payments")")
-                    Spacer(minLength: 0)
-                    Text(store.money.string(logged.reduce(0) { $0 + $1.cents })).monospacedDigit().fixedSize()
+            if !later.isEmpty || !logged.isEmpty {
+                PopoverRows {
+                    ForEach(Array(later.enumerated()), id: \.element) { index, day in
+                        if index > 0 { PopoverDivider() }
+                        charge(index == 0 ? "Then \(short(day))" : short(day), rule.cents)
+                    }
+                    if !logged.isEmpty {
+                        if !later.isEmpty { PopoverDivider() }
+                        charge("Paid so far, \(logged.count) \(logged.count == 1 ? "time" : "times")", logged.reduce(0) { $0 + $1.cents })
+                    }
                 }
-                .accessibilityElement(children: .combine)
             }
-            Divider()
-            HStack {
-                Button("Reminders…") {
-                    showingRenewal = false
-                    onReminders()
-                }
-                Spacer()
-                Button("Edit…") {
-                    showingRenewal = false
-                    onEdit()
-                }
-                .accessibilityLabel("Edit subscription")
+            HStack(spacing: 8) {
+                Button("Reminders…", action: onReminders)
+                Button("Edit…", action: onEdit).accessibilityLabel("Edit subscription")
             }
+            .buttonStyle(WideButtonStyle())
         }
+        .foregroundStyle(Palette.ink)
         .padding(16)
-        .frame(width: 320)
+        .frame(width: 300)
+        .presentationBackground(Palette.surface)
     }
 
-    private func charge(on day: Day, cents: Cents) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(day.localDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Text(store.money.string(cents, signed: true)).monospacedDigit().fixedSize()
-        }
-        .accessibilityElement(children: .combine)
+    private func short(_ day: Day) -> String {
+        day.localDate.formatted(day.yearMonth.year == store.today.yearMonth.year ? .dateTime.weekday(.abbreviated).month(.abbreviated).day()
+                                                                                 : .dateTime.month(.abbreviated).day().year())
+    }
+
+    private func charge(_ title: String, _ cents: Cents) -> some View {
+        PopoverRow(title: title) { Text(store.money.string(cents, signed: true)).fontWeight(.medium).monospacedDigit() }
+            .accessibilityElement(children: .combine)
     }
 }

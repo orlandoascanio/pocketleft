@@ -73,7 +73,7 @@ struct RenewalReminderEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var drafts: [Draft]
     @State private var reminderRowsHeight: CGFloat = 1
-    @State private var removingReminder: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let target: RenewalReminderTarget
 
     init(target: RenewalReminderTarget, reminders: [RenewalReminder]) {
@@ -95,175 +95,121 @@ struct RenewalReminderEditor: View {
         let dates = rule.map { rule in reminders.compactMap { $0.date(for: rule.next) } } ?? []
         let duplicates = Set(reminders).count < reminders.count || Set(dates).count < dates.count
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "bell.badge")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Palette.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(rule.map { "Reminders for \($0.label)" } ?? "Default renewal reminders")
-                        .font(.title3.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    if let rule {
-                        Text("Next renewal \(rule.next.localDate.formatted(.dateTime.month(.abbreviated).day().year()))")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
+            SheetHeader(rule.map { "Reminders for \($0.label)" } ?? "Default renewal reminders",
+                        note: rule.map { "Next renewal \($0.next.localDate.formatted(.dateTime.month(.abbreviated).day().year()))" }
+                            ?? "For every subscription without its own", icon: {
+                if let rule, let brand = BrandLogo.brand(for: rule.label) {
+                    SubscriptionBadge(label: rule.label, color: brand.tint, size: 36)
+                } else {
+                    SheetIcon(symbol: "bell.badge")
                 }
+            })
+            .padding(.bottom, 2)
+            SheetCard {
+                if drafts.isEmpty {
+                    Text("No reminders. This subscription renews quietly.")
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 14).padding(.vertical, 13)
+                } else {
+                    ScrollView {
+                        reminderRows.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
+                            if $0 > 0 { reminderRowsHeight = $0 }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: min(reminderRowsHeight, 290))
+                }
+                SettingsDivider(inset: 0)
+                Button(action: addReminder) {
+                    Label("Add Reminder", systemImage: "plus")
+                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RowButtonStyle())
             }
             if !store.subscriptionReminders {
-                Text("Turn on renewal reminders in Subscriptions to receive these.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Label("Renewal reminders are off. Turn them on in Subscriptions to get these.", systemImage: "bell.slash")
+                    .font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
             }
-            if drafts.isEmpty {
-                Text("No reminders").foregroundStyle(.secondary)
-            } else {
-                ScrollView {
-                    reminderRows.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
-                        if $0 > 0 { reminderRowsHeight = $0 }
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(reminderRowsHeight, 246))
-            }
-            Button(action: addReminder) {
-                Label("Add Reminder", systemImage: "plus.circle.fill")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Palette.accent)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(Palette.accent.opacity(0.10), in: Capsule())
-            }.buttonStyle(.plain)
-            if duplicates {
-                Text("Give each reminder a different time.").font(.callout).foregroundStyle(Palette.negative)
-            }
-            Divider()
+            if duplicates { SheetError(text: "Give each reminder a different time.") }
             HStack(spacing: 8) {
                 if let rule, store.renewalReminders.subscriptions[rule.id] != nil {
-                    Button("Use Default", systemImage: "arrow.uturn.backward") {
+                    Button("Use Default") {
                         store.setRenewalReminders(nil, for: rule.id)
                         dismiss()
                     }
-                    .buttonStyle(.borderless)
+                    .help("Go back to the reminders every other subscription uses")
                 }
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
                     store.setRenewalReminders(reminders, for: rule?.id)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Palette.accent)
+                .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true))
                 .keyboardShortcut(.defaultAction)
                 .disabled(reminders.count != drafts.count || duplicates || (target != .defaults && rule == nil))
             }
-            .controlSize(.large)
+            .buttonStyle(SettingsButtonStyle(large: true))
+            .padding(.top, 4)
         }
-        .padding(20)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
-        .presentationBackground(Palette.bg)
-        .background { Palette.bg.ignoresSafeArea() }
-        .tint(Palette.accent)
-        .alert("Remove this reminder?", isPresented: Binding(
-            get: { removingReminder != nil }, set: { if !$0 { removingReminder = nil } }
-        ), presenting: removingReminder) { id in
-            Button("Cancel", role: .cancel) {}
-            Button("Remove Reminder", role: .destructive) { drafts.removeAll { $0.id == id } }
-        } message: { _ in
-            Text("The notification will be removed when you save.")
-        }
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 18)
+        .sheetSurface(width: 440)
     }
 
     private var reminderRows: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             ForEach($drafts) { $draft in
+                if draft.id != drafts.first?.id { SettingsDivider(inset: 14) }
                 reminderRow($draft)
             }
         }
-        .padding(2)
     }
 
+    /// Reads as a sentence: "3 days before at 10:00 AM". The words in the middle choose the kind of reminder.
     private func reminderRow(_ draft: Binding<Draft>) -> some View {
-        let showMethod = canUseExactDate || draft.wrappedValue.savedHours != nil || draft.wrappedValue.method == .date
         let renewal = rule?.next
         let now = Date()
-        let time = draft.wrappedValue.reminder(for: renewal, now: now)
-        return VStack(alignment: .leading, spacing: 6) {
-            if showMethod || canRemove {
-                HStack {
-                    if showMethod {
-                        Picker("Reminder type", selection: draft.method) {
-                            Text(Method.days.rawValue).tag(Method.days)
-                            if canUseExactDate || draft.wrappedValue.method == .date {
-                                Text(Method.date.rawValue).tag(Method.date)
-                            }
-                            if draft.wrappedValue.savedHours != nil {
-                                Text(Method.savedHours.rawValue).tag(Method.savedHours)
-                            }
-                        }.labelsHidden().fixedSize()
-                    }
-                    Spacer()
-                    if canRemove {
-                        Button(role: .destructive) {
-                            removingReminder = draft.wrappedValue.id
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Palette.negative)
-                        }
-                        .buttonStyle(RoundButtonStyle(size: 30))
-                        .accessibilityLabel("Remove reminder…")
-                        .help("Remove this reminder")
-                    }
-                }
-            }
-            switch draft.wrappedValue.method {
-            case .days:
-                HStack {
-                    TextField("Days before renewal", text: draft.days)
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 48)
-                    Text("days before")
-                    Spacer()
+        let reminder = draft.wrappedValue.reminder(for: renewal, now: now)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
+                switch draft.wrappedValue.method {
+                case .days:
+                    DaysField(days: draft.days, invalid: reminder == nil)
+                    methodMenu(draft)
+                    Text("at").foregroundStyle(Palette.muted)
                     DatePicker("At", selection: draft.time, displayedComponents: .hourAndMinute)
-                        .datePickerStyle(.field)
+                        .datePickerStyle(.field).labelsHidden()
+                case .date:
+                    methodMenu(draft)
+                    DatePicker("Date and time", selection: draft.exact, displayedComponents: [.date, .hourAndMinute])
+                        .datePickerStyle(.field).labelsHidden()
+                case .savedHours:
+                    if let timing = draft.wrappedValue.savedHours { Text("\(timing.amount)").monospacedDigit() }
+                    methodMenu(draft)
                 }
-                if time == nil {
-                    Text("Enter 1 to 365 days.").font(.caption).foregroundStyle(Palette.negative)
-                }
-            case .date:
-                DatePicker("Date and time", selection: draft.exact, displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.field)
-                Text(time == nil
-                     ? "Choose a future time before the next renewal date."
-                     : "One-time reminder for this renewal.")
-                    .font(.caption).foregroundStyle(.secondary)
-            case .savedHours:
-                if let timing = draft.wrappedValue.savedHours {
-                    Text("\(timing.amount) hours before renewal")
-                }
-            }
-            if let time, case .relative = time, let renewal, let date = time.date(for: renewal) {
-                let upcoming = date > now
-                Label {
-                    if upcoming {
-                        Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
-                    } else {
-                        Text("The reminder time for this renewal has passed.")
+                Spacer(minLength: 4)
+                if canRemove {
+                    // Nothing is lost until Save, so this needs no confirmation.
+                    Button {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+                            drafts.removeAll { $0.id == draft.wrappedValue.id }
+                        }
+                    } label: {
+                        Image(systemName: "trash").font(.system(size: 12, weight: .medium))
                     }
-                } icon: {
-                    Image(systemName: upcoming ? "bell" : "clock")
+                    .buttonStyle(TrashIconButtonStyle())
+                    .accessibilityLabel("Remove reminder")
+                    .help("Remove this reminder")
                 }
-                .font(.caption).foregroundStyle(.secondary)
             }
+            .font(.system(size: 13))
+            .frame(minHeight: 28)
+            caption(draft.wrappedValue.method, reminder: reminder, renewal: renewal, now: now)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Palette.chip.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line))
+        .padding(.leading, 14).padding(.trailing, 9).padding(.vertical, 9)
         .onChange(of: draft.wrappedValue.method) { _, current in
             let now = Date()
             guard current == .date, let rule,
@@ -275,10 +221,65 @@ struct RenewalReminderEditor: View {
         }
     }
 
+    @ViewBuilder private func methodMenu(_ draft: Binding<Draft>) -> some View {
+        let value = draft.wrappedValue
+        let days = Int(value.days.trimmed) == 1 ? "day before" : "days before"
+        let hours = value.savedHours?.amount == 1 ? "hour before" : "hours before"
+        let title = switch value.method { case .days: days; case .date: "On a date"; case .savedHours: hours }
+        if canUseExactDate || value.savedHours != nil || value.method == .date {
+            Menu {
+                Picker("Reminder type", selection: draft.method) {
+                    Text(Method.days.rawValue).tag(Method.days)
+                    if canUseExactDate || value.method == .date { Text(Method.date.rawValue).tag(Method.date) }
+                    if value.savedHours != nil { Text(Method.savedHours.rawValue).tag(Method.savedHours) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            } label: {
+                SheetMenuLabel(title: title)
+            }
+            .sheetMenu()
+            .accessibilityLabel("Reminder type: \(value.method.rawValue)")
+        } else {
+            Text(title)
+        }
+    }
+
+    /// When it will arrive, or what to fix.
+    @ViewBuilder private func caption(_ method: Method, reminder: RenewalReminder?, renewal: Day?, now: Date) -> some View {
+        Group {
+            if method == .days && reminder == nil {
+                Text("Enter 1 to 365 days.").foregroundStyle(Palette.negative)
+            } else if method == .date {
+                Text(reminder == nil ? "Choose a future time before the next renewal date." : "One-time reminder for this renewal.")
+                    .foregroundStyle(reminder == nil ? Palette.negative : Palette.muted)
+            } else if let reminder, let renewal, let date = reminder.date(for: renewal) {
+                Text(date > now ? "Next one \(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))"
+                                : "The time for this renewal has passed. It starts with the next one.")
+                    .foregroundStyle(Palette.muted)
+            }
+        }
+        .font(.system(size: 11.5))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func addReminder() {
         let used = Set(drafts.filter { $0.method == .days }.compactMap { Int($0.days) })
         let defaultDays = RenewalReminderTiming().amount
         let next = (defaultDays...365).first { !used.contains($0) } ?? 1
-        drafts.append(Draft(days: next))
+        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) { drafts.append(Draft(days: next)) }
+    }
+}
+
+private struct DaysField: View {
+    @Binding var days: String
+    let invalid: Bool
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Days before renewal", text: $days)
+            .labelsHidden().monospacedDigit().multilineTextAlignment(.center)
+            .focused($focused)
+            .sheetField(focused: focused, invalid: invalid)
+            .frame(width: 44)
     }
 }

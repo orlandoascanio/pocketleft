@@ -14,8 +14,19 @@ enum Palette {
     static let surface = adaptive(light: .white, dark: NSColor(red: 0.16, green: 0.16, blue: 0.16, alpha: 1))
     static let chip = adaptive(light: NSColor(red: 0.925, green: 0.922, blue: 0.902, alpha: 1),
                                dark: NSColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1))
-    static let line = adaptive(light: NSColor(red: 0.894, green: 0.886, blue: 0.863, alpha: 1),
-                               dark: NSColor(red: 0.173, green: 0.173, blue: 0.169, alpha: 1))
+    /// Dividers and outlines: as strong in a dark card as in a white one, and 3:1 when macOS is set to increase contrast.
+    static let lineNS = NSColor(name: nil) {
+        lineColor(for: $0.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]))
+    }
+    static func lineColor(for appearance: NSAppearance.Name?) -> NSColor {
+        switch appearance {
+        case .darkAqua: NSColor(red: 0.240, green: 0.238, blue: 0.234, alpha: 1)
+        case .accessibilityHighContrastAqua: NSColor(red: 0.54, green: 0.53, blue: 0.51, alpha: 1)
+        case .accessibilityHighContrastDarkAqua: NSColor(red: 0.50, green: 0.495, blue: 0.485, alpha: 1)
+        default: NSColor(red: 0.894, green: 0.886, blue: 0.863, alpha: 1)
+        }
+    }
+    static let line = Color(nsColor: lineNS)
     /// Main text on a solid background in a popover, where `Color.primary` is washed out to suit the system's gray material.
     static let ink = adaptive(light: NSColor(white: 0.13, alpha: 1), dark: NSColor(white: 0.93, alpha: 1))
     /// Secondary text calibrated for >= 4.5:1 contrast on both `bg` and `surface`.
@@ -32,6 +43,8 @@ enum Palette {
                                       dark: NSColor(red: 0.435, green: 0.71, blue: 0.58, alpha: 1))
     static let onAccent = adaptive(light: .white,
                                    dark: NSColor(red: 0.06, green: 0.12, blue: 0.09, alpha: 1))
+    /// A main button that can't be used yet. Dimming the accent instead left its dark label unreadable in dark mode.
+    static let disabled = Color.primary.opacity(0.08)
     static let negativeNS = adaptiveNS(light: NSColor(red: 0.76, green: 0.21, blue: 0.17, alpha: 1),
                                        dark: NSColor(red: 1, green: 0.42, blue: 0.37, alpha: 1))
     static let negative = Color(nsColor: negativeNS)

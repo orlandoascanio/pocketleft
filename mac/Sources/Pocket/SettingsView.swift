@@ -35,9 +35,6 @@ struct SettingsView: View {
 
                 if store.saveError != nil {
                     SaveFailureView()
-                        .padding(14)
-                        .background(Palette.negative.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.negative.opacity(0.2)))
                 }
 
                 SyncSection()
@@ -545,28 +542,31 @@ struct SettingsDivider: View {
 struct SettingsButtonStyle: ButtonStyle {
     enum Tone { case neutral, accent, prominent, destructive }
     var tone: Tone = .neutral
+    /// The buttons that finish a sheet.
+    var large = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Label(configuration: configuration, tone: tone)
+        Label(configuration: configuration, tone: tone, large: large)
     }
 
     private struct Label: View {
         let configuration: Configuration
         let tone: Tone
+        let large: Bool
         @State private var hover = false
         @Environment(\.isEnabled) private var enabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: large ? 9 : 8, style: .continuous)
             configuration.label
-                .font(.system(size: 12.5, weight: tone == .prominent ? .semibold : .medium))
+                .font(.system(size: large ? 13 : 12.5, weight: tone == .prominent ? .semibold : .medium))
                 .foregroundStyle(foreground)
-                .padding(.horizontal, 11)
-                .frame(height: 28)
+                .padding(.horizontal, large ? 15 : 11)
+                .frame(height: large ? 34 : 28)
                 .background(shape.fill(background))
                 .contentShape(shape)
-                .opacity(enabled ? 1 : 0.42)
+                .opacity(enabled || tone == .prominent ? 1 : 0.42)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
                 .onHover { hover = $0 }
@@ -576,7 +576,7 @@ struct SettingsButtonStyle: ButtonStyle {
             switch tone {
             case .neutral: Palette.ink
             case .accent: Palette.accent
-            case .prominent: Palette.onAccent
+            case .prominent: enabled ? Palette.onAccent : Palette.muted
             case .destructive: Palette.negative
             }
         }
@@ -588,7 +588,7 @@ struct SettingsButtonStyle: ButtonStyle {
             case .accent:
                 Palette.accent.opacity(configuration.isPressed ? 0.18 : hover ? 0.14 : 0.095)
             case .prominent:
-                Palette.accent.opacity(configuration.isPressed ? 0.82 : hover ? 0.92 : 1)
+                enabled ? Palette.accent.opacity(configuration.isPressed ? 0.82 : hover ? 0.92 : 1) : Palette.disabled
             case .destructive:
                 Palette.negative.opacity(configuration.isPressed ? 0.18 : hover ? 0.14 : 0.09)
             }
@@ -873,7 +873,7 @@ struct PresetRow: View {
     }
 }
 
-private struct TrashIconButtonStyle: ButtonStyle {
+struct TrashIconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
     private struct Label: View {
         let configuration: Configuration

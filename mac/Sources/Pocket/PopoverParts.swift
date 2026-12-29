@@ -157,13 +157,13 @@ struct WideButtonStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
             configuration.label
                 .font(.system(size: 13, weight: prominent ? .semibold : .medium)).lineLimit(1)
-                .foregroundStyle(prominent ? Palette.onAccent : Palette.ink)
+                .foregroundStyle(!prominent ? Palette.ink : enabled ? Palette.onAccent : Palette.muted)
                 .frame(maxWidth: .infinity).frame(height: prominent ? 36 : 32)
                 .background {
-                    shape.fill(prominent ? Palette.accent : Color.primary.opacity(0.06))
+                    shape.fill(!prominent ? Color.primary.opacity(0.06) : enabled ? Palette.accent : Palette.disabled)
                     shape.fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hover ? 0.05 : 0))
                 }
-                .opacity(enabled ? 1 : 0.4)
+                .opacity(enabled || prominent ? 1 : 0.4)
                 .contentShape(shape)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
                 .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0), value: configuration.isPressed)

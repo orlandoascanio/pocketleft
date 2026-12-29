@@ -51,9 +51,17 @@ struct CategoryPicker: View {
         Picker("Category", selection: Binding(get: { category }, set: onPick)) {
             Text("None").tag(String?.none)
             Divider()
-            ForEach(income ? Categories.income : Categories.spending) { Label($0.name, systemImage: $0.symbol).tag(Optional($0.id)) }
+            // A starting balance, or a category from another version of Pocket, stays selectable while it's the current one.
+            if let category, !choices.contains(where: { $0.id == category }) { Text(Self.name(category)).tag(Optional(category)) }
+            ForEach(choices) { Label($0.name, systemImage: $0.symbol).tag(Optional($0.id)) }
         }
         .labelsHidden()
+    }
+
+    private var choices: [PocketCore.Category] { income ? Categories.income : Categories.spending }
+
+    static func name(_ id: String?) -> String {
+        id == Categories.start ? "Starting balance" : Categories.find(id)?.name ?? id ?? "None"
     }
 }
 
@@ -157,10 +165,11 @@ struct SurfaceElevationModifier: ViewModifier {
     var borderWidth: CGFloat = 1
     var focusRingColor: Color? = nil
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let stroke = borderColor ?? (colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07))
+        let stroke = borderColor ?? (contrast == .increased ? Palette.line : colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07))
         content
             .background(Palette.surface, in: shape)
             .overlay(shape.strokeBorder(stroke, lineWidth: borderWidth))
@@ -362,17 +371,23 @@ struct SaveFailureView: View {
                     .font(.callout.weight(.semibold))
                 Text(store.loadError == nil ? "Your saved balance is unchanged. Try the action again."
                      : "Your file is preserved. Restore a backup in Settings, or repair the file and try opening it again.")
-                    .font(.caption)
-                Text(error).font(.caption).textSelection(.enabled)
+                    .font(.system(size: 12)).foregroundStyle(Palette.ink)
+                Text(error).font(.system(size: 11.5)).foregroundStyle(Palette.muted).textSelection(.enabled)
                 if store.loadError != nil {
-                    HStack {
+                    HStack(spacing: 8) {
                         Button("Show Data in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.fileURL]) }
                         Button("Try Again") { store.retryLoadingData() }
                     }
+                    .buttonStyle(SettingsButtonStyle())
+                    .padding(.top, 4)
                 }
             }
             .foregroundStyle(Palette.negative)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.negative.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Palette.negative.opacity(0.2)))
             .accessibilityElement(children: .contain)
         }
     }
@@ -387,8 +402,8 @@ struct SharePromptView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Label("Know someone who'd like Pocket?", systemImage: "heart").font(.callout).lineLimit(2)
                 Spacer(minLength: 0)
-                Button("Not now") { store.dismissSharePrompt() }.buttonStyle(.link).foregroundStyle(.secondary).fixedSize()
-                Button("Share…") { store.shareFromPrompt() }.buttonStyle(.link).fixedSize()
+                Button("Not now") { store.dismissSharePrompt() }.buttonStyle(AccentLinkButtonStyle(color: Palette.muted)).fixedSize()
+                Button("Share…") { store.shareFromPrompt() }.buttonStyle(AccentLinkButtonStyle()).fixedSize()
             }
             .foregroundStyle(Palette.accent)
             .padding(.horizontal, 12).padding(.vertical, 9)
@@ -618,20 +633,19 @@ struct AccentButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.onAccent)
+                .foregroundStyle(enabled ? Palette.onAccent : Palette.muted)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Palette.accent)
+                        .fill(enabled ? Palette.accent : Palette.disabled)
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(Color.black.opacity(configuration.isPressed ? 0.14 : hover ? 0.07 : 0))
                         )
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .opacity(enabled ? 1 : 0.45)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
                 .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0), value: configuration.isPressed)
                 .onHover { hover = $0 }
@@ -641,17 +655,20 @@ struct AccentButtonStyle: ButtonStyle {
 
 /// Text action styled in Pocket's accent color instead of system blue.
 struct AccentLinkButtonStyle: ButtonStyle {
+    var color = Palette.accent
     func makeBody(configuration: Configuration) -> some View {
-        AccentLinkLabel(configuration: configuration)
+        AccentLinkLabel(configuration: configuration, color: color)
     }
     private struct AccentLinkLabel: View {
         let configuration: Configuration
+        let color: Color
+        @Environment(\.isEnabled) private var enabled
         @State private var hover = false
         var body: some View {
             configuration.label
                 .font(.callout.weight(.medium))
-                .foregroundStyle(Palette.accent)
-                .underline(hover, color: Palette.accent)
+                .foregroundStyle(enabled ? color : Palette.muted.opacity(0.6))
+                .underline(hover && enabled, color: color)
                 .opacity(configuration.isPressed ? 0.72 : 1)
                 .contentShape(Rectangle())
                 .onHover { hover = $0 }

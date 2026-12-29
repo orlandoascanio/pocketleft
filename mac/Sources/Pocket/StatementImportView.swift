@@ -50,6 +50,7 @@ struct StatementImportSheet: View {
     @State private var failure: String?
     @State private var excluded: Set<Int> = []
     @State private var error: String?
+    @State private var listHeight: CGFloat = 300
 
     private static let localeDayFirst: Bool = {
         let pattern = DateFormatter.dateFormat(fromTemplate: "Md", options: 0, locale: .current) ?? "M/d"
@@ -60,24 +61,28 @@ struct StatementImportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Import Statement").font(.title2.weight(.semibold))
-                Text(subtitle).foregroundStyle(.secondary)
-            }
+            SheetHeader("Import statement", note: subtitle, icon: { SheetIcon(symbol: "doc.text") })
+                .padding(.bottom, 2)
             if let failure {
-                Text(failure).foregroundStyle(Palette.negative).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                HStack { Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.defaultAction) }
+                SheetError(text: failure)
+                Text("Export it from your bank again as a CSV with a date, a description and an amount on each line.")
+                    .font(.system(size: 13)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Close") { dismiss() }
+                        .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true)).keyboardShortcut(.defaultAction)
+                }
+                .padding(.top, 4)
             } else if let preview {
                 options(preview)
                 rows(preview)
                 footer(preview)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 120)
             }
         }
-        .padding(20)
-        .frame(width: 660, height: 600)
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 18)
+        .sheetSurface(width: failure == nil ? 640 : 440)
         .onAppear(perform: reload)
         .onChange(of: dayFirst) { reload() }
         .onChange(of: flipSigns) { reload() }
@@ -104,59 +109,65 @@ struct StatementImportSheet: View {
     }
 
     @ViewBuilder private func options(_ preview: StatementPreview) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let spending = preview.rows.filter { $0.cents < 0 }.count
+        let looksFlipped = !flipSigns && preview.columns.amount != nil && preview.columns.debit == nil && preview.columns.credit == nil
+            && preview.rows.count >= 3 && spending * 4 < preview.rows.count
+        SheetCard {
             if preview.ambiguousDates || dayFirst != nil {
-                Picker("Dates in this file", selection: Binding(get: { dayFirst ?? preview.dayFirst }, set: { dayFirst = $0 })) {
-                    Text("Month first (11/3)").tag(false)
-                    Text("Day first (3/11)").tag(true)
+                SheetRow(title: "Dates in this file", note: "They can be read both ways.") {
+                    QuietSwitch(label: "Dates in this file",
+                                options: [("Month first", "Month first, like 11/3", false), ("Day first", "Day first, like 3/11", true)],
+                                selection: Binding(get: { dayFirst ?? preview.dayFirst }, set: { dayFirst = $0 }), optionWidth: 88)
                 }
-                .pickerStyle(.segmented)
-                .fixedSize()
+                SettingsDivider(inset: 14)
             }
-            Toggle("Spending is listed as positive amounts", isOn: $flipSigns)
-                .toggleStyle(.checkbox)
-                .help("Card statements often list purchases as positive numbers. Turn this on so they count as spending.")
-            let spending = preview.rows.filter { $0.cents < 0 }.count
-            if !flipSigns, preview.columns.amount != nil, preview.columns.debit == nil, preview.columns.credit == nil,
-               preview.rows.count >= 3, spending * 4 < preview.rows.count {
-                Text("Most amounts here are money in. If this is a card statement, purchases are probably listed as positive.")
-                    .font(.callout).foregroundStyle(.secondary)
+            SheetToggleRow(title: "Spending is listed as positive amounts",
+                           note: looksFlipped ? "Most amounts here are money in. If this is a card statement, you probably need this on."
+                                              : "Card statements often list purchases this way.",
+                           isOn: $flipSigns)
+        }
+        let recorded = preview.rows.filter { if case .recorded = $0.duplicate { return true } else { return false } }.count
+        if recorded > 0 {
+            Label {
+                Text("\(recorded) \(recorded == 1 ? "row looks" : "rows look") like \(recorded == 1 ? "an entry" : "entries") already in Pocket, so \(recorded == 1 ? "it’s" : "they’re") unchecked.")
+            } icon: {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(Palette.cautionIcon)
             }
-            let recorded = preview.rows.filter { if case .recorded = $0.duplicate { return true } else { return false } }.count
-            if recorded > 0 {
-                Label("\(recorded) \(recorded == 1 ? "row looks" : "rows look") like \(recorded == 1 ? "an entry" : "entries") already in Pocket, so \(recorded == 1 ? "it’s" : "they’re") unchecked.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-            }
+            .font(.system(size: 12.5)).padding(.horizontal, 4)
         }
     }
 
     private func rows(_ preview: StatementPreview) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button("Select All") { excluded = [] }
-                Button("Select None") { excluded = Set(preview.rows.map(\.line)) }
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                Text("\(preview.rows.count - excluded.count) of \(preview.rows.count) selected")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted).monospacedDigit()
                 if !preview.skipped.isEmpty {
                     Text("\(preview.skipped.count) \(preview.skipped.count == 1 ? "line" : "lines") skipped")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.system(size: 12.5)).foregroundStyle(Palette.muted)
                         .help(preview.skipped.prefix(12).map { "Line \($0.line): \($0.reason)" }.joined(separator: "\n"))
                 }
+                Spacer()
+                Button("Select All") { excluded = [] }.disabled(excluded.isEmpty)
+                Button("Select None") { excluded = Set(preview.rows.map(\.line)) }.disabled(excluded.count == preview.rows.count)
             }
-            .buttonStyle(.link)
-            .padding(.bottom, 6)
+            .buttonStyle(AccentLinkButtonStyle())
+            .padding(.horizontal, 4)
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(preview.rows) { row in
+                        if row.line != preview.rows.first?.line { SettingsDivider(inset: 40) }
                         StatementRowView(row: row, money: store.money, included: Binding(
                             get: { !excluded.contains(row.line) },
                             set: { if $0 { excluded.remove(row.line) } else { excluded.insert(row.line) } }))
-                        Divider()
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             }
-            .background(Color(nsColor: .textBackgroundColor).opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(max(listHeight, 40), 300))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .modifier(SurfaceElevationModifier(radius: 14))
         }
     }
 
@@ -168,14 +179,16 @@ struct StatementImportSheet: View {
         if spent > 0 { parts.append("\(store.money.string(spent)) spent") }
         if into > 0 { parts.append("\(store.money.string(into)) in") }
         return VStack(alignment: .leading, spacing: 8) {
-            if let error { Text(error).foregroundStyle(Palette.negative) }
-            HStack(alignment: .firstTextBaseline) {
+            if let error { SheetError(text: error) }
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(parts.isEmpty ? "Nothing selected" : parts.joined(separator: " · ")).monospacedDigit()
-                    Text("You can undo the whole import from Settings.").font(.callout).foregroundStyle(.secondary)
+                    Text(parts.isEmpty ? "Nothing selected" : parts.joined(separator: " · "))
+                        .font(.system(size: 13.5, weight: .medium)).monospacedDigit()
+                    Text("You can undo the whole import from Settings.").font(.system(size: 12)).foregroundStyle(Palette.muted)
                 }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(SettingsButtonStyle(large: true)).keyboardShortcut(.cancelAction)
                 Button(picked.count == 1 ? "Import 1 Entry" : "Import \(picked.count) Entries") {
                     guard store.importStatement(picked, fileName: file.name) != nil else {
                         error = "Couldn't import. Your saved data is unchanged."
@@ -184,7 +197,7 @@ struct StatementImportSheet: View {
                     onDone("Imported \(picked.count) \(picked.count == 1 ? "entry" : "entries") from \(file.name).")
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(SettingsButtonStyle(tone: .prominent, large: true))
                 .keyboardShortcut(.defaultAction)
                 .disabled(picked.isEmpty)
             }
@@ -196,6 +209,9 @@ private struct StatementRowView: View {
     let row: StatementRow
     let money: Money
     @Binding var included: Bool
+    @State private var hovering = false
+    /// Not the note, which says why the row is unchecked.
+    private var dim: Double { included ? 1 : 0.55 }
 
     private var note: String? {
         switch row.duplicate {
@@ -213,22 +229,24 @@ private struct StatementRowView: View {
                 .labelsHidden()
                 .accessibilityLabel("Import \(row.label)")
             Text(row.day.localDate.formatted(.dateTime.month(.abbreviated).day()))
-                .monospacedDigit().foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .leading)
+                .font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Palette.muted)
+                .frame(width: 50, alignment: .leading).opacity(dim)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.label).lineLimit(1).truncationMode(.tail)
+                Text(row.label).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail).opacity(dim)
                 if let note {
-                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(note).font(.system(size: 11.5)).foregroundStyle(Palette.muted).lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
             Text(money.string(row.cents, signed: true))
-                .monospacedDigit()
-                .foregroundStyle(row.cents > 0 ? Palette.accent : Color.primary)
+                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(row.cents > 0 ? Palette.accent : Palette.ink)
+                .opacity(dim)
         }
-        .opacity(included ? 1 : 0.55)
-        .padding(.horizontal, 10).padding(.vertical, 7)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(Color.primary.opacity(hovering ? 0.04 : 0))
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .onTapGesture { included.toggle() }
     }
 }
