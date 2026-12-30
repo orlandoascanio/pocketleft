@@ -17,6 +17,26 @@ export type Release = {
 // and update VERSION in site.ts. Dates are publication dates, not commit dates.
 export const RELEASES: Release[] = [
   {
+    version: "1.9.0",
+    date: "2026-12-30",
+    title: "Try a weekly budget before you spend it.",
+    summary: "Pocket for Mac adds a weekly spending slider to Plan, stops the forecast at the day money comes in, and lets you filter your history by several categories.",
+    theme: "update",
+    highlights: [
+      { title: "Plan your weekly spending", description: "Drag the slider in Plan to see where spending more or less leaves you. It marks what you usually spend and the most your bills leave room for. Pocket remembers the amount and shows what’s left of it this week." },
+      { title: "When does money come in?", description: "Set the day, and your money only has to last until then. The weekly limit, your balance and Can I afford it? stop at that day, and later payments are faded on the chart." },
+      { title: "Filter by several categories", description: "Combine categories in your history, such as Food and Transport, to see their total. Click a chip to take one off." },
+    ],
+    detailsTitle: "Also in this release",
+    details: [
+      "The history in Overview no longer stutters when you scroll.",
+      "Send Feedback in Settings, the Help menu and the menu bar menu opens a form on pocketleft.app with only your Pocket and macOS versions filled in.",
+      "Payments on the forecast chart show their logos.",
+      "The card in Overview that says how long your money lasts has a clear button to open Plan.",
+    ],
+    source: "https://github.com/orlandoascanio/pocketleft/releases/tag/v1.9.0",
+  },
+  {
     version: "1.8.8",
     date: "2026-12-29",
     title: "See what your subscriptions really cost.",
