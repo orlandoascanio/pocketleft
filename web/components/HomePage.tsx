@@ -191,8 +191,8 @@ export function HomePage({ locale, shared = false }: { locale: Locale; shared?: 
             <a className="feature-guide" href="/guides/freelance-income/#before-payday">{copy.planGuide} <span aria-hidden="true">→</span></a>
           </div>
           <picture className="story-screen">
-            <source media="(prefers-color-scheme: dark)" srcSet="/media/plan-detail-1-8-5-dark.webp" />
-            <img src="/media/plan-detail-1-8-5-light.webp" width={1656} height={1470} loading="lazy" alt={copy.planImage} />
+            <source media="(prefers-color-scheme: dark)" srcSet="/media/plan-detail-1-9-0-dark.webp" />
+            <img src="/media/plan-detail-1-9-0-light.webp" width={1656} height={1660} loading="lazy" alt={copy.planImage} />
           </picture>
         </section>
 

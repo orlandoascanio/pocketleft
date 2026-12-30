@@ -160,8 +160,8 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
         try await capture(EntryEditor(state: waitState).frame(width: 440).fixedSize(horizontal: false, vertical: true).environmentObject(store),
                           size: NSSize(width: 440, height: 555), path: out + "/08-entry-editor-awaiting.png")
 
-        // 09: History Search & Filters (pinned to top so Search bar, filters, CSV, and rows all appear)
-        let hQuery = EntryQuery(text: "coffee", kind: .spending, category: "food")
+        // 09: History filtered by several categories (pinned to top; a click on Filter shows the menus and the category chips)
+        let hQuery = EntryQuery(kind: .spending, categories: ["food", "transport", "shopping"])
         try await capture(
             VStack(alignment: .leading, spacing: 0) {
                 HistoryView(query: .constant(hQuery), onEdit: { _ in })
@@ -171,12 +171,14 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
             .frame(width: 780, height: 520, alignment: .topLeading)
             .background(Palette.bg)
             .environmentObject(store),
-            size: NSSize(width: 780, height: 520), path: out + "/09-history-search-filter.png"
+            size: NSSize(width: 780, height: 520), click: NSPoint(x: 678, y: 38), fromScreen: true, path: out + "/09-history-search-filter.png"
         )
 
-        // 10: Plan & Forecast (full with everyday spending + payday + chart + coming up)
+        // 10: Plan & Forecast (full with a weekly amount + payday + chart + coming up)
+        store.weeklySpend = 30_000
         try await capture(PlanView(onEdit: { _ in }).environmentObject(store).frame(width: 820, height: 1520).background(Palette.bg),
                           size: NSSize(width: 820, height: 1520), path: out + "/10-plan-forecast.png")
+        store.weeklySpend = 0
 
         // 12: Subscriptions (with reminders enabled)
         store.windowRequest = .section(.subscriptions)
@@ -226,7 +228,7 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
         try await capture(PairSheet().environmentObject(syncStore), size: NSSize(width: 360, height: 500), path: out + "/21-pair-device.png")
     }
 
-    private func capture<V: View>(_ view: V, size: NSSize, path: String) async throws {
+    private func capture<V: View>(_ view: V, size: NSSize, click: NSPoint? = nil, fromScreen: Bool = false, path: String) async throws {
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -237,6 +239,12 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
         if let warmup = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: warmup)
         }
+        if let click {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: click.x, y: size.height - click.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+        }
         try await Task.sleep(for: .milliseconds(550))
         host.layoutSubtreeIfNeeded()
         if let warmup2 = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -244,9 +252,19 @@ final class FeatureScreenshotsHelperTests: XCTestCase {
         }
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
+        if fromScreen {
+            // cacheDisplay draws stray lines beside stroked capsules; the window on screen doesn't have them.
+            let shot = Process()
+            shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            shot.arguments = ["-x", "-o", "-l\(window.windowNumber)", path]
+            try shot.run()
+            shot.waitUntilExit()
+            XCTAssertEqual(shot.terminationStatus, 0)
+        } else {
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
+        }
         window.contentView = nil
         window.close()
     }

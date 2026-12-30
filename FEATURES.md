@@ -62,9 +62,9 @@ A one-time expected payment can be marked as waiting. Pocket keeps it visible un
 
 ### 9. Search and filter transactions
 
-Search by description and narrow the history by activity type, category, and date. The filtered total updates with the results, running balances remain visible, and the current view can be exported as CSV.
+Search by description and narrow the history by activity type, categories, and date. Pick several categories, such as food and transport, to see their combined total, and click a chip to take one off. The filtered total updates with the results, running balances remain visible, and the current view can be exported as CSV.
 
-![Transaction history filtered to coffee spending with search, category filters, totals, and CSV export](docs/features/09-history-search-filter.png)
+![Transaction history filtered to food, shopping, and transport spending, with a chip for each category, the combined total, and CSV export](docs/features/09-history-search-filter.png)
 
 ## Plan and forecast
 
@@ -76,7 +76,7 @@ Beside the slider, set the day money comes in. Your money then only has to last 
 
 With a planned income, Left until your next paycheck shows today's balance without the bills due first, and names what's coming. Pocket compares it with what you usually spend in that time and says whether it should last. The Coming up list includes paychecks, bills, and subscriptions, with controls to edit, skip, pause, or stop their schedules.
 
-![Pocket Plan showing forecast ranges, projected balances, money left until the next paycheck, everyday spending, and upcoming payments](docs/features/10-plan-forecast.png)
+![Pocket Plan showing forecast ranges, projected balances, the weekly spending slider, money left until the next paycheck, everyday spending, and upcoming payments](docs/features/10-plan-forecast.png)
 
 ### 11. Check whether you can afford something
 
