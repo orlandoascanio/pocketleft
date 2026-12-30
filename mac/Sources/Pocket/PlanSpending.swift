@@ -9,6 +9,13 @@ extension Store {
         return suggestedPayday
     }
 
+    /// The day someone said money comes in, with no income planned on it. Pocket doesn't know how much, so Plan only counts up to it.
+    /// Planned income has an amount, so the forecast goes on past it.
+    var moneyDate: Day? {
+        guard let payday, Day(iso: paydayDate) == payday, income(on: payday) == nil else { return nil }
+        return payday
+    }
+
     /// What arrives on a payday, or nil when someone picked a date with no income planned on it.
     func income(on payday: Day) -> Occurrence? {
         ledger.upcoming(today: today, days: today.days(until: payday)).filter { $0.day == payday && $0.cents > 0 }.max { $0.cents < $1.cents }
@@ -28,10 +35,9 @@ extension Store {
     }
 }
 
-/// What there is to live on until the next income: today's balance without the bills due first. Whether it lasts comes after.
+/// What there is to live on until the next planned income: today's balance without the bills due first. Whether it lasts comes after.
 struct PaydayCard: View {
     @EnvironmentObject private var store: Store
-    @State private var editing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -39,13 +45,6 @@ struct PaydayCard: View {
                 today: store.today, payday: payday, everyday: store.everyday?.perDay ?? 0, excluding: store.everydayExcluded
             ) {
                 content(payday, projection, store.untilPayday(projection))
-            } else {
-                Text("When does money come in next?").font(.headline).accessibilityAddTraits(.isHeader)
-                Text("Pocket works out what you have to spend before then.")
-                    .font(.callout).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                Button("Set Date…") { editing = true }
-                    .padding(.top, 8)
-                    .popover(isPresented: $editing, arrowEdge: .bottom) { PaydayEditor().presentationBackground(Palette.surface) }
             }
         }
         .monospacedDigit()
@@ -56,13 +55,7 @@ struct PaydayCard: View {
     @ViewBuilder private func content(_ payday: Day, _ projection: Projection, _ until: (left: Cents, usual: Cents)) -> some View {
         let money = store.money, short = until.left < 0, lasts = until.usual <= until.left
         let color = short ? Palette.negative : lasts ? Palette.accent : Palette.caution
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(short ? "Short before" : "Left until") \(store.paydayName(payday))").font(.headline).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            Button("Edit") { editing = true }.buttonStyle(AccentLinkButtonStyle())
-                .accessibilityLabel("Edit the date")
-                .popover(isPresented: $editing, arrowEdge: .bottom) { PaydayEditor().presentationBackground(Palette.surface) }
-        }
+        Text("\(short ? "Short before" : "Left until") \(store.paydayName(payday))").font(.headline).accessibilityAddTraits(.isHeader)
         money.quietCents(abs(until.left), size: 26, weight: .bold, color: color, quiet: !short && lasts ? Palette.accentMuted : color)
             .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.vertical, 1)
@@ -145,7 +138,7 @@ struct PaydayEditor: View {
         VStack(spacing: 14) {
             header
             PopoverRows {
-                PopoverDayRow(title: "Next income", value: proposed.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
+                PopoverDayRow(title: "Money comes in", value: proposed.localDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
                               date: date, from: store.today.adding(days: 1).localDate, to: store.today.adding(days: 365).localDate, typing: $typing)
             }
             VStack(spacing: 8) {
@@ -153,6 +146,8 @@ struct PaydayEditor: View {
                     .buttonStyle(WideButtonStyle(prominent: true)).keyboardShortcut(.defaultAction)
                 if let next = store.suggestedPayday, next != proposed {
                     Button("Use Next Income, \(next.short)") { store.paydayDate = "" }.buttonStyle(WideButtonStyle())
+                } else if store.suggestedPayday == nil, store.payday != nil {
+                    Button("Remove Date") { store.paydayDate = ""; dismiss() }.buttonStyle(WideButtonStyle())
                 }
             }
         }
@@ -165,7 +160,7 @@ struct PaydayEditor: View {
         if let income = store.income(on: proposed), let rule = store.ledger.rules.first(where: { $0.id == income.ruleID }) {
             PopoverHeader(title: income.label, note: away, cents: income.cents, charged: income.charged) { RuleIcon(rule: rule) }
         } else {
-            PopoverHeader(title: "No income planned", note: away, cents: nil) {
+            PopoverHeader(title: "When does money come in?", note: "Your limit will run until then.", cents: nil) {
                 CategoryIcon(category: nil, cents: 0, size: 34, placeholder: "calendar")
             }
         }
@@ -190,16 +185,22 @@ struct TryPurchaseCard: View {
     /// What the answer is about. It follows `idea`, animating only when the answer appears or goes.
     @State private var shown: PurchaseIdea?
     @FocusState private var nameFocused: Bool
+    /// What's planned to go out each day, so its amounts match the forecast above.
+    private let everyday: Cents
     private let includeOverdueIncome: Bool
+    /// The day before money comes in, when that's where the forecast above stops.
+    private let through: Day?
     /// Tells the chart what's being tried, or nil when nothing is.
     private let onTry: (PurchaseIdea?) -> Void
 
-    init(price: String = "", day: Day = .today, includeOverdueIncome: Bool = true,
+    init(price: String = "", day: Day = .today, everyday: Cents = 0, includeOverdueIncome: Bool = true, through: Day? = nil,
          onTry: @escaping (PurchaseIdea?) -> Void = { _ in }) {
         _price = State(initialValue: price)
         _date = State(initialValue: day.localDate)
         _shown = State(initialValue: Money.parse(price).map { PurchaseIdea(cents: $0, day: day) })
+        self.everyday = everyday
         self.includeOverdueIncome = includeOverdueIncome
+        self.through = through
         self.onTry = onTry
     }
 
@@ -311,7 +312,7 @@ struct TryPurchaseCard: View {
     /// The answer in words, and the one reason that decides it.
     private func words(_ verdict: PurchaseVerdict, planned: Projection) -> (answer: Answer, text: String, reason: String?) {
         let money = store.money, payday = store.payday.map { store.paydayName($0) } ?? "then"
-        // The chart above only has planned payments, so a day it doesn't show has to say where it comes from.
+        // The chart above doesn't have the usual pace, so a day it doesn't show has to say where it comes from.
         func below(_ day: Day) -> String {
             let onChart = planned.start < 0 || planned.steps.contains { $0.occurrence.day == day && $0.after < 0 }
             return onChart ? "But you're set to go below zero around \(day.short)" : "But at your usual pace you'd go below zero around \(day.short)"
@@ -346,11 +347,13 @@ struct TryPurchaseCard: View {
     }
 
     private func answer(_ idea: PurchaseIdea) -> some View {
-        let check = store.ledger.checkPurchase(idea, today: store.today, days: store.range, everyday: 0,
-                                               includeOverdueIncome: includeOverdueIncome)
+        // Bought once money is in, it doesn't come out of what there is until then.
+        let through = through.flatMap { idea.day <= $0 ? $0 : nil }
+        let check = store.ledger.checkPurchase(idea, today: store.today, days: store.range, everyday: self.through == nil || through != nil ? everyday : 0,
+                                               includeOverdueIncome: includeOverdueIncome, through: through)
         let verdict = words(store.ledger.purchaseVerdict(
             idea, today: store.today, days: store.range, everyday: store.everyday?.perDay ?? 0, spending: store.everyday,
-            payday: store.payday, excluding: store.everydayExcluded, includeOverdueIncome: includeOverdueIncome), planned: check.before)
+            payday: store.payday, excluding: store.everydayExcluded, includeOverdueIncome: includeOverdueIncome, through: through), planned: check.before)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: verdict.answer.symbol)
@@ -439,7 +442,7 @@ private struct Well: ViewModifier {
 }
 
 /// A button that sits inside a `Well`: raised like a control, or green once it's ready to be pressed.
-private struct WellButtonStyle: ButtonStyle {
+struct WellButtonStyle: ButtonStyle {
     var prominent = false
     var height: CGFloat = 28
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration, prominent: prominent, height: height) }

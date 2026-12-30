@@ -108,6 +108,8 @@ final class Store: ObservableObject {
     @Published var hideDockIcon: Bool { didSet { defaults.set(hideDockIcon, forKey: "hideDockIcon") } }
     /// Suggestions someone hid, with the payment they hid them at. A newer payment brings one back.
     @Published private(set) var hiddenSuggestions: [String: String] { didSet { defaults.set(hiddenSuggestions, forKey: "hiddenSubscriptionSuggestions") } }
+    /// What someone plans to spend each week besides planned payments, chosen in Plan. Zero until they do.
+    @Published var weeklySpend: Cents { didSet { defaults.set(weeklySpend, forKey: "weeklySpend") } }
     @Published var paydayDate: String { didSet { defaults.set(paydayDate, forKey: "paydayDate") } }
     /// Newest first. Entries keep these ids until the account answers with its own (see `flush`).
     @Published private(set) var statementImports: [StatementBatch] {
@@ -410,6 +412,7 @@ final class Store: ObservableObject {
         hideDesktopBalance = defaults.bool(forKey: "hideDesktopBalance")
         hideDockIcon = defaults.bool(forKey: "hideDockIcon")
         hiddenSuggestions = defaults.dictionary(forKey: "hiddenSubscriptionSuggestions") as? [String: String] ?? [:]
+        weeklySpend = max(0, defaults.integer(forKey: "weeklySpend"))
         paydayDate = defaults.string(forKey: "paydayDate") ?? ""
         statementImports = defaults.data(forKey: "statementImports")
             .flatMap { try? JSONDecoder().decode([StatementBatch].self, from: $0) } ?? []
@@ -928,6 +931,7 @@ final class Store: ObservableObject {
         guard persist(candidate) else { return saveError ?? "Couldn't save. Try again." }
         receipt = nil
         ledger = candidate
+        weeklySpend = Exchange.convert(weeklySpend, rate: rate, to: code) / 100 * 100
         scheduleReminders()
         send("pocket_currency_switch", ["p_from": from, "p_to": code, "p_rate": rate, "p_on": today.iso, "p_adjust": dollars(adjustment),
                                         "p_decimals": Exchange.decimals(code)], label: "Switch to \(code)")

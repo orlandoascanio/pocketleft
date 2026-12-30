@@ -13,13 +13,23 @@ struct PlanView: View {
     @State private var idea: PurchaseIdea?
     /// The day of the payment under the pointer, marked on the chart.
     @State private var highlighted: Day?
+    /// The weekly amount while it's being dragged. It's saved when the drag ends.
+    @State private var dragged: Cents?
     @State private var width: CGFloat = 760
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var spring: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 1) }
 
     var body: some View {
-        let p = store.projection(includeOverdueIncome: !previewWithoutOverdueIncome)
+        // Until the day money comes in, when there's one without an amount: past it, nobody knows what there is.
+        let moneyIn = store.moneyDate, days = moneyIn.map { max(1, store.today.days(until: $0) - 1) } ?? store.range
+        let full = store.projection(includeOverdueIncome: !previewWithoutOverdueIncome)
+        let planned = moneyIn == nil ? full : project(days)
+        let pace = WeeklyPace(planned, usual: store.everyday?.weekly, chosen: store.weeklySpend)
+        let weekly = pace == nil ? 0 : dragged ?? store.weeklySpend
+        let p = weekly == 0 ? planned : project(days, everyday: WeeklyPace.perDay(weekly))
+        // The chart keeps to the range, even with the date past its end.
+        let chart = days > store.range ? project(store.range, everyday: p.everyday) : p
         let wide = width >= 640
         let pair = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 14)) : AnyLayout(VStackLayout(spacing: 14))
         ScrollView {
@@ -27,14 +37,19 @@ struct PlanView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header(p)
                     SaveFailureView()
-                    ForecastCard(projection: p, trial: trial(p), highlighted: highlighted, wide: wide,
+                    ForecastCard(projection: p, planned: planned, moneyIn: moneyIn, chart: chart, later: days < store.range ? full : nil, pace: pace, weekly: weekly, moving: dragged != nil, onPace: { amount, moving in
+                        dragged = moving ? amount : nil
+                        if !moving, store.weeklySpend != amount { store.weeklySpend = amount }
+                    }, trial: trial(chart), highlighted: highlighted, wide: wide,
                                  withoutOverdueIncome: $previewWithoutOverdueIncome) {
                         onEdit(EditTarget(kind: .new(EntryDraft(spent: false, amount: "", label: ""))))
                     }
                     if store.loadError == nil {
                         pair {
-                            PaydayCard()
-                            TryPurchaseCard(includeOverdueIncome: !previewWithoutOverdueIncome) { idea = $0 }
+                            // Without a planned income, the slider above says it all.
+                            if store.payday != nil, moneyIn == nil { PaydayCard() }
+                            TryPurchaseCard(everyday: pace == nil ? 0 : WeeklyPace.perDay(store.weeklySpend), includeOverdueIncome: !previewWithoutOverdueIncome,
+                                            through: moneyIn == nil ? nil : p.end) { idea = $0 }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -42,8 +57,8 @@ struct PlanView: View {
                 if store.liveRules.isEmpty {
                     nothingPlanned
                 } else {
-                    comingUp(p)
-                    schedules(open: showSchedules || !p.steps.contains { !$0.occurrence.overdue })
+                    comingUp(full, left: p, moneyIn: moneyIn)
+                    schedules(open: showSchedules || !full.steps.contains { !$0.occurrence.overdue })
                 }
             }
             .frame(maxWidth: 760)
@@ -62,10 +77,14 @@ struct PlanView: View {
         }
     }
 
+    private func project(_ days: Int, everyday: Cents = 0) -> Projection {
+        store.ledger.project(today: store.today, days: days, everyday: everyday, includeOverdueIncome: !previewWithoutOverdueIncome)
+    }
+
     private func trial(_ p: Projection) -> Projection? {
         guard let idea, idea.day <= p.end else { return nil }
         return store.ledger.withPlannedPurchase(idea, label: idea.label ?? "Purchase")
-            .project(today: store.today, days: store.range, includeOverdueIncome: !previewWithoutOverdueIncome)
+            .project(today: store.today, days: p.days, everyday: p.everyday, includeOverdueIncome: !previewWithoutOverdueIncome)
     }
 
     private func header(_ p: Projection) -> some View {
@@ -98,8 +117,11 @@ struct PlanView: View {
         return groups
     }
 
-    private func comingUp(_ p: Projection) -> some View {
+    /// `left` has the balances, which stop at `moneyIn`.
+    private func comingUp(_ p: Projection, left: Projection, moneyIn: Day?) -> some View {
         let all = groups(p)
+        let balances = Dictionary(left.steps.map { ($0.id, $0.after) }, uniquingKeysWith: { first, _ in first })
+        let firstAfter = moneyIn.flatMap { day in p.steps.first { !$0.occurrence.overdue && $0.occurrence.day >= day }?.id }
         // Whole months only, so each total matches the payments under it.
         var shown: [PaymentGroup] = []
         for group in all where showAll || shown.reduce(0, { $0 + $1.steps.count }) < 6 { shown.append(group) }
@@ -134,8 +156,9 @@ struct PlanView: View {
                     .padding(.top, group.id == shown.first?.id && waiting.isEmpty ? 8 : 18).padding(.bottom, 2)
                     .accessibilityElement(children: .combine)
                     ForEach(group.steps) { step in
+                        if step.id == firstAfter, let moneyIn { arrives(moneyIn) }
                         if let rule = rules[step.occurrence.ruleID] {
-                            UpcomingRow(step: step, rule: rule, onHighlight: { on in
+                            UpcomingRow(step: step, left: balances[step.id], rule: rule, onHighlight: { on in
                                 if on { highlighted = step.occurrence.day } else if highlighted == step.occurrence.day { highlighted = nil }
                             }, onEdit: { edit(rule) }) { actions(rule) }
                         }
@@ -149,6 +172,18 @@ struct PlanView: View {
                 }
             }
         }
+    }
+
+    /// Why the payments under it don't say what's left.
+    private func arrives(_ day: Day) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "arrow.down.circle.fill").foregroundStyle(Palette.accent).accessibilityHidden(true)
+            Text("Money comes in \(day.short). What's left after that depends on how much.").foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
     }
 
     /// "$4,200 in · $1,690 out"
@@ -302,7 +337,7 @@ private struct PlanRow<Actions: View>: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(store.string(rule.cents, rule.charged)).font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(rule.cents > 0 ? Palette.accent : Color.primary)
-                Text(amountNote).font(.caption).foregroundStyle(amountNoteNegative ? Palette.negative : Palette.muted)
+                if !amountNote.isEmpty { Text(amountNote).font(.caption).foregroundStyle(amountNoteNegative ? Palette.negative : Palette.muted) }
             }
             .monospacedDigit().fixedSize()
         }
@@ -322,6 +357,8 @@ extension PlanRow where Actions == EmptyView {
 private struct UpcomingRow<Actions: View>: View {
     @EnvironmentObject private var store: Store
     let step: Projection.Step
+    /// The balance it leaves, or nil once money has come in that nobody knows the amount of.
+    let left: Cents?
     let rule: Rule
     let onHighlight: (Bool) -> Void
     let onEdit: () -> Void
@@ -331,8 +368,8 @@ private struct UpcomingRow<Actions: View>: View {
     var body: some View {
         let o = step.occurrence
         PlanRow(rule: rule, day: o.day, note: SubscriptionRow.countdown(to: o.day, today: store.today),
-                amountNote: "\(store.money.string(step.after)) \(step.after < 0 ? "after" : "left")",
-                amountNoteNegative: step.after < 0, action: { open = true }) {
+                amountNote: left.map { "\(store.money.string($0)) \($0 < 0 ? "after" : "left")" } ?? "",
+                amountNoteNegative: (left ?? 0) < 0, action: { open = true }) {
             if o.isNext {
                 Button(o.cents > 0 ? "Mark as Received…" : "Mark as Paid…") { open = true }
                 Divider()

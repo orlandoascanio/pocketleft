@@ -99,7 +99,7 @@ public struct Day: Hashable, Comparable, Codable, CustomStringConvertible, Senda
     public var unixDayStart: TimeInterval { TimeInterval(epochDay * 86_400) }
 
     /// 1 = Sunday ... 7 = Saturday, matching Foundation's Gregorian Calendar.component(.weekday).
-    var weekday: Int {
+    public var weekday: Int {
         let r = (epochDay + 4) % 7
         return (r >= 0 ? r : r + 7) + 1
     }

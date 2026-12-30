@@ -191,6 +191,13 @@ extension Ledger {
         return EverydaySources(weeks: weeks, shares: shares.values.sorted { ($1.cents, $0.category) < ($0.cents, $1.category) })
     }
 
+    /// Everyday purchases between two days, both counted.
+    public func everydaySpent(from: Day, through: Day, excluding: Set<String> = []) -> Cents {
+        entries.reduce(0) { total, e in
+            e.isEverydaySpending && e.day >= from && e.day <= through && !excluding.contains(Categories.key(e.category)) ? total - e.cents : total
+        }
+    }
+
     private func everydayWeeks(today: Day, maxWeeks: Int) -> Int? {
         guard let first = firstDay else { return nil }
         let weeks = min(maxWeeks, first.days(until: today) / 7)

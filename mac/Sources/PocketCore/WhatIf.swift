@@ -40,10 +40,10 @@ extension Ledger {
     }
 
     /// Compares the forecast over `days` (stretched to cover two weeks past the purchase) and, when a payday is
-    /// chosen after the purchase, what's available until payday.
+    /// chosen after the purchase, what's available until payday. `through` stops it on that day instead.
     public func checkPurchase(_ idea: PurchaseIdea, today: Day, days: Int, everyday: Cents,
-                              payday: Day? = nil, paydayEveryday: Cents = 0, paydayExcluding: Set<String> = [], includeOverdueIncome: Bool = true) -> PurchaseCheck {
-        let span = max(days, today.days(until: idea.day) + 14)
+                              payday: Day? = nil, paydayEveryday: Cents = 0, paydayExcluding: Set<String> = [], includeOverdueIncome: Bool = true, through: Day? = nil) -> PurchaseCheck {
+        let span = through.map { max(1, today.days(until: $0)) } ?? max(days, today.days(until: idea.day) + 14)
         let trial = withPlannedPurchase(idea, label: idea.label ?? "Purchase")
         var check = PurchaseCheck(idea: idea,
                                   before: project(today: today, days: span, everyday: everyday, includeOverdueIncome: includeOverdueIncome),
@@ -104,10 +104,11 @@ extension Projection {
 
 extension Ledger {
     /// `days`, `everyday` and `includeOverdueIncome` are what the forecast shows; `spending` is what's usually spent, counted there or not.
+    /// `through`: the last day to look at, when money no one knows the amount of comes in after it.
     public func purchaseVerdict(_ idea: PurchaseIdea, today: Day, days: Int, everyday: Cents, spending: EverydaySpending? = nil,
                                 payday: Day? = nil, excluding: Set<String> = [],
-                                includeOverdueIncome: Bool = true) -> PurchaseVerdict {
-        let span = max(days, today.days(until: idea.day) + 14), day = idea.day
+                                includeOverdueIncome: Bool = true, through: Day? = nil) -> PurchaseVerdict {
+        let span = through.map { max(1, today.days(until: $0)) } ?? max(days, today.days(until: idea.day) + 14), day = idea.day
         let trial = withPlannedPurchase(idea, label: idea.label ?? "Purchase")
         func forecast(_ ledger: Ledger, _ everyday: Cents, late: Bool = includeOverdueIncome) -> Projection {
             ledger.project(today: today, days: span, everyday: everyday, includeOverdueIncome: late)

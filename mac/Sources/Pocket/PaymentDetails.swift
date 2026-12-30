@@ -4,11 +4,12 @@ import SwiftUI
 /// The brand's logo, or the icon of the category.
 struct RuleIcon: View {
     let rule: Rule
+    var size: CGFloat = 34
     var body: some View {
         if let brand = BrandLogo.brand(for: rule.label) {
-            SubscriptionBadge(label: rule.label, color: brand.tint)
+            SubscriptionBadge(label: rule.label, color: brand.tint, size: size)
         } else {
-            CategoryIcon(category: rule.category, cents: rule.cents, size: 34,
+            CategoryIcon(category: rule.category, cents: rule.cents, size: size,
                          symbol: rule.category != nil ? nil : rule.isOnce ? "clock" : "repeat")
         }
     }
