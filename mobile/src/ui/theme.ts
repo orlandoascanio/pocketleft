@@ -14,6 +14,8 @@ const light = {
   accent: "#1d6b47",
   accentInk: "#ffffff",
   chip: "#ecebe6",
+  /** What sits on top of `chip`: the selected part of a segmented control. */
+  raised: "#ffffff",
   scrim: "rgba(0,0,0,0.35)",
   warn: "#b85f0c",
   hues: {
@@ -34,6 +36,7 @@ const dark: typeof light = {
   accent: "#4cc98f",
   accentInk: "#0d2a1c",
   chip: "#262626",
+  raised: "#424240",
   scrim: "rgba(0,0,0,0.55)",
   warn: "#ffad5c",
   hues: {

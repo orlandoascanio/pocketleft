@@ -7,7 +7,7 @@ import { dayOf, isDay, localDate, relativeDay, type Day } from "../core/day";
 import { Icon } from "./Icon";
 import { DISPLAY, useColors } from "./theme";
 
-/** The top of a sheet: Cancel, a title, and the main action. */
+/** The top of a sheet: Cancel, a title, and the main action. A sheet with nothing to cancel only gets Done. */
 export function SheetHeader({ title, action, onAction, actionDisabled, busy }: {
   title: string; action?: string; onAction?: () => void; actionDisabled?: boolean; busy?: boolean;
 }) {
@@ -15,9 +15,13 @@ export function SheetHeader({ title, action, onAction, actionDisabled, busy }: {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { paddingTop: Platform.OS === "ios" ? 14 : insets.top + 10, borderColor: c.line }]}>
-      <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" style={styles.headerSide}>
-        <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
-      </Pressable>
+      <View style={styles.headerSide}>
+        {action ? (
+          <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+            <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <Text style={[styles.headerTitle, { color: c.ink }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
       <View style={[styles.headerSide, { alignItems: "flex-end" }]}>
         {action ? (
@@ -25,7 +29,11 @@ export function SheetHeader({ title, action, onAction, actionDisabled, busy }: {
             accessibilityState={{ disabled: actionDisabled || busy }}>
             <Text style={{ color: actionDisabled || busy ? c.faint : c.accent, fontSize: 17, fontWeight: "700" }}>{busy ? "Saving…" : action}</Text>
           </Pressable>
-        ) : null}
+        ) : (
+          <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+            <Text style={{ color: c.accent, fontSize: 17, fontWeight: "700" }}>Done</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -202,6 +210,6 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontWeight: "700", fontFamily: DISPLAY },
   groupTitle: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 7, paddingHorizontal: 16 },
   footer: { fontSize: 13, lineHeight: 18, marginTop: 7, paddingHorizontal: 16 },
-  field: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingHorizontal: 16, paddingVertical: 6 },
+  field: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingHorizontal: 16, paddingVertical: 8 },
   fieldLine: { position: "absolute", right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
 });

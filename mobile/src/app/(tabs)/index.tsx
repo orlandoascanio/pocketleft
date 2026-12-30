@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CATEGORY_START, categoryName, categorySymbol } from "../../core/categories";
 import { relativeDay, shortDay } from "../../core/day";
 import { waiting } from "../../core/engine";
@@ -15,6 +14,7 @@ import { useRunway, useSpentThisMonth } from "../../ui/derived";
 import { HistorySearch, shareCSV } from "../../ui/HistorySearch";
 import { Icon } from "../../ui/Icon";
 import { PocketCharacter } from "../../ui/PocketCharacter";
+import { Screen } from "../../ui/Screen";
 import { SyncBadge } from "../../ui/SyncBadge";
 import { DISPLAY, GUTTER, useColors } from "../../ui/theme";
 
@@ -22,7 +22,6 @@ const PAGE = 60;
 
 export default function Overview() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const money = useMoney();
   const s = usePocket();
   const spent = useSpentThisMonth();
@@ -92,9 +91,8 @@ export default function Overview() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 110, paddingHorizontal: GUTTER }}
+    <Screen
+      top={12}
       {...(s.mode === "server" ? {
         refreshControl: (
           <RefreshControl
@@ -252,7 +250,7 @@ export default function Overview() {
       {found.length > shown ? (
         <Button kind="secondary" title={`Show ${Math.min(PAGE, found.length - shown)} more`} onPress={() => setShown((n) => n + PAGE)} />
       ) : null}
-    </ScrollView>
+    </Screen>
   );
 }
 
@@ -272,7 +270,7 @@ function AddButton({ sign }: { sign: 1 | -1 }) {
       <View style={[styles.addIcon, { backgroundColor: spent ? c.chip : "rgba(255,255,255,0.18)" }]}>
         <Icon name={spent ? "minus" : "plus"} size={16} color={spent ? c.ink : c.accentInk} weight="bold" />
       </View>
-      <Text style={{ color: spent ? c.ink : c.accentInk, fontSize: 17, fontWeight: "700", fontFamily: DISPLAY }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: spent ? c.ink : c.accentInk, fontSize: 17, fontWeight: "700", fontFamily: DISPLAY }}>
         {spent ? "Spent" : "Got money"}
       </Text>
     </Pressable>

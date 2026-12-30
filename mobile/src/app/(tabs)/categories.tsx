@@ -1,18 +1,17 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { categoryHue, categoryName } from "../../core/categories";
 import { monthTitle, shiftMonth, yearMonth } from "../../core/day";
 import { summary, type CategoryTotal } from "../../core/engine";
 import { useMoney, usePocket } from "../../data/store";
 import { Big, Card, CategoryIcon, Empty, SectionTitle, Segmented, tap } from "../../ui/components";
 import { Icon } from "../../ui/Icon";
-import { GUTTER, tint, useColors } from "../../ui/theme";
+import { Screen } from "../../ui/Screen";
+import { DISPLAY, tint, useColors } from "../../ui/theme";
 
 export default function Categories() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const money = useMoney();
   const entries = usePocket((s) => s.entries);
   const today = usePocket((s) => s.today);
@@ -22,17 +21,19 @@ export default function Categories() {
   const first = useMemo(() => entries.reduce((min, e) => (e.day < min ? e.day : min), today).slice(0, 7), [entries, today]);
   const sum = useMemo(() => summary(entries, scope === "month" ? month : null), [entries, scope, month]);
   const net = sum.income - sum.spent;
+  const spentText = money.string(sum.spent), incomeText = money.string(sum.income), netText = money.string(net, true);
+  // One size for all three, from the longest, so they read as a set.
+  const totalSize = Math.max(spentText.length, incomeText.length, netText.length) > 8 ? 16 : 19;
 
   const open = (row: CategoryTotal, income: boolean) => {
     router.push({ pathname: "/category", params: { id: row.category, month: scope === "month" ? month : "", income: income ? "1" : "" } });
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 110, paddingHorizontal: GUTTER }}
-    >
+    <Screen>
+      <Big style={{ fontSize: 34, letterSpacing: -0.8 }}>Categories</Big>
       <Segmented
+        style={{ marginTop: 16 }}
         options={[{ value: "month" as const, label: "By month" }, { value: "all" as const, label: "All time" }]}
         value={scope}
         onChange={setScope}
@@ -47,9 +48,9 @@ export default function Categories() {
       ) : <View style={{ height: 18 }} />}
 
       <View style={styles.totals}>
-        <Total label="Spent" value={money.string(sum.spent)} />
-        <Total label="Money in" value={money.string(sum.income)} color={sum.income ? c.pos : undefined} />
-        <Total label="Net" value={money.string(net, true)} color={net > 0 ? c.pos : net < 0 ? c.neg : undefined} />
+        <Total label="Spent" value={spentText} />
+        <Total label="Money in" value={incomeText} color={sum.income ? c.pos : undefined} />
+        <Total label="Net" value={netText} color={net > 0 ? c.pos : net < 0 ? c.neg : undefined} />
       </View>
 
       <SectionTitle title="Spending" meta={sum.byCategory.length ? `${sum.byCategory.reduce((n, r) => n + r.count, 0)} entries` : undefined} />
@@ -69,17 +70,17 @@ export default function Categories() {
           ))}</Card>
         </>
       ) : null}
-      <Text style={{ color: c.faint, fontSize: 13, marginTop: 14, paddingHorizontal: 4, lineHeight: 18 }}>
+      <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, paddingHorizontal: 4, lineHeight: 18 }}>
         Your starting balance isn’t counted as money in.
       </Text>
-    </ScrollView>
+    </Screen>
   );
 
   function Total({ label, value, color }: { label: string; value: string; color?: string }) {
     return (
       <View style={[styles.total, { backgroundColor: c.surface, borderColor: c.line }]}>
         <Text style={{ color: c.muted, fontSize: 13 }}>{label}</Text>
-        <Big style={{ fontSize: 19, color: color ?? c.ink }} numberOfLines={1} adjustsFontSizeToFit>{value}</Big>
+        <Big style={{ fontSize: totalSize, color: color ?? c.ink }} numberOfLines={1} adjustsFontSizeToFit>{value}</Big>
       </View>
     );
   }
@@ -113,7 +114,7 @@ export default function Categories() {
         <View style={{ flex: 1, gap: 6 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
             <Text style={{ color: c.ink, fontSize: 16, fontWeight: "500" }}>{categoryName(row.category)}</Text>
-            <Text style={{ color: income ? c.pos : c.ink, fontSize: 16, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money.string(row.cents)}</Text>
+            <Text style={{ color: income ? c.pos : c.ink, fontSize: 16, fontWeight: "700", fontFamily: DISPLAY, fontVariant: ["tabular-nums"] }}>{money.string(row.cents)}</Text>
           </View>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: tint(hue, 0.14), overflow: "hidden" }}>
             <View style={{ width: `${Math.max(2, share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: hue }} />
@@ -128,7 +129,7 @@ export default function Categories() {
 
 const styles = StyleSheet.create({
   monthNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18, marginBottom: 14 },
-  month: { fontSize: 24, fontWeight: "800" },
+  month: { fontSize: 22, fontWeight: "700", fontFamily: DISPLAY },
   arrow: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   totals: { flexDirection: "row", gap: 8 },
   total: { flex: 1, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 4 },

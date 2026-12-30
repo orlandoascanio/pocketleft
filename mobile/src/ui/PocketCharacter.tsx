@@ -260,15 +260,18 @@ export function PocketCharacter({ size = 96, negative, greeting, interactive = t
 
   const body = (
     <View style={{ width: 104 * s, height: 112 * s }}>
-      <Animated.View style={{ position: "absolute", left: 41 * s, top: 2 * s, transform: [{ perspective: 520 }, { translateY: lift }, { rotateY }] }}>
-        <Coin size={50 * s} symbol={money.symbol.length <= 2 ? money.symbol : "$"} />
-      </Animated.View>
-      <Animated.View
-        pointerEvents="none"
-        style={{ position: "absolute", left: 41 * s, top: 2 * s, opacity: dropOpacity, transform: [{ perspective: 520 }, { translateY: dropY }, { rotateY: dropSpin }] }}
-      >
-        <Coin size={50 * s} symbol={money.symbol.length <= 2 ? money.symbol : "$"} />
-      </Animated.View>
+      {/* The coins turn in 3D. In a layer of their own, the near half can't cut through the front of the pocket. */}
+      <View collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Animated.View style={{ position: "absolute", left: 41 * s, top: 2 * s, transform: [{ perspective: 520 }, { translateY: lift }, { rotateY }] }}>
+          <Coin size={50 * s} symbol={money.symbol.length <= 2 ? money.symbol : "$"} />
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={{ position: "absolute", left: 41 * s, top: 2 * s, opacity: dropOpacity, transform: [{ perspective: 520 }, { translateY: dropY }, { rotateY: dropSpin }] }}
+        >
+          <Coin size={50 * s} symbol={money.symbol.length <= 2 ? money.symbol : "$"} />
+        </Animated.View>
+      </View>
       <Animated.View
         style={[styles.front, {
           left: 4 * s, top: 38 * s, width: 96 * s, height: 74 * s,
@@ -301,7 +304,7 @@ export function PocketCharacter({ size = 96, negative, greeting, interactive = t
               ],
             }]}
           >
-            <Text style={[styles.bubbleText, { color: c.ink }]} numberOfLines={2}>{bubble}</Text>
+            <Text style={[styles.bubbleText, { color: c.ink }]} numberOfLines={2} maxFontSizeMultiplier={1.15}>{bubble}</Text>
           </Animated.View>
         </View>
       ) : null}

@@ -178,7 +178,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
             onPress={() => { if (!on) { tap(); onChange(o.value); } }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            style={[styles.segItem, on && { backgroundColor: c.surface, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 }]}
+            style={[styles.segItem, on && { backgroundColor: c.raised, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 }]}
           >
             {o.icon ? <Icon name={o.icon} size={14} color={on ? c.ink : c.muted} weight="semibold" /> : null}
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: on ? c.ink : c.muted, fontWeight: "600", fontSize: 14 }}>{o.label}</Text>
@@ -255,7 +255,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 4, marginTop: 28, marginBottom: 10 },
+  sectionTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: 12, rowGap: 2, paddingHorizontal: 4, marginTop: 28, marginBottom: 10 },
   sectionText: { fontSize: 21, fontWeight: "700", fontFamily: DISPLAY },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 60 },
   rowMid: { flex: 1, gap: 2 },

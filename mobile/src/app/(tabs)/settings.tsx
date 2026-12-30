@@ -5,8 +5,7 @@ import * as Localization from "expo-localization";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Alert, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { CURRENCIES } from "../../core/money";
 import { openSystemSettings, sendTestReminder, setRemindersEnabled, useReminders } from "../../data/reminders";
 import { isDefaultServer, type Device } from "../../data/server";
@@ -15,12 +14,12 @@ import { Big, tap, useToast } from "../../ui/components";
 import { Field, Group, ToggleField } from "../../ui/form";
 import { shareCSV } from "../../ui/HistorySearch";
 import { Icon } from "../../ui/Icon";
+import { Screen } from "../../ui/Screen";
 import { SyncBadge } from "../../ui/SyncBadge";
-import { DISPLAY, GUTTER, tint, useColors } from "../../ui/theme";
+import { DISPLAY, tint, useColors } from "../../ui/theme";
 
 export default function Settings() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const s = usePocket();
   const toast = useToast();
   const [pickCurrency, setPickCurrency] = useState(false);
@@ -89,12 +88,20 @@ export default function Settings() {
     }
   };
 
+  // Only the app and system versions go in the link, never anything from the ledger.
+  const sendFeedback = async () => {
+    const es = Localization.getLocales()[0]?.languageCode?.toLowerCase().startsWith("es");
+    const system = Platform.OS === "ios" ? `iOS ${Platform.Version}` : Platform.OS === "android" ? `Android API ${Platform.Version}` : "";
+    const details = new URLSearchParams({ app: "phone", version: Constants.expoConfig?.version ?? "", system });
+    try {
+      await Linking.openURL(`https://pocketleft.app${es ? "/es" : ""}/feedback/?${details.toString()}`);
+    } catch {
+      toast({ text: "Couldn't open your browser." });
+    }
+  };
+
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 110, paddingHorizontal: GUTTER }}
-      keyboardShouldPersistTaps="handled"
-    >
+    <Screen keyboardShouldPersistTaps="handled">
       <Big style={{ fontSize: 34, letterSpacing: -0.8 }}>Settings</Big>
 
       {s.mode === "server" ? <Connected /> : (
@@ -158,11 +165,12 @@ export default function Settings() {
           <Text style={{ color: c.muted, fontSize: 16 }}>{Constants.expoConfig?.version ?? ""}</Text>
         </Field>
         <Field label="Share Pocket" icon="square.and.arrow.up" iconColor={c.accent} onPress={sharePocket} />
+        <Field label="Send feedback" icon="bubble.left" onPress={sendFeedback} />
         <Field label="pocketleft.app" icon="link" onPress={() => Linking.openURL("https://pocketleft.app")} />
         <Field label="Star Pocket on GitHub" icon="star" onPress={() => Linking.openURL("https://github.com/orlandoascanio/pocketleft")} last />
       </Group>
-      <Text style={{ color: c.faint, fontSize: 13, textAlign: "center", marginTop: 20, fontFamily: DISPLAY }}>Always know how much money you have left.</Text>
-    </ScrollView>
+      <Text style={{ color: c.muted, fontSize: 13, textAlign: "center", marginTop: 20, fontFamily: DISPLAY }}>Always know how much money you have left.</Text>
+    </Screen>
   );
 }
 

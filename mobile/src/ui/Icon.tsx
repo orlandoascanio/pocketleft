@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps, type SymbolWeight } from "expo-symbols";
-import type { ColorValue } from "react-native";
+import { Platform, useWindowDimensions, View, type ColorValue } from "react-native";
 
 // SF Symbols on iOS (the same glyphs as Pocket for Mac); Material Symbols on Android and web.
 const MATERIAL: Record<string, string> = {
@@ -53,6 +53,7 @@ const MATERIAL: Record<string, string> = {
   "pencil": "edit",
   "hand.tap": "touch_app",
   "questionmark.circle": "help",
+  "bubble.left": "chat_bubble",
   "magnifyingglass": "search",
   "xmark.circle.fill": "cancel",
   "line.3.horizontal.decrease": "filter_list",
@@ -60,14 +61,28 @@ const MATERIAL: Record<string, string> = {
 
 export function Icon({ name, size = 18, color, weight = "medium" }: { name: string; size?: number; color: ColorValue; weight?: SymbolWeight }) {
   const md = MATERIAL[name] ?? "circle";
+  const { fontScale } = useWindowDimensions();
+  // Android draws the symbol as text, which grows with the phone's text size and is cut off by its own box.
+  // Give it a box that grows too, then scale both back to `size`.
+  const grown = Platform.OS === "android" && fontScale > 1 ? fontScale : 1;
+  // Hidden from screen readers: a symbol reads its own name ("cup.and.saucer") into the button around it.
   return (
-    <SymbolView
-      name={{ ios: name, android: md, web: md } as SymbolViewProps["name"]}
-      size={size}
-      tintColor={color}
-      weight={weight}
-      resizeMode="scaleAspectFit"
-      style={{ width: size, height: size }}
-    />
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+    >
+      <SymbolView
+        name={{ ios: name, android: md, web: md } as SymbolViewProps["name"]}
+        size={size}
+        tintColor={color}
+        weight={weight}
+        resizeMode="scaleAspectFit"
+        style={grown === 1 ? { width: size, height: size } : {
+          width: size * grown, height: size * grown, flexShrink: 0,
+          alignItems: "center", justifyContent: "center", transform: [{ scale: 1 / grown }],
+        }}
+      />
+    </View>
   );
 }

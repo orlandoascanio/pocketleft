@@ -5,10 +5,10 @@ import { INCOME, SPENDING, categorySymbol } from "../core/categories";
 import type { Preset } from "../core/models";
 import { amountInput, editString, parseMoney } from "../core/money";
 import { store, useMoney, usePocket } from "../data/store";
-import { Button, CategoryIcon, Empty, Segmented, tap } from "../ui/components";
+import { Button, CategoryIcon, CategoryTile, Empty, Segmented, tap } from "../ui/components";
 import { ErrorText, SheetHeader } from "../ui/form";
 import { Icon } from "../ui/Icon";
-import { tint, useColors } from "../ui/theme";
+import { useColors } from "../ui/theme";
 
 type Draft = { id?: string; label: string; amount: string; sign: 1 | -1; category?: string };
 
@@ -153,23 +153,15 @@ function Editor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft | null)
           style={{ color: c.ink, fontSize: 16, flex: 1 }}
         />
       </View>
-      <View style={styles.cats}>
-        {cats.map((x) => {
-          const on = draft.category === x.id;
-          return (
-            <Pressable
-              key={x.id}
-              onPress={() => { tap(); setDraft({ ...draft, category: on ? undefined : x.id }); }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={x.name}
-              style={[styles.cat, { borderColor: on ? c.hues[x.hue] : "transparent", backgroundColor: on ? tint(c.hues[x.hue], 0.12) : "transparent" }]}
-            >
-              <CategoryIcon category={x.id} cents={draft.sign} size={28} />
-            </Pressable>
-          );
-        })}
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -12 }}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 12 }}
+        // Keep the chosen category in view (tiles are 88 wide with 8 between).
+        contentOffset={{ x: Math.max(0, cats.findIndex((x) => x.id === draft.category) - 1) * 96, y: 0 }}>
+        {cats.map((x) => (
+          <CategoryTile key={x.id} category={x} selected={draft.category === x.id}
+            onPress={() => setDraft({ ...draft, category: draft.category === x.id ? undefined : x.id })} />
+        ))}
+      </ScrollView>
       <ErrorText>{error}</ErrorText>
       <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
         <Button small kind={draft.id ? "danger" : "secondary"} title={draft.id ? "Delete" : "Cancel"} onPress={remove} style={{ flex: 1 }} />
@@ -184,8 +176,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, marginBottom: 8, paddingRight: 8 },
   rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
   move: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
-  editor: { borderRadius: 16, borderWidth: 1.5, padding: 12, marginBottom: 8, gap: 10 },
+  editor: { borderRadius: 16, borderWidth: 1.5, overflow: "hidden", padding: 12, marginBottom: 8, gap: 10 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 16 },
-  cats: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
-  cat: { borderRadius: 12, borderWidth: 1.5, padding: 4 },
 });

@@ -90,7 +90,7 @@ export default function Welcome() {
             ))}
           </View>
         ) : null}
-        <Text style={{ color: c.muted, fontSize: 13, marginTop: 8, paddingHorizontal: 4 }}>Use the money you have now. Leave it empty to start at zero.</Text>
+        <Text style={{ color: c.muted, fontSize: 13, marginTop: 8, paddingHorizontal: 4 }}>Leave it empty to start at zero.</Text>
         <ErrorText>{error}</ErrorText>
 
         <Button title="Set my balance" onPress={begin} busy={busy} style={{ marginTop: 22 }} />

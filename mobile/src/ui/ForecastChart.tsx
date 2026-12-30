@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Platform, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Line, Path, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 import { addMonths, daysBetween, localDate, shortDay, weekdayDay, yearMonth } from "../core/day";
 import type { LikelyRange, Projection } from "../core/engine";
 import type { Money } from "../core/money";
@@ -58,7 +58,7 @@ export function ForecastChart({ p, likely, money, range }: { p: Projection; like
       }
     }
     xs.push({ day: p.end, x: X(p.end), text: shortDay(p.end), anchor: "end" });
-    return { X, Y, pointXs, ticks, lo, d, wash, band, xs };
+    return { X, Y, pointXs, ticks, lo, hi, d, wash, band, xs };
   }, [W, p, likely, range]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (x: number) => {
@@ -108,7 +108,7 @@ export function ForecastChart({ p, likely, money, range }: { p: Projection; like
             </Text>
           </>
         ) : (
-          <Text style={{ color: c.faint, fontSize: 14 }}>{Platform.OS === "web" ? "Drag across the chart to read it" : "Touch and drag to read the chart"}</Text>
+          <Text style={{ color: c.muted, fontSize: 14 }}>{Platform.OS === "web" ? "Drag across the chart to read it" : "Touch and drag to read the chart"}</Text>
         )}
       </View>
       <View
@@ -134,7 +134,11 @@ export function ForecastChart({ p, likely, money, range }: { p: Projection; like
             {geo.xs.map((x) => (
               <SvgText key={"x" + x.day} x={x.x} y={H - 6} fontSize={11} fill={c.muted} textAnchor={x.anchor}>{x.text}</SvgText>
             ))}
-            <Path d={geo.wash} fill={tint(c.accent, 0.1)} />
+            {/* The wash is money you have, so it stops at zero. */}
+            <Defs>
+              <ClipPath id="aboveZero"><Rect x={0} y={0} width={W} height={geo.Y(Math.max(geo.lo, 0))} /></ClipPath>
+            </Defs>
+            {geo.hi > 0 ? <Path d={geo.wash} fill={tint(c.accent, 0.1)} clipPath="url(#aboveZero)" /> : null}
             {geo.band ? <Path d={geo.band} fill={tint(c.accent, 0.2)} /> : null}
             <Path d={geo.d} fill="none" stroke={c.accent} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             {p.points.length <= 80 ? p.points.slice(1).map((pt, i) => (

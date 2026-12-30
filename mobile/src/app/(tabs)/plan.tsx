@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, Switch, Text, View } from "react-native";
 import { CATEGORY_START } from "../../core/categories";
 import { nearDay, shortDay, weekdayDay } from "../../core/day";
 import { CADENCES } from "../../core/models";
@@ -13,11 +12,11 @@ import { UntilIncomeCard } from "../../ui/UntilIncomeCard";
 import { RANGE_NAME, RANGE_SHORT, monthsLeftText, useEveryday, useLikely, useMonthsLeft, useRunway } from "../../ui/derived";
 import { ForecastChart } from "../../ui/ForecastChart";
 import { Icon } from "../../ui/Icon";
-import { GUTTER, useColors } from "../../ui/theme";
+import { Screen } from "../../ui/Screen";
+import { useColors } from "../../ui/theme";
 
 export default function Plan() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const money = useMoney();
   const s = usePocket();
   const rw = useRunway(money);
@@ -55,12 +54,10 @@ export default function Plan() {
   const perMonth = [outM ? `${money.whole(outM)} out` : "", inM ? `${money.whole(inM)} in` : ""].filter(Boolean).join(" · ");
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.bg }}
+    <Screen
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       automaticallyAdjustKeyboardInsets
-      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 110, paddingHorizontal: GUTTER }}
     >
       <Text style={{ color: c.muted, fontSize: 15, fontWeight: "500" }}>Plan</Text>
       <Big style={[styles.title, { color: rw.warn ? c.neg : c.ink }]} numberOfLines={2}>{mayRunOutEarlier ? "Likely runs out around" : rw.lead} {rw.strong}</Big>
@@ -178,7 +175,7 @@ export default function Plan() {
           </View>
         </Card>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 

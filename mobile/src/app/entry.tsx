@@ -279,7 +279,7 @@ export default function EntrySheet() {
         ) : null}
 
         {!editing && !planned ? (
-          <Group footer="Adds a button above, so next time it's one tap.">
+          <Group footer="Adds a button to Overview, so next time it's one tap.">
             <ToggleField label="Save as a quick-add button" value={asButton} onChange={setAsButton} last />
           </Group>
         ) : null}
