@@ -95,6 +95,13 @@ final class UpdateTests: XCTestCase {
         XCTAssertFalse(UpdateInstaller.canReplace(URL(fileURLWithPath: "/tmp/Pocket")))
     }
 
+    func testFeedbackLinkCarriesOnlyVersions() {
+        let system = OperatingSystemVersion(majorVersion: 26, minorVersion: 1, patchVersion: 0)
+        XCTAssertEqual(Feedback.link(version: "1.8.8", system: system, language: "en").absoluteString,
+                       "https://pocketleft.app/feedback/?app=mac&version=1.8.8&system=macOS%2026.1")
+        XCTAssertEqual(Feedback.link(version: "1.8.8", system: system, language: "es").path, "/es/feedback")
+    }
+
     func testAboutPanelLinksAuthorNameToSite() {
         let credits = AboutPanel.makeCredits()
         let text = credits.string as NSString

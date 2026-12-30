@@ -3190,7 +3190,7 @@ $("currency").addEventListener("change", (e) => {
   render();
   setOdometer($("balance"), shownBalance);
 });
-if (desktop) $("moneySettings").hidden = $("quickOpen").hidden = true;
+if (desktop) $("moneySettings").hidden = $("quickOpen").hidden = $("feedbackLink").hidden = true; // it has its own
 else if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) $("quickOpenIOS").hidden = false;
 $("pairStart").addEventListener("click", startPairing);
 $("pairShare").addEventListener("click", sharePairInvite);
@@ -3262,7 +3262,8 @@ scheduleBlink();
 
 // Browsers sometimes keep an old copy of this page. Ask for the current version (never cached)
 // and reload into it when it changed, so nobody gets stuck on an old release.
-const APP_VERSION = "20";
+const APP_VERSION = "21";
+$("feedbackLink").href += `&version=${APP_VERSION}`;
 async function checkForUpdate() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });

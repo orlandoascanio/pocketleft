@@ -374,6 +374,11 @@ struct SettingsView: View {
                 Button("About Pocket") { AboutPanel.show() }
                     .buttonStyle(SettingsButtonStyle())
             }
+            SettingsDivider()
+            SettingsRow(title: "Feedback", subtitle: "Report a bug or suggest an idea. Opens a form in your browser.") {
+                Button("Send Feedback…") { Feedback.open() }
+                    .buttonStyle(SettingsButtonStyle())
+            }
         }
     }
 

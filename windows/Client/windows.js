@@ -723,6 +723,7 @@
       <button class="btn ghost" type="button" data-command="about-pocket">About Pocket</button>
       <button class="btn ghost" type="button" data-command="open-data-folder">Open data folder</button>
       <button class="btn ghost" type="button" data-command="share-pocket">Copy Pocket link</button>
+      <button class="btn ghost" type="button" data-command="send-feedback">Send feedback</button>
       <p class="form-msg" role="status"></p>`;
     const fields = [...box.querySelectorAll("[data-pref]")];
     const settingsAtOpen = reminderPreferences();

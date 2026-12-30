@@ -267,6 +267,9 @@ internal sealed class PocketWindow : Form
             case "\"open-data-folder\"":
                 OpenLink(profileDirectory);
                 break;
+            case "\"send-feedback\"":
+                SendFeedback();
+                break;
             case "\"share-pocket\"":
                 try { Clipboard.SetText("https://pocketleft.app/"); }
                 catch (System.Runtime.InteropServices.ExternalException)
@@ -339,6 +342,10 @@ internal sealed class PocketWindow : Form
             loading.Controls.Add(button);
         }
     }
+
+    /// <summary>Opens the feedback form with the app and Windows versions. Nothing from the ledger is included.</summary>
+    public void SendFeedback() => OpenLink("https://pocketleft.app/feedback/?app=windows"
+        + $"&version={WindowsUpdates.VersionLabel}&system=Windows%20{Environment.OSVersion.Version.ToString(3)}");
 
     private void OpenLink(string url)
     {

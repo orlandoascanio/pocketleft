@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/site";
-import { ABOUT_PATHS, DOWNLOAD_PATHS, HOMEPAGE_PATHS, alternateLanguages } from "@/lib/locale";
+import { ABOUT_PATHS, DOWNLOAD_PATHS, FEEDBACK_PATHS, HOMEPAGE_PATHS, alternateLanguages } from "@/lib/locale";
 import { GUIDES, guideUrl } from "@/lib/guides";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { paths: HOMEPAGE_PATHS, priority: 1 },
     { paths: DOWNLOAD_PATHS, priority: 0.9 },
     { paths: ABOUT_PATHS, priority: 0.8 },
+    { paths: FEEDBACK_PATHS, priority: 0.3 },
   ] as const;
 
   return [

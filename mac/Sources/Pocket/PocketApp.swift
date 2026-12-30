@@ -59,6 +59,9 @@ struct PocketApp: App {
                 Button("Share Pocket…") { store.sharePocket() }
             }
             QuickAddCommands(store: store)
+            CommandGroup(replacing: .help) {
+                Button("Send Feedback…") { Feedback.open() }
+            }
         }
 
         Window("Welcome to Pocket", id: "welcome") {
@@ -181,6 +184,7 @@ final class MenuBarContextMenuController: NSObject, ObservableObject {
         addItem("About Pocket", action: #selector(showAbout))
         addItem("Check for Updates…", action: #selector(checkUpdates))
         addItem("Share Pocket…", action: #selector(sharePocket))
+        addItem("Send Feedback…", action: #selector(sendFeedback))
         menu.addItem(.separator())
         addItem("Quit Pocket", key: "q", action: #selector(quitApp))
 
@@ -219,6 +223,7 @@ final class MenuBarContextMenuController: NSObject, ObservableObject {
     @objc private func sharePocket() {
         if let store { store.sharePocket() } else { SharePocket.show() }
     }
+    @objc private func sendFeedback() { Feedback.open() }
     @objc private func quitApp() { NSApp.terminate(nil) }
 }
 

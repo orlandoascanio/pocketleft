@@ -5,10 +5,10 @@ import { DownloadDialog } from "@/components/DownloadDialog";
 import { DownloadIcon, SiteNav } from "@/components/SiteNav";
 import { AT_A_GLANCE, AT_A_GLANCE_ES, FACTS, FACTS_ES } from "@/lib/facts";
 import { textParts } from "@/lib/guides";
-import { ABOUT_PATHS, HOMEPAGE_PATHS, alternateLanguages, type Locale } from "@/lib/locale";
+import { ABOUT_PATHS, FEEDBACK_PATHS, HOMEPAGE_PATHS, alternateLanguages, type Locale } from "@/lib/locale";
 import { RELEASES, releaseDate } from "@/lib/releases";
 import { AUTHOR, PUBLISHER, schemaGraph } from "@/lib/schema";
-import { DOWNLOAD_URL, ISSUES_URL, REPO_URL, SITE_URL } from "@/lib/site";
+import { DOWNLOAD_URL, REPO_URL, SITE_URL } from "@/lib/site";
 import "@/app/(en)/guides/guides.css";
 
 // The "official" page answer engines look for: what Pocket is, in plain facts, and which Pocket it is.
@@ -175,8 +175,8 @@ export function AboutPage({ locale }: { locale: Locale }) {
           <section id="maker">
             <h2>{copy.maker}</h2>
             <p><Text>{spanish
-              ? `[Orlando Ascanio](${AUTHOR.url}) desarrolla Pocket de forma independiente. Publica el código de la app y del sitio en [GitHub](${REPO_URL}). Puedes [reportar un problema](${ISSUES_URL}) en GitHub y consultar las [notas de cada versión](/changelog/) en este sitio.`
-              : `[Orlando Ascanio](${AUTHOR.url}), an independent developer. The source code for the app and this website is on [GitHub](${REPO_URL}), every release is listed in the [changelog](/changelog/), and you can [report a bug](${ISSUES_URL}) there too.`}</Text></p>
+              ? `[Orlando Ascanio](${AUTHOR.url}) desarrolla Pocket de forma independiente. Publica el código de la app y del sitio en [GitHub](${REPO_URL}). Puedes [reportar un problema o sugerir una idea](${FEEDBACK_PATHS.es}) y consultar las [notas de cada versión](/changelog/) en este sitio.`
+              : `[Orlando Ascanio](${AUTHOR.url}), an independent developer. The source code for the app and this website is on [GitHub](${REPO_URL}), every release is listed in the [changelog](/changelog/), and you can [report a bug or suggest an idea](${FEEDBACK_PATHS.en}) here.`}</Text></p>
             <p>{copy.safeDownload}</p>
           </section>
         </div>

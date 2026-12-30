@@ -40,6 +40,7 @@ internal sealed class TrayApplication : ApplicationContext
         launch.Click += (_, _) => ToggleStartup(launch);
         menu.Opening += (_, _) => UpdateStartupMenu(launch);
         menu.Items.Add(launch);
+        menu.Items.Add("Send feedback", null, (_, _) => window.SendFeedback());
         menu.Items.Add("Quit Pocket", null, (_, _) => ExitThread());
 
         tray = new NotifyIcon { Icon = icon, Text = "Pocket", ContextMenuStrip = menu, Visible = true };

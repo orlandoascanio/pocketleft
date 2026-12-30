@@ -37,10 +37,13 @@ export default function PrivacyPage() {
       <p>Your choice is saved in this browser for 180 days. We ask again when it expires or this site’s saved data is cleared. Use Analytics preferences in the footer to change it anytime. Choosing No thanks stops analytics and clears this site’s Google Analytics cookies and active PostHog tracking storage. The services retain measurements they already received according to their retention settings.</p>
       <h2>Website error reports</h2>
       <p>When configured, Sentry receives errors from the public website to help fix broken pages. Reports can include the error, stack trace, browser information, and website version. Request headers, cookies, bodies, user identity, and URL query parameters are excluded. Session replay and performance tracing are disabled. Sentry error reporting operates independently of the analytics choice.</p>
+      <h2 id="feedback">Feedback</h2>
+      <p>When you send feedback, Pocket saves your message, the type you chose, the page’s language, and your email address if you add one. The email address is only used to reply. If you open the form from a Pocket app, it can also include the app and system versions. The form shows them, and you can leave them out. The apps never attach your money data.</p>
+      <p>Messages go to the feedback system on <a href="https://www.orlandoascanio.com">orlandoascanio.com</a>, the site of Pocket’s developer, and are stored with Neon. Your IP address is used briefly to limit spam and isn’t saved with the message. PostHog counts that feedback was sent and its type, without your message or email address.</p>
       <h2>Hosting and downloads</h2>
       <p>{hostingProvider} hosts the website and GitHub hosts downloads. These services can process requests and technical information such as IP addresses under their own policies.</p>
-      <p><a href="https://policies.google.com/privacy">Google privacy policy</a> · <a href="https://posthog.com/privacy">PostHog privacy policy</a> · <a href="https://sentry.io/privacy/">Sentry privacy policy</a> · <a href={hostingPrivacyUrl}>{hostingProvider} privacy policy</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy policy</a></p>
-      <p>Questions or corrections: <a href={`${REPO_URL}/issues`}>open an issue on GitHub</a>. Don’t include private money data in a public issue.</p>
+      <p><a href="https://policies.google.com/privacy">Google privacy policy</a> · <a href="https://posthog.com/privacy">PostHog privacy policy</a> · <a href="https://sentry.io/privacy/">Sentry privacy policy</a> · <a href={hostingPrivacyUrl}>{hostingProvider} privacy policy</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy policy</a> · <a href="https://neon.com/privacy-policy">Neon privacy policy</a></p>
+      <p>Questions or corrections: <a href="/feedback/">send feedback</a>, or <a href={`${REPO_URL}/issues`}>open an issue on GitHub</a>. Don’t include private money data in a public issue.</p>
     </main>
     <SiteFooter />
   </>;

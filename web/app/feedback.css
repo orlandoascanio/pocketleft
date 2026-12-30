@@ -1,0 +1,46 @@
+.feedback { padding-top: 140px; padding-bottom: 104px; max-width: 688px; }
+.feedback h1 { font: 750 clamp(40px, 6vw, 60px)/1.02 var(--display); letter-spacing: -.035em; margin: 0; text-wrap: balance; }
+.feedback-lead { color: var(--muted); font-size: 19px; margin: 16px 0 36px; text-wrap: pretty; }
+.feedback-note { color: var(--muted); font-size: 15px; margin: 24px 0 0; }
+
+.feedback-card { display: grid; gap: 28px; padding: 32px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); }
+.feedback-card fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.feedback-card legend, .feedback-field > label:first-child { padding: 0; margin-bottom: 10px; font-size: 16px; font-weight: 600; }
+
+.feedback-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.feedback-kinds label { position: relative; cursor: pointer; }
+.feedback-kinds input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.feedback-kinds span { display: flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 16px; transition: background-color 150ms, border-color 150ms, color 150ms; }
+.feedback-kinds label:hover span { border-color: var(--accent); }
+.feedback-kinds input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.feedback-kinds input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.feedback-field { display: grid; }
+.feedback-field textarea, .feedback-field select, .feedback-field input[type="email"] {
+  width: 100%; min-height: 48px; padding: 11px 14px; font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--muted) 75%, var(--line)); border-radius: 12px;
+}
+.feedback-field textarea { min-height: 160px; resize: vertical; }
+.feedback-field [aria-invalid="true"] { border-color: var(--spent); }
+.feedback-hint { color: var(--muted); font-size: 15px; line-height: 1.5; margin: 8px 0 0; text-wrap: pretty; }
+.feedback-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 4px; font-size: 15px; cursor: pointer; overflow-wrap: anywhere; }
+.feedback-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+/* Stays in the page while empty, so screen readers announce a problem when it appears. */
+.feedback-problem { margin: 0; color: var(--spent); font-size: 16px; }
+.feedback-problem:empty { margin-top: -28px; }
+.feedback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.feedback-actions .pill { cursor: pointer; font-family: inherit; }
+.feedback-actions .pill[aria-disabled="true"] { opacity: .65; cursor: progress; }
+.feedback-actions a { font-size: 15px; }
+
+.feedback-sent { justify-items: start; }
+.feedback-sent h2 { font-size: clamp(26px, 4vw, 34px); margin: 0; }
+.feedback-sent h2:focus { outline: none; }
+.feedback-sent .pill { cursor: pointer; font-family: inherit; background: none; }
+
+@media (max-width: 560px) {
+  .feedback { padding-top: 112px; padding-bottom: 72px; }
+  .feedback-card { padding: 22px 18px; border-radius: 20px; }
+  .feedback-actions .pill { width: 100%; }
+}

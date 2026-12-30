@@ -1,7 +1,6 @@
-import { ABOUT_PATHS, DOWNLOAD_PATHS, HOMEPAGE_PATHS, type Locale } from "@/lib/locale";
+import { ABOUT_PATHS, DOWNLOAD_PATHS, FEEDBACK_PATHS, HOMEPAGE_PATHS, type Locale } from "@/lib/locale";
 import { AnalyticsPreferences } from "@/components/WebsiteAnalytics";
 import {
-  ISSUES_URL,
   RELEASES_URL,
   REPO_URL,
   SELF_HOSTING_GUIDE_URL,
@@ -43,7 +42,7 @@ export function SiteFooter({ locale = "en" }: { locale?: Locale }) {
           <h3>{spanish ? "Ayuda" : "Help"}</h3>
           <a href="/guides/">{spanish ? "Guías" : "Guides"}</a>
           <a href={SELF_HOSTING_GUIDE_URL}>{spanish ? "Vinculación y sincronización con el celular" : "Phone pairing and sync"}</a>
-          <a href={ISSUES_URL}>{spanish ? "Reportar un problema" : "Report a bug"}</a>
+          <a href={FEEDBACK_PATHS[locale]}>{spanish ? "Enviar comentarios" : "Send feedback"}</a>
         </nav>
         <nav className="foot-col" aria-label={spanish ? "Proyecto" : "Project"}>
           <h3>{spanish ? "Proyecto" : "Project"}</h3>

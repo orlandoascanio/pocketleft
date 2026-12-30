@@ -46,7 +46,8 @@ ${GUIDES.map((g) => link(g.title, `${SITE_URL}${guideUrl(g.slug)}`, g.descriptio
 
 ${link("Self-hosting reference", SELF_HOSTING_URL, "the technical version of the self-hosting guide, next to the database migrations")}
 ${link("Source code", REPO_URL, "the app and website repository on GitHub")}
-${link("Report a bug", ISSUES_URL, "GitHub issues")}
+${link("Send feedback", `${SITE_URL}/feedback/`, "report a bug or suggest an idea, no account needed")}
+${link("GitHub issues", ISSUES_URL, "public bug reports and feature requests")}
 `;
 }
 

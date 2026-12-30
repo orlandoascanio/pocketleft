@@ -75,7 +75,7 @@ See [`docs/RELEASING.md`](docs/RELEASING.md) for building signed desktop install
 
 ## Issues and contributions
 
-Bug reports, feature requests, and pull requests are welcome via [GitHub Issues](https://github.com/orlandoascanio/pocketleft/issues). Please run the relevant test suite (`swift test`, `npm --prefix web run check`, or `npm --prefix mobile test`) before opening a pull request.
+Report a bug or suggest an idea with the [feedback form](https://pocketleft.app/feedback/), no account needed, or on [GitHub Issues](https://github.com/orlandoascanio/pocketleft/issues). Pull requests are welcome. Please run the relevant test suite (`swift test`, `npm --prefix web run check`, or `npm --prefix mobile test`) before opening a pull request.
 
 ## License
 

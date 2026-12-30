@@ -6,8 +6,9 @@ export const HOMEPAGE_PATHS = { en: "/", es: "/es/" } as const;
 
 export const DOWNLOAD_PATHS = { en: DOWNLOAD_PAGE, es: "/es/download/" } as const;
 export const ABOUT_PATHS = { en: "/about/", es: "/es/about/" } as const;
+export const FEEDBACK_PATHS = { en: "/feedback/", es: "/es/feedback/" } as const;
 
-export const LOCALIZED_PAGES = [HOMEPAGE_PATHS, DOWNLOAD_PATHS, ABOUT_PATHS];
+export const LOCALIZED_PAGES = [HOMEPAGE_PATHS, DOWNLOAD_PATHS, ABOUT_PATHS, FEEDBACK_PATHS];
 
 export function alternateLanguages(paths: Record<Locale, string>, origin = "") {
   const en = origin + paths.en;

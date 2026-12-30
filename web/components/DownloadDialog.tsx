@@ -1,8 +1,8 @@
 "use client";
 
-import type { Locale } from "@/lib/locale";
+import { FEEDBACK_PATHS, type Locale } from "@/lib/locale";
 import { useEffect, useRef } from "react";
-import { DMG_SIZE, DOWNLOAD_URL, ISSUES_URL } from "@/lib/site";
+import { DMG_SIZE, DOWNLOAD_URL } from "@/lib/site";
 import { MenuBarStrip } from "@/components/MenuBar";
 import { trackWebsiteEvent } from "@/lib/analytics";
 
@@ -207,7 +207,7 @@ export function DownloadDialog({ locale = "en" }: { locale?: Locale }) {
           <div>
             <a className="dl-retry" href={DOWNLOAD_URL} onClick={() => trackWebsiteEvent("install_help_retry", { action: "download_again" })}>{spanish ? "Descargar de nuevo" : "Download again"} <span aria-hidden="true">↓</span></a>
             <a href="/guides/getting-started/">{spanish ? "Lee la guía de inicio (en inglés)" : "Read the getting started guide"} <span aria-hidden="true">↗</span></a>
-            <a className="dl-help" href={ISSUES_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackWebsiteEvent("install_help_support", { action: "report_problem" })}>{spanish ? "Reportar un problema" : "Report a problem"} <span aria-hidden="true">↗</span></a>
+            <a className="dl-help" href={`${FEEDBACK_PATHS[locale]}?kind=bug&app=mac`} target="_blank" rel="noopener noreferrer" onClick={() => trackWebsiteEvent("install_help_support", { action: "report_problem" })}>{spanish ? "Reportar un problema" : "Report a problem"} <span aria-hidden="true">↗</span></a>
           </div>
           <button className="pill pill-dark" type="button" onClick={() => close("done")}>{spanish ? "Entendido" : "Got it"}</button>
         </div>

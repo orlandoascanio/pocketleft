@@ -99,6 +99,10 @@ The default site runs without local environment overrides. [`web/.env.example`](
 
 Keep real credentials in local ignored environment files or the deployment provider’s secret settings.
 
+### Feedback form
+
+[pocketleft.app/feedback](https://pocketleft.app/feedback/) sends messages to `https://www.orlandoascanio.com/api/products/feedback` as the app `pocket`, and they appear in that site's dashboard. It needs no settings here. That site has to accept the `pocket` app before this one links to the form.
+
 ## Sync database
 
 Use [the self-hosting guide](../SELF-HOSTING.md) for the initial Supabase setup. Before deploying a client that requires new database behavior, apply the pending [migrations](../supabase/migrations/) to a test Supabase project. Back up the production database before applying migrations there.
